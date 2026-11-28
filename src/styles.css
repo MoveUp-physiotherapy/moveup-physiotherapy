@@ -69,3 +69,5 @@
 .admin-footnote svg{color:#3d9b7c}.spin{animation:adminSpin 1s linear infinite}@keyframes adminSpin{to{transform:rotate(360deg)}}
 @media(max-width:850px){.admin-app{grid-template-columns:1fr}.admin-sidebar{min-height:0;position:static;padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:5px}.admin-sidebar>img{grid-column:1/-1;margin:4px 8px 12px}.admin-sidebar .admin-eyebrow{grid-column:1/-1;margin:0 8px}.admin-sidebar>a{margin:0}.admin-sidebar .admin-logout{margin:0;border:0;padding:13px 12px}.admin-main{padding:25px 16px}.admin-stats{gap:8px}.admin-stats article{padding:12px;gap:8px}.admin-stats article>span{width:34px;height:34px}.admin-stats strong{font-size:20px}}
 @media(max-width:520px){.admin-stats{grid-template-columns:1fr}.admin-top h1{font-size:26px}.admin-card{padding:26px}.admin-shell{padding:16px}}
+
+.admin-success{background:#eaf6ef;color:#286b4b;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.5;margin:14px 0}.admin-text-button{display:block;width:100%;border:0;background:transparent;color:#287b6a;font:inherit;font-size:13px;font-weight:700;cursor:pointer;margin:16px 0 0;padding:8px}
