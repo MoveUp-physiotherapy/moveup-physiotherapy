@@ -1,10 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, CheckCircle2, Clock3, AlertCircle, Plus } from 'lucide-react'
+import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
 import './admin-patients.css'
 
 const blankPatient = { full_name: '', phone: '', address: '', referral_source: '', referral_source_other: '', referring_doctor: '', default_session_fee: '' }
+const serviceOptions = ['Musculoskeletal physiotherapy', 'Post-operative rehabilitation', 'Neurological rehabilitation', 'Sports physiotherapy']
+const durationOptions = [30, 45, 60, 90, 120]
+const billingLabels = { unbilled: 'Not billed yet', billed: 'Charged', waived: 'Waived (no charge)' }
+const billingChoices = ['billed', 'waived']
+const methodLabels = { cash: 'Cash', upi: 'UPI', bank_transfer: 'Bank transfer', card: 'Card', other: 'Other' }
+const periodOptions = { month: 'This month', last: 'Last month', year: 'This year', all: 'All time' }
+const money = n => '₹' + Number(n || 0).toLocaleString('en-IN')
+const isCharged = st => st === 'unbilled' || st === 'billed'
+const todayStr = () => toDateInput(new Date())
+const periodRange = p => { const n = new Date(), y = n.getFullYear(), m = n.getMonth(); if (p === 'month') return [new Date(y, m, 1), new Date(y, m + 1, 1)]; if (p === 'last') return [new Date(y, m - 1, 1), new Date(y, m, 1)]; if (p === 'year') return [new Date(y, 0, 1), new Date(y + 1, 0, 1)]; return [new Date(0), new Date(8.64e15)] }
+const statusLabels = { requested: 'Requested', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
+const pad = n => String(n).padStart(2, '0')
+const toDateInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const toTimeInput = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`
+const fmtDay = v => new Date(v).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+const fmtClock = v => new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+const isOpenStatus = st => st === 'requested' || st === 'confirmed'
 const referralOptions = ['Doctor', 'Friend or family', 'Google / online', 'Social media', 'Walk-in', 'Other']
 
 const dateLabel = value => value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
@@ -26,7 +43,7 @@ export default function AdminDashboard() {
   const [dataBusy, setDataBusy] = useState(false)
   const [requests, setRequests] = useState([])
   const [patients, setPatients] = useState([])
-  const [activeTab, setActiveTab] = useState('requests')
+  const [activeTab, setActiveTab] = useState('dashboard')
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
   const [pForm, setPForm] = useState(null)
@@ -34,6 +51,27 @@ export default function AdminDashboard() {
   const [pError, setPError] = useState('')
   const [fromRequest, setFromRequest] = useState(null)
   const [dupAck, setDupAck] = useState(false)
+  const [appts, setAppts] = useState([])
+  const [sessions, setSessions] = useState([])
+  const [staff, setStaff] = useState([])
+  const [apptFilter, setApptFilter] = useState('open')
+  const [aForm, setAForm] = useState(null)
+  const [aBusy, setABusy] = useState(false)
+  const [aError, setAError] = useState('')
+  const [aAck, setAAck] = useState(false)
+  const [cForm, setCForm] = useState(null)
+  const [cBusy, setCBusy] = useState(false)
+  const [cError, setCError] = useState('')
+  const [payments, setPayments] = useState([])
+  const [payView, setPayView] = useState('balances')
+  const [payForm, setPayForm] = useState(null)
+  const [payBusy, setPayBusy] = useState(false)
+  const [payError, setPayError] = useState('')
+  const [dashPeriod, setDashPeriod] = useState('month')
+  const [rFrom, setRFrom] = useState(todayStr())
+  const [rTo, setRTo] = useState(todayStr())
+  const [rPatient, setRPatient] = useState('')
+  const [rDoctor, setRDoctor] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -54,17 +92,23 @@ export default function AdminDashboard() {
     if (!supabase || !session) return
     setDataBusy(true); setNotice('')
     try {
-      const [{ data: bookingData, error: bookingError }, { data: patientData, error: patientError }] = await Promise.all([
+      const [bk, pt, ap, se, st, pm] = await Promise.all([
         supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200),
-        supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500)
+        supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500),
+        supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000),
+        supabase.from('session_records').select('id, appointment_id, patient_id, therapist_id, session_date, session_charge, billing_status').limit(3000),
+        supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true),
+        supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000)
       ])
-      if (bookingError) throw bookingError
-      setRequests(bookingData || [])
-      if (patientError) {
-        // Patient schema access is independently surfaced; booking requests remain usable.
-        setPatients([])
-        setNotice(`Booking requests loaded. Patient list is unavailable: ${patientError.message}`)
-      } else setPatients(patientData || [])
+      if (bk.error) throw bk.error
+      setRequests(bk.data || [])
+      const problems = []
+      if (pt.error) { setPatients([]); problems.push(`patients (${pt.error.message})`) } else setPatients(pt.data || [])
+      if (ap.error) { setAppts([]); problems.push(`appointments (${ap.error.message})`) } else setAppts(ap.data || [])
+      if (se.error) { setSessions([]); problems.push(`sessions (${se.error.message})`) } else setSessions(se.data || [])
+      if (st.error) { setStaff([]); problems.push(`team (${st.error.message})`) } else setStaff(st.data || [])
+      if (pm.error) { setPayments([]); problems.push(`payments (${pm.error.message})`) } else setPayments(pm.data || [])
+      if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
     } catch (error) {
       setNotice(error.message || 'Could not load dashboard data.')
     } finally { setDataBusy(false) }
@@ -129,7 +173,7 @@ export default function AdminDashboard() {
 
   async function signOut() {
     await supabase?.auth.signOut()
-    setSession(null); setAdminVerified(false); setRequests([]); setPatients([])
+    setSession(null); setAdminVerified(false); setRequests([]); setPatients([]); setAppts([]); setSessions([]); setPayments([])
   }
 
   async function updateStatus(row, status) {
@@ -153,8 +197,12 @@ export default function AdminDashboard() {
     const name = f.full_name.trim(), phone = f.phone.trim()
     if (name.length < 2) { setPError('Enter the patient’s full name.'); return }
     if (phone.length < 7 || phone.length > 20) { setPError('Enter a valid phone number.'); return }
-    const fee = f.default_session_fee === '' ? null : Number(f.default_session_fee)
-    if (fee !== null && (!Number.isFinite(fee) || fee < 0)) { setPError('Session fee must be a number, 0 or more.'); return }
+    if (!f.address.trim()) { setPError('Enter the home visit address.'); return }
+    if (!f.referral_source) { setPError('Choose how they found MoveUp.'); return }
+    if (f.referral_source === 'Doctor' && !f.referring_doctor.trim()) { setPError('Enter the referring doctor’s name.'); return }
+    if (f.default_session_fee === '') { setPError('Enter the default session fee.'); return }
+    const fee = Number(f.default_session_fee)
+    if (!Number.isFinite(fee) || fee < 0) { setPError('Session fee must be a number, 0 or more.'); return }
     if (f.referral_source === 'Other' && !f.referral_source_other.trim()) { setPError('Describe the referral source for “Other”.'); return }
     const digits = phone.replace(/\D/g, '')
     const dup = patients.find(p => (p.phone || '').replace(/\D/g, '') === digits)
@@ -172,7 +220,7 @@ export default function AdminDashboard() {
       if (fromRequest) await supabase.from('booking_requests').update({ status: 'confirmed' }).eq('id', fromRequest.id)
       setPForm(null); setActiveTab('patients'); setSearch('')
       await loadData()
-      setNotice(`Patient “${name}” saved.`)
+      setNotice(`✓ Patient “${name}” saved.`)
     } catch (error) { setPError(error.message || 'Could not save the patient.') }
     finally { setPBusy(false) }
   }
@@ -180,6 +228,164 @@ export default function AdminDashboard() {
   const filteredRequests = useMemo(() => requests.filter(row => [row.patient_name, row.phone, row.area, row.service, row.status].join(' ').toLowerCase().includes(search.toLowerCase())), [requests, search])
   const filteredPatients = useMemo(() => patients.filter(row => [row.full_name, row.phone, row.address, row.referring_doctor].join(' ').toLowerCase().includes(search.toLowerCase())), [patients, search])
   const pendingCount = requests.filter(r => (r.status || '').toLowerCase() === 'pending').length
+  const patientById = useMemo(() => new Map(patients.map(x => [x.id, x])), [patients])
+  const staffById = useMemo(() => new Map(staff.map(x => [x.id, x])), [staff])
+  const sessionByAppt = useMemo(() => new Map(sessions.map(x => [x.appointment_id, x])), [sessions])
+  const sessionCount = useMemo(() => { const m = new Map(); sessions.forEach(x => m.set(x.patient_id, (m.get(x.patient_id) || 0) + 1)); return m }, [sessions])
+  const openAppts = appts.filter(a => isOpenStatus(a.status)).length
+  const teamOptions = staff.length ? staff : (session ? [{ id: session.user.id, full_name: 'Me' }] : [])
+  const filteredAppts = useMemo(() => {
+    const q = search.toLowerCase()
+    const list = appts.filter(a => apptFilter === 'all' || (apptFilter === 'open' && isOpenStatus(a.status)) || (apptFilter === 'completed' && a.status === 'completed') || (apptFilter === 'closed' && (a.status === 'cancelled' || a.status === 'no_show')))
+      .filter(a => [patientById.get(a.patient_id)?.full_name, a.service_type, statusLabels[a.status], staffById.get(a.therapist_id)?.full_name].join(' ').toLowerCase().includes(q))
+    const dir = apptFilter === 'open' ? 1 : -1
+    return [...list].sort((x, y) => dir * (new Date(x.scheduled_start) - new Date(y.scheduled_start)))
+  }, [appts, apptFilter, search, patientById, staffById])
+
+  const ledger = useMemo(() => {
+    const m = new Map(); const g = id => { if (!m.has(id)) m.set(id, { charged: 0, paid: 0 }); return m.get(id) }
+    sessions.forEach(x => { if (isCharged(x.billing_status)) g(x.patient_id).charged += Number(x.session_charge || 0) })
+    payments.forEach(x => { if (x.status === 'completed') g(x.patient_id).paid += Number(x.amount) })
+    return m
+  }, [sessions, payments])
+  const balanceRows = useMemo(() => patients.map(x => { const l = ledger.get(x.id) || { charged: 0, paid: 0 }; return { ...x, ...l, due: l.charged - l.paid } }).filter(x => x.charged || x.paid).filter(x => [x.full_name, x.phone].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a, b) => b.due - a.due), [patients, ledger, search])
+  const paymentRows = useMemo(() => payments.filter(x => (patientById.get(x.patient_id)?.full_name || '').toLowerCase().includes(search.toLowerCase())), [payments, patientById, search])
+  const totalDue = useMemo(() => [...ledger.values()].reduce((a, l) => a + Math.max(0, l.charged - l.paid), 0), [ledger])
+
+  const dash = useMemo(() => {
+    const [from, to] = periodRange(dashPeriod); const inR = v => { const d = new Date(v); return d >= from && d < to }
+    const ss = sessions.filter(x => inR(x.session_date)), pays = payments.filter(x => x.status === 'completed' && inR(x.payment_date))
+    const seen = new Set(ss.map(x => x.patient_id)), collected = pays.reduce((a, x) => a + Number(x.amount), 0)
+    const charged = ss.filter(x => isCharged(x.billing_status)).reduce((a, x) => a + Number(x.session_charge || 0), 0)
+    const src = id => { const pt = patientById.get(id); return pt ? (pt.referral_source === 'Other' ? `Other: ${pt.referral_source_other || '—'}` : pt.referral_source || 'Not recorded') : '—' }
+    const ref = new Map(); const rg = k => { if (!ref.has(k)) ref.set(k, { k, newP: 0, visits: 0, collected: 0 }); return ref.get(k) }
+    patients.filter(x => inR(x.created_at)).forEach(x => rg(src(x.id)).newP++)
+    ss.forEach(x => rg(src(x.patient_id)).visits++); pays.forEach(x => { rg(src(x.patient_id)).collected += Number(x.amount) })
+    const th = new Map(); ss.forEach(x => { const k = staffById.get(x.therapist_id)?.full_name || '—'; const r = th.get(k) || { k, visits: 0, charged: 0 }; r.visits++; if (isCharged(x.billing_status)) r.charged += Number(x.session_charge || 0); th.set(k, r) })
+    return { newPts: patients.filter(x => inR(x.created_at)).length, seen: seen.size, visits: ss.length, collected, charged, avg: seen.size ? Math.round(collected / seen.size) : 0, missed: appts.filter(a => (a.status === 'cancelled' || a.status === 'no_show') && inR(a.scheduled_start)).length, ref: [...ref.values()].sort((a, b) => b.visits - a.visits), th: [...th.values()] }
+  }, [dashPeriod, sessions, payments, patients, appts, patientById, staffById])
+
+  const doctors = useMemo(() => [...new Set(patients.map(x => (x.referring_doctor || '').trim()).filter(Boolean))].sort(), [patients])
+  const reportRows = useMemo(() => {
+    const from = new Date(`${rFrom}T00:00`), to = new Date(`${rTo}T23:59:59`)
+    return sessions.filter(x => { const d = new Date(x.session_date); return d >= from && d <= to }).map(x => ({ ...x, pt: patientById.get(x.patient_id), ap: appts.find(a => a.id === x.appointment_id) }))
+      .filter(x => (!rPatient || x.patient_id === rPatient) && (!rDoctor || (x.pt?.referring_doctor || '').trim() === rDoctor))
+      .sort((a, b) => new Date(a.session_date) - new Date(b.session_date))
+  }, [sessions, appts, patientById, rFrom, rTo, rPatient, rDoctor])
+  const reportTotal = reportRows.filter(x => isCharged(x.billing_status)).reduce((a, x) => a + Number(x.session_charge || 0), 0)
+
+  function exportCsv() {
+    const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const head = ['Date', 'Time', 'Patient', 'Phone', 'Service', 'Therapist', 'Charge', 'Billing']
+    const rows = reportRows.map(x => [fmtDay(x.session_date), fmtClock(x.session_date), x.pt?.full_name, x.pt?.phone, x.ap?.service_type, staffById.get(x.therapist_id)?.full_name, x.session_charge, billingLabels[x.billing_status] || x.billing_status])
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head, ...rows].map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })); a.download = `moveup-visits-${rFrom}-to-${rTo}.csv`; a.click()
+  }
+
+  function openPay() { setPayError(''); setPayForm({ patient_id: '', amount: '', payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: '' }) }
+  async function savePayment(e) {
+    e.preventDefault(); setPayError('')
+    const f = payForm, amt = Number(f.amount)
+    if (!f.patient_id) { setPayError('Choose a patient.'); return }
+    if (!Number.isFinite(amt) || amt <= 0) { setPayError('Enter an amount above 0.'); return }
+    setPayBusy(true)
+    try {
+      const { error } = await supabase.from('payments').insert({ patient_id: f.patient_id, amount: amt, payment_method: f.payment_method, payment_date: new Date(`${f.date}T12:00`).toISOString(), transaction_reference: f.transaction_reference.trim() || null, notes: f.notes.trim() || null, received_by: session.user.id, status: 'completed' })
+      if (error) throw error
+      setPayForm(null); setActiveTab('payments'); setPayView('payments'); setSearch(''); await loadData(); setNotice('✓ Payment recorded.')
+    } catch (error) { setPayError(error.message || 'Could not save the payment.') }
+    finally { setPayBusy(false) }
+  }
+  async function markPayment(x, status) {
+    if (!window.confirm(status === 'void' ? 'Void this payment (entered by mistake)?' : 'Mark this payment as refunded?')) return
+    const { error } = await supabase.from('payments').update({ status }).eq('id', x.id)
+    if (error) { setNotice(`Could not update the payment: ${error.message}`); return }
+    setPayments(cur => cur.map(y => y.id === x.id ? { ...y, status } : y))
+  }
+
+  function goTab(tab) { setActiveTab(tab); setSearch('') }
+
+  function openAppt(patientId, appt) {
+    setAError(''); setAAck(false)
+    if (appt) {
+      const d = new Date(appt.scheduled_start), e = new Date(appt.scheduled_end)
+      setAForm({ id: appt.id, patient_id: appt.patient_id, date: toDateInput(d), time: toTimeInput(d), duration: String(Math.round((e - d) / 60000)), therapist_id: appt.therapist_id || session.user.id, service_type: appt.service_type, visit_address: appt.visit_address })
+    } else {
+      const pt = patientById.get(patientId)
+      setAForm({ id: null, patient_id: patientId || '', date: '', time: '', duration: '60', therapist_id: session.user.id, service_type: '', visit_address: pt?.address || '' })
+    }
+  }
+  function closeAppt() { if (!aBusy) setAForm(null) }
+  function setA(key, value) {
+    setAForm(p => {
+      const n = { ...p, [key]: value }
+      if (key === 'patient_id') n.visit_address = patientById.get(value)?.address || ''
+      return n
+    })
+    setAAck(false)
+  }
+
+  async function saveAppt(e) {
+    e.preventDefault(); setAError('')
+    const f = aForm
+    if (!f.patient_id) { setAError('Choose a patient.'); return }
+    if (!f.date || !f.time) { setAError('Choose a date and start time.'); return }
+    if (!f.service_type) { setAError('Choose the service.'); return }
+    if (f.visit_address.trim().length < 3) { setAError('Enter the visit address.'); return }
+    const start = new Date(`${f.date}T${f.time}`)
+    if (Number.isNaN(start.getTime())) { setAError('That date or time is not valid.'); return }
+    const end = new Date(start.getTime() + Number(f.duration) * 60000)
+    const clash = appts.find(a => a.id !== f.id && isOpenStatus(a.status) && a.therapist_id === f.therapist_id && new Date(a.scheduled_start) < end && new Date(a.scheduled_end) > start)
+    if (clash && !aAck) { setAError(`This therapist already has a visit then (${patientById.get(clash.patient_id)?.full_name || 'patient'}, ${fmtClock(clash.scheduled_start)}). Press Save visit again to book anyway.`); setAAck(true); return }
+    setABusy(true)
+    try {
+      const row = { patient_id: f.patient_id, therapist_id: f.therapist_id, scheduled_start: start.toISOString(), scheduled_end: end.toISOString(), visit_address: f.visit_address.trim(), service_type: f.service_type }
+      const { error } = f.id
+        ? await supabase.from('appointments').update({ ...row, updated_at: new Date().toISOString() }).eq('id', f.id)
+        : await supabase.from('appointments').insert({ ...row, status: 'confirmed' })
+      if (error) throw error
+      setAForm(null); setActiveTab('appointments'); setSearch(''); setApptFilter('open')
+      await loadData()
+      setNotice(f.id ? '✓ Visit updated.' : '✓ Visit scheduled.')
+    } catch (error) { setAError(error.message || 'Could not save the visit.') }
+    finally { setABusy(false) }
+  }
+
+  async function changeStatus(a, status) {
+    let reason = null
+    if (status === 'cancelled') { reason = window.prompt('Reason for cancelling (optional):'); if (reason === null) return }
+    if (status === 'no_show' && !window.confirm('Mark this visit as a no-show?')) return
+    setNotice('')
+    const patch = { status, updated_at: new Date().toISOString() }
+    if (status === 'cancelled') patch.cancellation_reason = (reason || '').trim() || null
+    const { error } = await supabase.from('appointments').update(patch).eq('id', a.id)
+    if (error) { setNotice(`Could not update the visit: ${error.message}`); return }
+    setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...patch } : x))
+  }
+
+  function openComplete(a) {
+    setCError('')
+    setCForm({ appt: a, charge: patientById.get(a.patient_id)?.default_session_fee ?? '', billing_status: 'billed' })
+  }
+  async function saveComplete(e) {
+    e.preventDefault(); setCError('')
+    const { appt, charge, billing_status } = cForm
+    const fee = charge === '' ? null : Number(charge)
+    if (fee !== null && (!Number.isFinite(fee) || fee < 0)) { setCError('Charge must be a number, 0 or more.'); return }
+    setCBusy(true)
+    try {
+      const { error } = await supabase.from('session_records').insert({
+        appointment_id: appt.id, patient_id: appt.patient_id, therapist_id: appt.therapist_id || session.user.id,
+        session_date: appt.scheduled_start, session_charge: fee, billing_status
+      })
+      if (error) throw new Error(error.code === '23505' ? 'This visit is already marked completed.' : error.message)
+      const { error: upErr } = await supabase.from('appointments').update({ status: 'completed', updated_at: new Date().toISOString() }).eq('id', appt.id)
+      if (upErr) throw upErr
+      setCForm(null)
+      await loadData()
+      setNotice('✓ Visit marked completed.')
+    } catch (error) { setCError(error.message || 'Could not complete the visit.') }
+    finally { setCBusy(false) }
+  }
 
   if (!supabase) return <div className="admin-shell"><div className="admin-card"><img src={moveupLogo} alt="MoveUp Physiotherapy"/><h1>Admin service unavailable</h1><p>Supabase configuration is missing. Please check the website environment variables.</p><a href="/">Return to website</a></div></div>
   if (!authReady) return <div className="admin-shell"><div className="admin-card">Loading secure sign-in…</div></div>
@@ -187,5 +393,157 @@ export default function AdminDashboard() {
   if (!session) return <div className="admin-shell"><form className="admin-login admin-card" onSubmit={resetMode ? sendPasswordReset : signIn}><img src={moveupLogo} alt="MoveUp Physiotherapy"/><span className="admin-eyebrow">PRIVATE MANAGEMENT PORTAL</span><h1>{resetMode ? 'Reset your password' : 'Admin sign in'}</h1><p>{resetMode ? 'Enter your administrator email address. We will email a secure password reset link.' : 'Sign in with your MoveUp administrator account.'}</p><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>{!resetMode&&<label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/></label>}{authError&&<div className="admin-error"><AlertCircle size={16}/>{authError}</div>}{resetMessage&&<div className="admin-success">{resetMessage}</div>}<button className="admin-primary" disabled={authBusy}>{authBusy ? 'Please wait…' : resetMode ? 'Send reset link' : 'Sign in securely'}</button><button type="button" className="admin-text-button" onClick={()=>{setResetMode(v=>!v);setAuthError('');setResetMessage('')}}>{resetMode ? '← Back to sign in' : 'Forgot your password?'}</button><a className="admin-back" href="/">← Back to public website</a></form></div>
   if (!adminVerified) return <div className="admin-shell"><div className="admin-card"><img src={moveupLogo} alt="MoveUp Physiotherapy"/><h1>Checking administrator access…</h1>{authError&&<div className="admin-error">{authError}</div>}<button className="admin-primary" onClick={signOut}>Sign out</button></div></div>
 
-  return <div className="admin-app"><aside className="admin-sidebar"><img src={moveupLogo} alt="MoveUp Physiotherapy"/><span className="admin-eyebrow">MANAGEMENT</span><button className={activeTab==='requests'?'selected':''} onClick={()=>{setActiveTab('requests');setSearch('')}}><ClipboardList size={18}/> Booking requests <b>{pendingCount}</b></button><button className={activeTab==='patients'?'selected':''} onClick={()=>{setActiveTab('patients');setSearch('')}}><Users size={18}/> Patients <b>{patients.length}</b></button><a href="/">View public website ↗</a><button className="admin-logout" onClick={signOut}><LogOut size={17}/> Sign out</button></aside><main className="admin-main"><header className="admin-top"><div><span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY</span><h1>{activeTab==='requests'?'Booking requests':'Patients'}</h1><p>Private administrator workspace</p></div><button className="admin-refresh" onClick={loadData} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> Refresh</button></header><section className="admin-stats"><article><span><ClipboardList/></span><div><small>Total requests</small><strong>{requests.length}</strong></div></article><article><span><Clock3/></span><div><small>Pending requests</small><strong>{pendingCount}</strong></div></article><article><span><Users/></span><div><small>Registered patients</small><strong>{patients.length}</strong></div></article></section>{notice&&<div className={notice.startsWith('Patient “')?'admin-notice ok':'admin-notice'}>{notice.startsWith('Patient “')?<CheckCircle2 size={16}/>:<AlertCircle size={16}/>}{notice}</div>}<div className="admin-toolbar"><div className="admin-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={activeTab==='requests'?'Search name, phone, area or service':'Search patients'}/></div><span>{activeTab==='requests'?filteredRequests.length:filteredPatients.length} records</span>{activeTab==='patients'&&<button type="button" className="admin-primary admin-add" onClick={()=>openForm(null)}><Plus size={16}/> Add patient</button>}</div>{activeTab==='requests'?<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Patient / contact</th><th>Area</th><th>Service</th><th>Preferred date</th><th>Received</th><th>Status</th><th>Action</th></tr></thead><tbody>{filteredRequests.map(row=><tr key={row.id}><td><strong>{row.patient_name}</strong><small>{row.phone}</small></td><td>{row.area}</td><td>{row.service}</td><td>{row.preferred_date||'—'}</td><td>{dateLabel(row.created_at)}</td><td><span className={`admin-status ${(row.status||'pending').toLowerCase()}`}>{row.status||'pending'}</span></td><td><select value={row.status||'pending'} onChange={e=>updateStatus(row,e.target.value)} aria-label={`Update status for ${row.patient_name}`}><option value="pending">Pending</option><option value="contacted">Contacted</option><option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option></select> <button type="button" className="admin-mini" onClick={()=>openForm(row)}>Add as patient</button></td></tr>)}{!filteredRequests.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading requests…':'No booking requests found.'}</td></tr>}</tbody></table></div>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Patient</th><th>Phone</th><th>Address</th><th>Referral</th><th>Referring doctor</th><th>Default fee (₹)</th></tr></thead><tbody>{filteredPatients.map(row=><tr key={row.id}><td><strong>{row.full_name||'—'}</strong></td><td>{row.phone||'—'}</td><td>{row.address||'—'}</td><td>{row.referral_source==='Other'?(row.referral_source_other||'Other'):(row.referral_source||'—')}</td><td>{row.referring_doctor||'—'}</td><td>{row.default_session_fee??'—'}</td></tr>)}{!filteredPatients.length&&<tr><td colSpan="6" className="admin-empty">{dataBusy?'Loading patients…':'No patient records found or patient table is unavailable.'}</td></tr>}</tbody></table></div>}<p className="admin-footnote"><CheckCircle2 size={15}/> Signed in as {session.user.email}. Patient information is visible only to authorised administrators.</p></main><>{pForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm()}}><form className="pf-modal" onSubmit={savePatient}><button type="button" className="pf-close" onClick={closeForm} aria-label="Close"><X size={18}/></button><h2>{fromRequest?'Add booking request as patient':'Add patient'}</h2><p className="pf-sub">{fromRequest?'Details are copied from the request. Saving marks the request as confirmed.':'Fill in what you know. Only name and phone are required.'}</p><div className="pf-grid"><label>Full name<input required value={pForm.full_name} onChange={e=>setF('full_name',e.target.value)} maxLength={100}/></label><label>Phone number<input required type="tel" value={pForm.phone} onChange={e=>setF('phone',e.target.value)} maxLength={20}/></label><label className="pf-wide">Home visit address<input value={pForm.address} onChange={e=>setF('address',e.target.value)} placeholder="Full address or area"/></label><label>How did they find MoveUp?<select value={pForm.referral_source} onChange={e=>setF('referral_source',e.target.value)}><option value="">Not recorded</option>{referralOptions.map(o=><option key={o}>{o}</option>)}</select></label><label>Referring doctor<input value={pForm.referring_doctor} onChange={e=>setF('referring_doctor',e.target.value)} placeholder="If any"/></label>{pForm.referral_source==='Other'&&<label className="pf-wide">Describe the referral source<input value={pForm.referral_source_other} onChange={e=>setF('referral_source_other',e.target.value)}/></label>}<label>Default session fee (₹)<input type="number" min="0" step="1" inputMode="numeric" value={pForm.default_session_fee} onChange={e=>setF('default_session_fee',e.target.value)} placeholder="e.g. 800"/></label></div>{pError&&<div className="admin-error"><AlertCircle size={16}/>{pError}</div>}<div className="pf-actions"><button type="button" className="pf-cancel" onClick={closeForm}>Cancel</button><button className="admin-primary" disabled={pBusy}>{pBusy?'Saving…':'Save patient'}</button></div></form></div>}</></div>
+  const titles = { dashboard: 'Dashboard', requests: 'Booking requests', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports' }
+  const recordCount = activeTab === 'requests' ? filteredRequests.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : paymentRows.length) : filteredPatients.length
+  const placeholders = { requests: 'Search name, phone, area or service', patients: 'Search patients', appointments: 'Search patient, service or therapist', payments: 'Search patient' }
+  const noticeOk = notice.startsWith('✓')
+
+  return <div className="admin-app">
+    <aside className="admin-sidebar">
+      <img src={moveupLogo} alt="MoveUp Physiotherapy"/>
+      <span className="admin-eyebrow">MANAGEMENT</span>
+      <button className={activeTab==='dashboard'?'selected':''} onClick={()=>goTab('dashboard')}><LayoutDashboard size={18}/> Dashboard</button>
+      <button className={activeTab==='requests'?'selected':''} onClick={()=>goTab('requests')}><ClipboardList size={18}/> Booking requests <b>{pendingCount}</b></button>
+      <button className={activeTab==='appointments'?'selected':''} onClick={()=>goTab('appointments')}><CalendarDays size={18}/> Appointments <b>{openAppts}</b></button>
+      <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients <b>{patients.length}</b></button>
+      <button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>
+      <button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>
+      <a href="/">View public website ↗</a>
+      <button className="admin-logout" onClick={signOut}><LogOut size={17}/> Sign out</button>
+    </aside>
+    <main className="admin-main">
+      <header className="admin-top">
+        <div><span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY</span><h1>{titles[activeTab]}</h1><p>Private administrator workspace</p></div>
+        <button className="admin-refresh" onClick={loadData} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> Refresh</button>
+      </header>
+      {['requests','appointments','patients'].includes(activeTab)&&<section className="admin-stats">
+        <article><span><ClipboardList/></span><div><small>Total requests</small><strong>{requests.length}</strong></div></article>
+        <article><span><Clock3/></span><div><small>Pending requests</small><strong>{pendingCount}</strong></div></article>
+        <article><span><Users/></span><div><small>Registered patients</small><strong>{patients.length}</strong></div></article>
+      </section>}
+      {notice&&<div className={noticeOk?'admin-notice ok':'admin-notice'}>{noticeOk?<CheckCircle2 size={16}/>:<AlertCircle size={16}/>}{notice.replace(/^✓ /,'')}</div>}
+      {['requests','appointments','patients','payments'].includes(activeTab)&&<div className="admin-toolbar">
+        <div className="admin-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={placeholders[activeTab]}/></div>
+        {activeTab==='appointments'&&<select className="appt-filter" value={apptFilter} onChange={e=>setApptFilter(e.target.value)} aria-label="Filter visits"><option value="open">Upcoming / open</option><option value="completed">Completed</option><option value="closed">Cancelled / no-show</option><option value="all">All visits</option></select>}
+        <span>{recordCount} records</span>
+        {activeTab==='patients'&&<button type="button" className="admin-primary admin-add" onClick={()=>openForm(null)}><Plus size={16}/> Add patient</button>}
+        {activeTab==='appointments'&&<button type="button" className="admin-primary admin-add" onClick={()=>openAppt('')}><Plus size={16}/> Schedule visit</button>}
+      {activeTab==='payments'&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option></select><button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
+
+      {activeTab==='requests'&&<div className="admin-table-wrap"><table className="admin-table">
+        <thead><tr><th>Patient / contact</th><th>Area</th><th>Service</th><th>Preferred date</th><th>Received</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>{filteredRequests.map(row=><tr key={row.id}>
+          <td><strong>{row.patient_name}</strong><small>{row.phone}</small></td><td>{row.area}</td><td>{row.service}</td><td>{row.preferred_date||'—'}</td><td>{dateLabel(row.created_at)}</td>
+          <td><span className={`admin-status ${(row.status||'pending').toLowerCase()}`}>{row.status||'pending'}</span></td>
+          <td><select value={row.status||'pending'} onChange={e=>updateStatus(row,e.target.value)} aria-label={`Update status for ${row.patient_name}`}><option value="pending">Pending</option><option value="contacted">Contacted</option><option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option></select> <button type="button" className="admin-mini" onClick={()=>openForm(row)}>Add as patient</button></td>
+        </tr>)}{!filteredRequests.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading requests…':'No booking requests found.'}</td></tr>}</tbody>
+      </table></div>}
+
+      {activeTab==='appointments'&&<div className="admin-table-wrap"><table className="admin-table">
+        <thead><tr><th>When</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>{filteredAppts.map(a=>{ const pt=patientById.get(a.patient_id); const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
+          <td><strong>{fmtDay(a.scheduled_start)}</strong><small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
+          <td><strong>{pt?.full_name||'—'}</strong><small>{pt?.phone||''}</small></td>
+          <td>{a.service_type}</td>
+          <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
+          <td>{a.visit_address}</td>
+          <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='completed'&&sr&&<small>₹{sr.session_charge??'—'} · {billingLabels[sr.billing_status]||sr.billing_status}</small>}{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
+          <td>{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'cancelled')}>Cancel</button><button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'no_show')}>No-show</button></div>:'—'}</td>
+        </tr>})}{!filteredAppts.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading visits…':'No visits here yet. Use “Schedule visit” or the button on a patient.'}</td></tr>}</tbody>
+      </table></div>}
+
+      {activeTab==='patients'&&<div className="admin-table-wrap"><table className="admin-table">
+        <thead><tr><th>Patient</th><th>Phone</th><th>Address</th><th>Referral / doctor</th><th>Fee (₹)</th><th>Visits done</th><th>Action</th></tr></thead>
+        <tbody>{filteredPatients.map(row=><tr key={row.id}>
+          <td><strong>{row.full_name||'—'}</strong></td><td>{row.phone||'—'}</td><td>{row.address||'—'}</td>
+          <td>{row.referral_source==='Other'?(row.referral_source_other||'Other'):(row.referral_source||'—')}{row.referring_doctor&&<small>{row.referring_doctor}</small>}</td>
+          <td>{row.default_session_fee??'—'}</td><td>{sessionCount.get(row.id)||0}</td>
+          <td><button type="button" className="admin-mini" onClick={()=>openAppt(row.id)}>Schedule visit</button></td>
+        </tr>)}{!filteredPatients.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading patients…':'No patients yet. Use “Add patient”.'}</td></tr>}</tbody>
+      </table></div>}
+
+
+      {activeTab==='dashboard'&&<>
+        <div className="admin-toolbar"><select className="appt-filter first" value={dashPeriod} onChange={e=>setDashPeriod(e.target.value)} aria-label="Period">{Object.entries(periodOptions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
+        <div className="kpi-grid">{[['New patients',dash.newPts],['Patients seen',dash.seen],['Visits completed',dash.visits],['Collected',money(dash.collected)],['Charged for visits',money(dash.charged)],['Outstanding (all time)',money(totalDue)],['Collected per patient seen',money(dash.avg)],['Cancelled / no-show',dash.missed]].map(([l,v])=><article key={l} className="kpi"><small>{l}</small><strong>{v}</strong></article>)}</div>
+        <h2 className="rep-h">By referral source</h2>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Source</th><th>New patients</th><th>Visits</th><th>Collected</th></tr></thead><tbody>{dash.ref.map(r=><tr key={r.k}><td><strong>{r.k}</strong></td><td>{r.newP}</td><td>{r.visits}</td><td>{money(r.collected)}</td></tr>)}{!dash.ref.length&&<tr><td colSpan="4" className="admin-empty">Nothing in this period yet.</td></tr>}</tbody></table></div>
+        <h2 className="rep-h">By therapist</h2>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Therapist</th><th>Visits</th><th>Charged</th></tr></thead><tbody>{dash.th.map(r=><tr key={r.k}><td><strong>{r.k}</strong></td><td>{r.visits}</td><td>{money(r.charged)}</td></tr>)}{!dash.th.length&&<tr><td colSpan="3" className="admin-empty">No completed visits in this period.</td></tr>}</tbody></table></div>
+      </>}
+
+      {activeTab==='payments'&&payView==='balances'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Patient</th><th>Charged</th><th>Paid</th><th>Balance due</th></tr></thead><tbody>{balanceRows.map(x=><tr key={x.id}><td><strong>{x.full_name}</strong><small>{x.phone}</small></td><td>{money(x.charged)}</td><td>{money(x.paid)}</td><td><strong className={x.due>0?'due':''}>{x.due>0?money(x.due):x.due<0?`${money(-x.due)} advance`:'Settled'}</strong></td></tr>)}{!balanceRows.length&&<tr><td colSpan="4" className="admin-empty">Balances appear after a visit is completed or a payment is recorded.</td></tr>}</tbody></table></div>}
+
+      {activeTab==='payments'&&payView==='payments'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th><th>Action</th></tr></thead><tbody>{paymentRows.map(x=><tr key={x.id}><td>{fmtDay(x.payment_date)}</td><td><strong>{patientById.get(x.patient_id)?.full_name||'—'}</strong></td><td>{money(x.amount)}</td><td>{methodLabels[x.payment_method]||x.payment_method}</td><td>{x.transaction_reference||'—'}</td><td><span className={`admin-status ${x.status==='completed'?'completed':'cancelled'}`}>{x.status==='completed'?'Received':x.status==='refunded'?'Refunded':'Void'}</span></td><td>{x.status==='completed'?<div className="appt-actions"><button type="button" className="admin-mini danger" onClick={()=>markPayment(x,'refunded')}>Refund</button><button type="button" className="admin-mini danger" onClick={()=>markPayment(x,'void')}>Void</button></div>:'—'}</td></tr>)}{!paymentRows.length&&<tr><td colSpan="7" className="admin-empty">No payments recorded yet.</td></tr>}</tbody></table></div>}
+
+      {activeTab==='reports'&&<>
+        <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><label>Patient<select value={rPatient} onChange={e=>setRPatient(e.target.value)}><option value="">All patients</option>{patients.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
+        <div className="report-sheet"><h2>MoveUp Physiotherapy — visit statement</h2><p>{rFrom===rTo?fmtDay(`${rFrom}T00:00`):`${fmtDay(`${rFrom}T00:00`)} to ${fmtDay(`${rTo}T00:00`)}`}{rPatient&&` · ${patientById.get(rPatient)?.full_name}`}{rDoctor&&` · Referred by ${rDoctor}`}</p>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Charge</th></tr></thead><tbody>{reportRows.map(x=><tr key={x.id}><td>{fmtDay(x.session_date)}<small>{fmtClock(x.session_date)}</small></td><td><strong>{x.pt?.full_name||'—'}</strong></td><td>{x.ap?.service_type||'—'}</td><td>{staffById.get(x.therapist_id)?.full_name||'—'}</td><td>{x.billing_status==='waived'?'Waived':money(x.session_charge)}</td></tr>)}{!reportRows.length&&<tr><td colSpan="5" className="admin-empty">No completed visits in this range.</td></tr>}</tbody></table></div>
+        <p className="rep-total"><strong>{reportRows.length}</strong> visits · Total charged <strong>{money(reportTotal)}</strong></p></div>
+      </>}
+
+      <p className="admin-footnote"><CheckCircle2 size={15}/> Signed in as {session.user.email}. Patient information is visible only to authorised administrators.</p>
+    </main>
+
+    {pForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm()}}><form className="pf-modal" onSubmit={savePatient}>
+      <button type="button" className="pf-close" onClick={closeForm} aria-label="Close"><X size={18}/></button>
+      <h2>{fromRequest?'Add booking request as patient':'Add patient'}</h2>
+      <p className="pf-sub">{fromRequest?'Details are copied from the request. Saving marks the request as confirmed.':'All fields are required, except the doctor’s name when the source is not a doctor.'}</p>
+      <div className="pf-grid">
+        <label>Full name<input required value={pForm.full_name} onChange={e=>setF('full_name',e.target.value)} maxLength={100}/></label>
+        <label>Phone number<input required type="tel" value={pForm.phone} onChange={e=>setF('phone',e.target.value)} maxLength={20}/></label>
+        <label className="pf-wide">Home visit address<input required value={pForm.address} onChange={e=>setF('address',e.target.value)} placeholder="Full address or area"/></label>
+        <label>How did they find MoveUp?<select required value={pForm.referral_source} onChange={e=>setF('referral_source',e.target.value)}><option value="">Choose one</option>{referralOptions.map(o=><option key={o}>{o}</option>)}</select></label>
+        <label>Referring doctor<input required={pForm.referral_source==='Doctor'} value={pForm.referring_doctor} onChange={e=>setF('referring_doctor',e.target.value)} placeholder={pForm.referral_source==='Doctor'?'Doctor’s name':'If any'}/></label>
+        {pForm.referral_source==='Other'&&<label className="pf-wide">Describe the referral source<input value={pForm.referral_source_other} onChange={e=>setF('referral_source_other',e.target.value)}/></label>}
+        <label>Default session fee (₹)<input required type="number" min="0" step="1" inputMode="numeric" value={pForm.default_session_fee} onChange={e=>setF('default_session_fee',e.target.value)} placeholder="e.g. 800"/></label>
+      </div>
+      {pError&&<div className="admin-error"><AlertCircle size={16}/>{pError}</div>}
+      <div className="pf-actions"><button type="button" className="pf-cancel" onClick={closeForm}>Cancel</button><button className="admin-primary" disabled={pBusy}>{pBusy?'Saving…':'Save patient'}</button></div>
+    </form></div>}
+
+    {aForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeAppt()}}><form className="pf-modal" onSubmit={saveAppt}>
+      <button type="button" className="pf-close" onClick={closeAppt} aria-label="Close"><X size={18}/></button>
+      <h2>{aForm.id?'Edit visit':'Schedule visit'}</h2>
+      <p className="pf-sub">A scheduled visit counts as a session only after you mark it completed.</p>
+      <div className="pf-grid">
+        <label className="pf-wide">Patient<select required value={aForm.patient_id} onChange={e=>setA('patient_id',e.target.value)} disabled={!!aForm.id}><option value="">Choose a patient</option>{patients.map(x=><option key={x.id} value={x.id}>{x.full_name} · {x.phone}</option>)}</select></label>
+        <label>Date<input required type="date" value={aForm.date} onChange={e=>setA('date',e.target.value)}/></label>
+        <label>Start time<input required type="time" value={aForm.time} onChange={e=>setA('time',e.target.value)}/></label>
+        <label>Length<select value={aForm.duration} onChange={e=>setA('duration',e.target.value)}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
+        <label>Therapist<select value={aForm.therapist_id} onChange={e=>setA('therapist_id',e.target.value)}>{teamOptions.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+        <label className="pf-wide">Service<select required value={aForm.service_type} onChange={e=>setA('service_type',e.target.value)}><option value="">Choose a service</option>{serviceOptions.map(o=><option key={o}>{o}</option>)}</select></label>
+        <label className="pf-wide">Visit address<input required value={aForm.visit_address} onChange={e=>setA('visit_address',e.target.value)} placeholder="Where the visit will take place"/></label>
+      </div>
+      {aError&&<div className="admin-error"><AlertCircle size={16}/>{aError}</div>}
+      <div className="pf-actions"><button type="button" className="pf-cancel" onClick={closeAppt}>Cancel</button><button className="admin-primary" disabled={aBusy}>{aBusy?'Saving…':'Save visit'}</button></div>
+    </form></div>}
+
+    {cForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!cBusy)setCForm(null)}}><form className="pf-modal" onSubmit={saveComplete}>
+      <button type="button" className="pf-close" onClick={()=>!cBusy&&setCForm(null)} aria-label="Close"><X size={18}/></button>
+      <h2>Mark visit completed</h2>
+      <p className="pf-sub">{patientById.get(cForm.appt.patient_id)?.full_name} · {fmtDay(cForm.appt.scheduled_start)}, {fmtClock(cForm.appt.scheduled_start)}</p>
+      <div className="pf-grid">
+        <label>Charge for this visit (₹)<input type="number" min="0" step="1" inputMode="numeric" value={cForm.charge} onChange={e=>setCForm(p=>({...p,charge:e.target.value}))} placeholder="Change if different from default"/></label>
+        <label>Billing<select value={cForm.billing_status} onChange={e=>setCForm(p=>({...p,billing_status:e.target.value}))}>{billingChoices.map(k=><option key={k} value={k}>{billingLabels[k]}</option>)}</select></label>
+      </div>
+      {cError&&<div className="admin-error"><AlertCircle size={16}/>{cError}</div>}
+      <div className="pf-actions"><button type="button" className="pf-cancel" onClick={()=>!cBusy&&setCForm(null)}>Cancel</button><button className="admin-primary" disabled={cBusy}>{cBusy?'Saving…':'Mark completed'}</button></div>
+    </form></div>}
+    {payForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!payBusy)setPayForm(null)}}><form className="pf-modal" onSubmit={savePayment}>
+      <button type="button" className="pf-close" onClick={()=>!payBusy&&setPayForm(null)} aria-label="Close"><X size={18}/></button>
+      <h2>Record payment</h2><p className="pf-sub">Advance, part or full payment. The patient’s balance updates automatically.</p>
+      <div className="pf-grid">
+        <label className="pf-wide">Patient<select required value={payForm.patient_id} onChange={e=>setPayForm(p=>({...p,patient_id:e.target.value}))}><option value="">Choose a patient</option>{patients.map(x=><option key={x.id} value={x.id}>{x.full_name} · {x.phone}{ledger.get(x.id)&&ledger.get(x.id).charged-ledger.get(x.id).paid>0?` · due ${money(ledger.get(x.id).charged-ledger.get(x.id).paid)}`:''}</option>)}</select></label>
+        <label>Amount (₹)<input required type="number" min="1" step="1" inputMode="numeric" value={payForm.amount} onChange={e=>setPayForm(p=>({...p,amount:e.target.value}))}/></label>
+        <label>Method<select value={payForm.payment_method} onChange={e=>setPayForm(p=>({...p,payment_method:e.target.value}))}>{Object.entries(methodLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Date received<input required type="date" value={payForm.date} onChange={e=>setPayForm(p=>({...p,date:e.target.value}))}/></label>
+        <label>Reference (optional)<input value={payForm.transaction_reference} onChange={e=>setPayForm(p=>({...p,transaction_reference:e.target.value}))} placeholder="UPI / transaction ID"/></label>
+        <label className="pf-wide">Note (optional)<input value={payForm.notes} onChange={e=>setPayForm(p=>({...p,notes:e.target.value}))} placeholder="e.g. advance for 5 sessions"/></label>
+      </div>
+      {payError&&<div className="admin-error"><AlertCircle size={16}/>{payError}</div>}
+      <div className="pf-actions"><button type="button" className="pf-cancel" onClick={()=>!payBusy&&setPayForm(null)}>Cancel</button><button className="admin-primary" disabled={payBusy}>{payBusy?'Saving…':'Save payment'}</button></div>
+    </form></div>}
+  </div>
 }

@@ -20,3 +20,28 @@
 .pf-actions .admin-primary{width:auto;margin:0;padding:11px 20px}
 .pf-cancel{padding:11px 18px;border:1px solid #dce5df;border-radius:12px;background:#fff;font:inherit;cursor:pointer;color:#18322e}
 @media(max-width:520px){.pf-grid{grid-template-columns:1fr}.pf-modal{padding:22px}}
+
+.admin-toolbar .appt-filter{width:auto;flex:none;padding:10px 12px;border:1px solid #dce5df;border-radius:10px;background:#fff;color:#18322e;font:inherit;font-size:14px;margin-left:12px}
+.appt-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:190px}
+.admin-table .appt-actions .admin-mini{margin:0}
+.admin-table .admin-mini.primary{background:#173f38;border-color:#173f38;color:#fff}
+.admin-table .admin-mini.primary:hover{background:#1d5249}
+.admin-table .admin-mini.danger{color:#9a3b2e}
+.admin-table .admin-status.requested{background:#fdf3dc;color:#8a5a00}
+.admin-table .admin-status.confirmed{background:#e3f1ec;color:#17564a}
+.admin-table .admin-status.completed{background:#dcebf7;color:#1d4f7a}
+.admin-table .admin-status.cancelled,.admin-table .admin-status.no_show{background:#f6e3df;color:#8f3427}
+
+.admin-toolbar .appt-filter.first{margin-left:0}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:0 0 22px}
+.kpi{background:#fff;border:1px solid #e5ebe5;border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:6px}
+.kpi small{color:#5d716a;font-size:13px}.kpi strong{font-size:24px;color:#173f38}
+.rep-h{font-size:17px;margin:22px 0 10px;color:#18322e}
+.due{color:#9a3b2e}
+.rep-filters{flex-wrap:wrap;gap:12px;align-items:flex-end}
+.rep-filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600}
+.rep-filters input,.rep-filters select{padding:8px 10px;border:1px solid #dce5df;border-radius:10px;font:inherit;font-weight:400;background:#fff}
+.rep-filters .admin-mini{margin:0;display:inline-flex;align-items:center;gap:6px}
+.report-sheet h2{font-size:18px;margin:6px 0 2px}.report-sheet>p{margin:0 0 12px;color:#5d716a}
+.rep-total{margin:12px 2px;font-size:15px}
+@media print{.admin-sidebar,.admin-top,.admin-stats,.admin-toolbar,.admin-footnote,.admin-notice,.no-print{display:none!important}.admin-app{display:block!important;background:#fff!important}.admin-main{padding:0!important}.report-sheet{display:block}}
