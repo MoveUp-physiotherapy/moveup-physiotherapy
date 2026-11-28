@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, CheckCircle2, Clock3, AlertCircle } from 'lucide-react'
+import { supabase } from './lib/supabase'
+import moveupLogo from './moveup-logo.png'
+
+const dateLabel = value => value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+
+export default function AdminDashboard() {
+  const [session, setSession] = useState(null)
+  const [authReady, setAuthReady] = useState(false)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const [adminVerified, setAdminVerified] = useState(false)
+  const [dataBusy, setDataBusy] = useState(false)
+  const [requests, setRequests] = useState([])
+  const [patients, setPatients] = useState([])
+  const [activeTab, setActiveTab] = useState('requests')
+  const [search, setSearch] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    supabase?.auth.getSession().then(({ data }) => {
+      if (alive) { setSession(data.session); setAuthReady(true) }
+    }).catch(() => { if (alive) setAuthReady(true) })
+    const { data: listener } = supabase?.auth.onAuthStateChange((_event, next) => {
+      setSession(next); setAdminVerified(false)
+    }) || { data: { subscription: null } }
+    return () => { alive = false; listener?.subscription?.unsubscribe() }
+  }, [])
+
+  const loadData = useCallback(async () => {
+    if (!supabase || !session) return
+    setDataBusy(true); setNotice('')
+    try {
+      const [{ data: bookingData, error: bookingError }, { data: patientData, error: patientError }] = await Promise.all([
+        supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200),
+        supabase.from('patients').select('*').limit(500)
+      ])
+      if (bookingError) throw bookingError
+      setRequests(bookingData || [])
+      if (patientError) {
+        // Patient schema access is independently surfaced; booking requests remain usable.
+        setPatients([])
+        setNotice(`Booking requests loaded. Patient list is unavailable: ${patientError.message}`)
+      } else setPatients(patientData || [])
+    } catch (error) {
+      setNotice(error.message || 'Could not load dashboard data.')
+    } finally { setDataBusy(false) }
+  }, [session])
+
+  useEffect(() => {
+    if (!session || !supabase) return
+    let alive = true
+    supabase.from('profiles').select('role, full_name').eq('id', session.user.id).maybeSingle()
+      .then(({ data, error }) => {
+        if (!alive) return
+        if (error) { setAuthError(error.message); setAdminVerified(false); return }
+        if (data?.role === 'admin') { setAdminVerified(true); setAuthError('') }
+        else { setAdminVerified(false); setAuthError('This account does not have administrator access. Contact the system owner.') }
+      })
+    return () => { alive = false }
+  }, [session])
+
+  useEffect(() => { if (adminVerified) loadData() }, [adminVerified, loadData])
+
+  async function signIn(e) {
+    e.preventDefault(); setAuthBusy(true); setAuthError('')
+    try {
+      if (!supabase) throw new Error('Supabase is not configured for this website.')
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      if (error) throw error
+      setSession(data.session)
+    } catch (error) { setAuthError(error.message || 'Unable to sign in.') }
+    finally { setAuthBusy(false) }
+  }
+
+  async function signOut() {
+    await supabase?.auth.signOut()
+    setSession(null); setAdminVerified(false); setRequests([]); setPatients([])
+  }
+
+  async function updateStatus(row, status) {
+    setNotice('')
+    const { error } = await supabase.from('booking_requests').update({ status }).eq('id', row.id)
+    if (error) { setNotice(`Could not update request: ${error.message}`); return }
+    setRequests(current => current.map(item => item.id === row.id ? { ...item, status } : item))
+  }
+
+  const filteredRequests = useMemo(() => requests.filter(row => [row.patient_name, row.phone, row.area, row.service, row.status].join(' ').toLowerCase().includes(search.toLowerCase())), [requests, search])
+  const filteredPatients = useMemo(() => patients.filter(row => [row.patient_name, row.name, row.phone, row.area].join(' ').toLowerCase().includes(search.toLowerCase())), [patients, search])
+  const pendingCount = requests.filter(r => (r.status || '').toLowerCase() === 'pending').length
+
+  if (!supabase) return <div className="admin-shell"><div className="admin-card"><img src={moveupLogo} alt="MoveUp Physiotherapy"/><h1>Admin service unavailable</h1><p>Supabase configuration is missing. Please check the website environment variables.</p><a href="/">Return to website</a></div></div>
+  if (!authReady) return <div className="admin-shell"><div className="admin-card">Loading secure sign-in…</div></div>
+  if (!session) return <div className="admin-shell"><form className="admin-login admin-card" onSubmit={signIn}><img src={moveupLogo} alt="MoveUp Physiotherapy"/><span className="admin-eyebrow">PRIVATE MANAGEMENT PORTAL</span><h1>Admin sign in</h1><p>Sign in with your MoveUp administrator account.</p><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/></label>{authError&&<div className="admin-error"><AlertCircle size={16}/>{authError}</div>}<button className="admin-primary" disabled={authBusy}>{authBusy?'Signing in…':'Sign in securely'}</button><a className="admin-back" href="/">← Back to public website</a></form></div>
+  if (!adminVerified) return <div className="admin-shell"><div className="admin-card"><img src={moveupLogo} alt="MoveUp Physiotherapy"/><h1>Checking administrator access…</h1>{authError&&<div className="admin-error">{authError}</div>}<button className="admin-primary" onClick={signOut}>Sign out</button></div></div>
+
+  return <div className="admin-app"><aside className="admin-sidebar"><img src={moveupLogo} alt="MoveUp Physiotherapy"/><span className="admin-eyebrow">MANAGEMENT</span><button className={activeTab==='requests'?'selected':''} onClick={()=>{setActiveTab('requests');setSearch('')}}><ClipboardList size={18}/> Booking requests <b>{pendingCount}</b></button><button className={activeTab==='patients'?'selected':''} onClick={()=>{setActiveTab('patients');setSearch('')}}><Users size={18}/> Patients <b>{patients.length}</b></button><a href="/">View public website ↗</a><button className="admin-logout" onClick={signOut}><LogOut size={17}/> Sign out</button></aside><main className="admin-main"><header className="admin-top"><div><span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY</span><h1>{activeTab==='requests'?'Booking requests':'Patients'}</h1><p>Private administrator workspace</p></div><button className="admin-refresh" onClick={loadData} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> Refresh</button></header><section className="admin-stats"><article><span><ClipboardList/></span><div><small>Total requests</small><strong>{requests.length}</strong></div></article><article><span><Clock3/></span><div><small>Pending requests</small><strong>{pendingCount}</strong></div></article><article><span><Users/></span><div><small>Registered patients</small><strong>{patients.length}</strong></div></article></section>{notice&&<div className="admin-notice"><AlertCircle size={16}/>{notice}</div>}<div className="admin-toolbar"><div className="admin-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={activeTab==='requests'?'Search name, phone, area or service':'Search patients'}/></div><span>{activeTab==='requests'?filteredRequests.length:filteredPatients.length} records</span></div>{activeTab==='requests'?<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Patient / contact</th><th>Area</th><th>Service</th><th>Preferred date</th><th>Received</th><th>Status</th><th>Action</th></tr></thead><tbody>{filteredRequests.map(row=><tr key={row.id}><td><strong>{row.patient_name}</strong><small>{row.phone}</small></td><td>{row.area}</td><td>{row.service}</td><td>{row.preferred_date||'—'}</td><td>{dateLabel(row.created_at)}</td><td><span className={`admin-status ${(row.status||'pending').toLowerCase()}`}>{row.status||'pending'}</span></td><td><select value={row.status||'pending'} onChange={e=>updateStatus(row,e.target.value)} aria-label={`Update status for ${row.patient_name}`}><option value="pending">Pending</option><option value="contacted">Contacted</option><option value="confirmed">Confirmed</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></td></tr>)}{!filteredRequests.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading requests…':'No booking requests found.'}</td></tr>}</tbody></table></div>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Patient</th><th>Phone</th><th>Area</th><th>Referral source</th><th>Default session fee</th></tr></thead><tbody>{filteredPatients.map((row,i)=><tr key={row.id||i}><td><strong>{row.patient_name||row.name||'—'}</strong></td><td>{row.phone||'—'}</td><td>{row.area||row.address||'—'}</td><td>{row.referral_source_other||row.referral_source||'—'}</td><td>{row.default_session_fee??'—'}</td></tr>)}{!filteredPatients.length&&<tr><td colSpan="5" className="admin-empty">{dataBusy?'Loading patients…':'No patient records found or patient table is unavailable.'}</td></tr>}</tbody></table></div>}<p className="admin-footnote"><CheckCircle2 size={15}/> Signed in as {session.user.email}. Patient information is visible only to authorised administrators.</p></main></div>
+}
