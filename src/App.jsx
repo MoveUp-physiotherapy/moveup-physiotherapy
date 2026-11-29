@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AdminDashboard from './AdminDashboard'
+import LegalPage from './LegalPages'
 import moveupLogo from './moveup-logo.png'
 import { Activity, ArrowUpRight, CheckCircle2, ChevronDown, Clock3, HeartPulse, House, Menu, MessageCircle, ShieldCheck, Stethoscope, Users, X, CalendarDays } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
@@ -27,13 +28,15 @@ export default function App() {
   const [messageType, setMessageType] = useState('')
   const [busy, setBusy] = useState(false)
   const [faq, setFaq] = useState(0)
-  const [adminRoute, setAdminRoute] = useState(window.location.hash === '#admin')
+  const [hash, setHash] = useState(window.location.hash)
   useEffect(() => {
-    const syncRoute = () => setAdminRoute(window.location.hash === '#admin')
+    const syncRoute = () => { setHash(window.location.hash); if (window.location.hash === '#privacy' || window.location.hash === '#terms') window.scrollTo(0, 0) }
     window.addEventListener('hashchange', syncRoute)
     return () => window.removeEventListener('hashchange', syncRoute)
   }, [])
-  if (adminRoute) return <AdminDashboard />
+  if (hash === '#admin') return <AdminDashboard />
+  if (hash === '#privacy') return <LegalPage kind="privacy" />
+  if (hash === '#terms') return <LegalPage kind="terms" />
 
   function change(e) {
     const { name, value, type, checked } = e.target
@@ -134,7 +137,7 @@ export default function App() {
       <section className="closing"><div><div className="eyebrow light">YOUR NEXT STEP STARTS HERE</div><h2>Let’s make movement<br/><em>part of your progress.</em></h2><p>Tell us what support you are looking for. We’ll be in touch to discuss your home visit.</p></div><button className="btn btn-light btn-lg" onClick={openBooking}>Request an appointment <ArrowUpRight size={18}/></button><div className="closing-ring"/></section>
     </main>
 
-    <footer className="footer"><a className="brand brand-logo footer-logo" href="#home" aria-label="MoveUp Physiotherapy home"><img src={moveupLogo} alt="MoveUp Physiotherapy" /></a><p>Home-visit physiotherapy, centred on you.</p><small>© {new Date().getFullYear()} MoveUp Physiotherapy · <a href="#admin" className="admin-entry-link">Admin</a></small></footer>
+    <footer className="footer"><a className="brand brand-logo footer-logo" href="#home" aria-label="MoveUp Physiotherapy home"><img src={moveupLogo} alt="MoveUp Physiotherapy" /></a><p>Home-visit physiotherapy, centred on you.</p><small>© {new Date().getFullYear()} MoveUp Physiotherapy · <a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#admin" className="admin-entry-link">Admin</a></small></footer>
 
     {booking&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setBooking(false)}}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="booking-title"><button className="modal-close" onClick={()=>!busy&&setBooking(false)} aria-label="Close"><X/></button><div className="eyebrow">MOVEUP HOME VISIT</div><h2 id="booking-title">Let’s talk about your care.</h2><p className="modal-intro">Share a few details and our team will contact you to discuss availability. This is an appointment request, not a confirmed booking.</p>
       <form onSubmit={submit}><div className="form-grid">
@@ -148,7 +151,7 @@ export default function App() {
       <label className="consent"><input type="checkbox" name="whatsappConsent" checked={form.whatsappConsent} onChange={change}/><span>I agree to be contacted on WhatsApp about this appointment request.</span></label>
       <button className="btn btn-dark submit" disabled={busy}>{busy?'Sending request…':'Submit appointment request'} <ArrowUpRight size={17}/></button>
       {message&&<p className={`form-message ${messageType}`} role="status" aria-live="polite">{messageType==='success'&&<CheckCircle2 size={17}/>} {message}</p>}
-      <p className="privacy"><ShieldCheck size={14}/> Your details are used to respond to this request. Please avoid entering sensitive medical information in this form.</p>
+      <p className="privacy"><ShieldCheck size={14}/> Your details are used to respond to this request. Please avoid entering sensitive medical information in this form. See our <a href="#privacy" target="_blank" rel="noreferrer">Privacy Policy</a> and <a href="#terms" target="_blank" rel="noreferrer">Terms</a>.</p>
       </form></section></div>}
   </div>
 }

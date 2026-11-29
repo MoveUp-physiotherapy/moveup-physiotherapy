@@ -45,3 +45,10 @@
 .report-sheet h2{font-size:18px;margin:6px 0 2px}.report-sheet>p{margin:0 0 12px;color:#5d716a}
 .rep-total{margin:12px 2px;font-size:15px}
 @media print{.admin-sidebar,.admin-top,.admin-stats,.admin-toolbar,.admin-footnote,.admin-notice,.no-print{display:none!important}.admin-app{display:block!important;background:#fff!important}.admin-main{padding:0!important}.report-sheet{display:block}}
+
+.admin-sidebar b.new{background:#279b85;color:#fff;margin-left:6px}
+.bday{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;background:#fdf3dc;color:#6b4a00;border-radius:12px;padding:12px 16px;margin-bottom:18px}
+.bday span{display:inline-flex;align-items:center;gap:8px}
+.bday .admin-mini{margin:0}
+.pf-grid textarea{padding:10px 12px;border:1px solid #dce5df;border-radius:10px;font:inherit;font-weight:400;resize:vertical;color:#18322e}
+.pf-actions a.pf-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;width:auto;margin:0;padding:11px 20px}

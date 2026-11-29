@@ -4,7 +4,7 @@ import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
 import './admin-patients.css'
 
-const blankPatient = { full_name: '', phone: '', address: '', referral_source: '', referral_source_other: '', referring_doctor: '', default_session_fee: '' }
+const blankPatient = { full_name: '', phone: '', address: '', date_of_birth: '', referral_source: '', referral_source_other: '', referring_doctor: '', default_session_fee: '' }
 const serviceOptions = ['Musculoskeletal physiotherapy', 'Post-operative rehabilitation', 'Neurological rehabilitation', 'Sports physiotherapy']
 const durationOptions = [30, 45, 60, 90, 120]
 const billingLabels = { unbilled: 'Not billed yet', billed: 'Charged', waived: 'Waived (no charge)' }
@@ -22,6 +22,27 @@ const toTimeInput = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 const fmtDay = v => new Date(v).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
 const fmtClock = v => new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 const isOpenStatus = st => st === 'requested' || st === 'confirmed'
+const waTemplates = {
+  thanks: { label: 'Thank you after a visit',
+    en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy for your treatment. Your recovery matters to us. Please call us anytime for any health-related concern. 🙏',
+    hi: 'नमस्ते {name} जी, आपके उपचार के लिए MoveUp Physiotherapy को चुनने के लिए धन्यवाद। आपकी रिकवरी हमारे लिए महत्वपूर्ण है। स्वास्थ्य से जुड़ी किसी भी समस्या के लिए आप कभी भी हमें कॉल कर सकते हैं। 🙏',
+    gu: 'નમસ્તે {name}, તમારી સારવાર માટે MoveUp Physiotherapy ને પસંદ કરવા બદલ આભાર. તમારી રિકવરી અમારા માટે મહત્વની છે. સ્વાસ્થ્ય સંબંધિત કોઈપણ સમસ્યા માટે તમે ગમે ત્યારે અમને કૉલ કરી શકો છો. 🙏' },
+  followup: { label: 'Follow-up check-in',
+    en: 'Hello {name}, this is MoveUp Physiotherapy. How are you feeling after your recent session? Please tell us if you have any pain or questions. We are here to help.',
+    hi: 'नमस्ते {name} जी, MoveUp Physiotherapy की ओर से। आपके पिछले सेशन के बाद आप कैसा महसूस कर रहे हैं? कोई दर्द या सवाल हो तो हमें ज़रूर बताएं। हम आपकी मदद के लिए यहाँ हैं।',
+    gu: 'નમસ્તે {name}, MoveUp Physiotherapy તરફથી. તમારા છેલ્લા સેશન પછી તમને કેવું લાગે છે? કોઈ દુખાવો કે પ્રશ્ન હોય તો અમને જરૂર જણાવો. અમે મદદ માટે અહીં છીએ.' },
+  birthday: { label: 'Birthday wishes',
+    en: 'Happy Birthday, {name}! 🎂 Wishing you good health, strength and happiness this year. – Team MoveUp Physiotherapy',
+    hi: 'जन्मदिन की हार्दिक शुभकामनाएँ, {name} जी! 🎂 आपको इस वर्ष अच्छा स्वास्थ्य, शक्ति और खुशियाँ मिलें। – टीम MoveUp Physiotherapy',
+    gu: 'જન્મદિનની હાર્દિક શુભેચ્છાઓ, {name}! 🎂 આ વર્ષે તમને સારું સ્વાસ્થ્ય, શક્તિ અને ખુશીઓ મળે. – ટીમ MoveUp Physiotherapy' },
+  festival: { label: 'Festival wishes',
+    en: 'Dear {name}, wishing you and your family a joyful festival filled with good health and happiness. – Team MoveUp Physiotherapy',
+    hi: 'प्रिय {name} जी, आपको और आपके परिवार को त्योहार की हार्दिक शुभकामनाएँ। आप सदा स्वस्थ और खुश रहें। – टीम MoveUp Physiotherapy',
+    gu: 'પ્રિય {name}, તમને અને તમારા પરિવારને તહેવારની હાર્દિક શુભેચ્છાઓ. તમે હંમેશાં સ્વસ્થ અને ખુશ રહો. – ટીમ MoveUp Physiotherapy' }
+}
+const langLabels = { en: 'English', hi: 'हिन्दी', gu: 'ગુજરાતી' }
+const waText = (kind, lang, name) => waTemplates[kind][lang].replace('{name}', name)
+const waLink = (phone, text) => { let d = String(phone || '').replace(/\D/g, ''); if (d.startsWith('0')) d = d.slice(1); if (d.length === 10) d = '91' + d; return `https://wa.me/${d}?text=${encodeURIComponent(text)}` }
 const referralOptions = ['Doctor', 'Friend or family', 'Google / online', 'Social media', 'Walk-in', 'Other']
 
 const dateLabel = value => value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
@@ -63,6 +84,7 @@ export default function AdminDashboard() {
   const [cBusy, setCBusy] = useState(false)
   const [cError, setCError] = useState('')
   const [payments, setPayments] = useState([])
+  const [msg, setMsg] = useState(null)
   const [payView, setPayView] = useState('balances')
   const [payForm, setPayForm] = useState(null)
   const [payBusy, setPayBusy] = useState(false)
@@ -188,6 +210,12 @@ export default function AdminDashboard() {
     setPForm(row ? { ...blankPatient, full_name: row.patient_name || '', phone: row.phone || '', address: row.area || '' } : { ...blankPatient })
     setFromRequest(row || null); setPError(''); setDupAck(false)
   }
+  function openEdit(pt) {
+    setPForm({ id: pt.id, full_name: pt.full_name || '', phone: pt.phone || '', address: pt.address || '', date_of_birth: pt.date_of_birth || '', referral_source: pt.referral_source || '', referral_source_other: pt.referral_source_other || '', referring_doctor: pt.referring_doctor || '', default_session_fee: pt.default_session_fee ?? '' })
+    setFromRequest(null); setPError(''); setDupAck(false)
+  }
+  function openMsg(pt, kind = 'thanks') { setMsg({ pt, kind, lang: 'en', text: waText(kind, 'en', pt.full_name) }) }
+  function setMsgField(key, value) { setMsg(m => { const n = { ...m, [key]: value }; if (key !== 'text') n.text = waText(n.kind, n.lang, m.pt.full_name); return n }) }
   function closeForm() { if (!pBusy) setPForm(null) }
   function setF(key, value) { setPForm(p => ({ ...p, [key]: value })); setDupAck(false) }
 
@@ -205,17 +233,20 @@ export default function AdminDashboard() {
     if (!Number.isFinite(fee) || fee < 0) { setPError('Session fee must be a number, 0 or more.'); return }
     if (f.referral_source === 'Other' && !f.referral_source_other.trim()) { setPError('Describe the referral source for “Other”.'); return }
     const digits = phone.replace(/\D/g, '')
-    const dup = patients.find(p => (p.phone || '').replace(/\D/g, '') === digits)
+    const dup = patients.find(p => p.id !== f.id && (p.phone || '').replace(/\D/g, '') === digits)
     if (dup && !dupAck) { setPError(`A patient with this phone already exists: ${dup.full_name}. Press Save patient again to add anyway (for example, family sharing a number).`); setDupAck(true); return }
     setPBusy(true)
     try {
-      const { error } = await supabase.from('patients').insert({
-        full_name: name, phone, address: f.address.trim() || null,
+      const row = {
+        full_name: name, phone, address: f.address.trim() || null, date_of_birth: f.date_of_birth || null,
         referral_source: f.referral_source || null,
         referral_source_other: f.referral_source === 'Other' ? f.referral_source_other.trim() : null,
         referring_doctor: f.referring_doctor.trim() || null,
-        default_session_fee: fee, created_by: session.user.id
-      })
+        default_session_fee: fee
+      }
+      const { error } = f.id
+        ? await supabase.from('patients').update({ ...row, updated_at: new Date().toISOString() }).eq('id', f.id)
+        : await supabase.from('patients').insert({ ...row, created_by: session.user.id })
       if (error) throw error
       if (fromRequest) await supabase.from('booking_requests').update({ status: 'confirmed' }).eq('id', fromRequest.id)
       setPForm(null); setActiveTab('patients'); setSearch('')
@@ -232,6 +263,8 @@ export default function AdminDashboard() {
   const staffById = useMemo(() => new Map(staff.map(x => [x.id, x])), [staff])
   const sessionByAppt = useMemo(() => new Map(sessions.map(x => [x.appointment_id, x])), [sessions])
   const sessionCount = useMemo(() => { const m = new Map(); sessions.forEach(x => m.set(x.patient_id, (m.get(x.patient_id) || 0) + 1)); return m }, [sessions])
+  const openRequests = useMemo(() => filteredRequests.filter(r => r.status === 'pending' || r.status === 'contacted'), [filteredRequests])
+  const birthdaysToday = useMemo(() => patients.filter(x => x.date_of_birth && String(x.date_of_birth).slice(5) === todayStr().slice(5)), [patients])
   const openAppts = appts.filter(a => isOpenStatus(a.status)).length
   const teamOptions = staff.length ? staff : (session ? [{ id: session.user.id, full_name: 'Me' }] : [])
   const filteredAppts = useMemo(() => {
@@ -403,9 +436,8 @@ export default function AdminDashboard() {
       <img src={moveupLogo} alt="MoveUp Physiotherapy"/>
       <span className="admin-eyebrow">MANAGEMENT</span>
       <button className={activeTab==='dashboard'?'selected':''} onClick={()=>goTab('dashboard')}><LayoutDashboard size={18}/> Dashboard</button>
-      <button className={activeTab==='requests'?'selected':''} onClick={()=>goTab('requests')}><ClipboardList size={18}/> Booking requests <b>{pendingCount}</b></button>
       <button className={activeTab==='appointments'?'selected':''} onClick={()=>goTab('appointments')}><CalendarDays size={18}/> Appointments <b>{openAppts}</b></button>
-      <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients <b>{patients.length}</b></button>
+      <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients <b>{patients.length}</b>{pendingCount>0&&<b className="new">{pendingCount} new</b>}</button>
       <button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>
       <button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>
       <a href="/">View public website ↗</a>
@@ -452,18 +484,24 @@ export default function AdminDashboard() {
         </tr>})}{!filteredAppts.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading visits…':'No visits here yet. Use “Schedule visit” or the button on a patient.'}</td></tr>}</tbody>
       </table></div>}
 
+      {activeTab==='patients'&&openRequests.length>0&&<>
+        <h2 className="rep-h">New website requests ({openRequests.length})</h2>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Name / phone</th><th>Area</th><th>Service</th><th>Preferred date</th><th>Received</th><th>Action</th></tr></thead><tbody>{openRequests.map(row=><tr key={row.id}><td><strong>{row.patient_name}</strong><small>{row.phone}{row.status==='contacted'?' · contacted':''}</small></td><td>{row.area}</td><td>{row.service}</td><td>{row.preferred_date||'—'}</td><td>{dateLabel(row.created_at)}</td><td><div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openForm(row)}>Register patient</button>{row.status==='pending'&&<button type="button" className="admin-mini" onClick={()=>updateStatus(row,'contacted')}>Mark contacted</button>}<button type="button" className="admin-mini danger" onClick={()=>{if(window.confirm('Dismiss this request?'))updateStatus(row,'cancelled')}}>Dismiss</button></div></td></tr>)}</tbody></table></div>
+        <h2 className="rep-h">Registered patients</h2>
+      </>}
       {activeTab==='patients'&&<div className="admin-table-wrap"><table className="admin-table">
         <thead><tr><th>Patient</th><th>Phone</th><th>Address</th><th>Referral / doctor</th><th>Fee (₹)</th><th>Visits done</th><th>Action</th></tr></thead>
         <tbody>{filteredPatients.map(row=><tr key={row.id}>
           <td><strong>{row.full_name||'—'}</strong></td><td>{row.phone||'—'}</td><td>{row.address||'—'}</td>
           <td>{row.referral_source==='Other'?(row.referral_source_other||'Other'):(row.referral_source||'—')}{row.referring_doctor&&<small>{row.referring_doctor}</small>}</td>
           <td>{row.default_session_fee??'—'}</td><td>{sessionCount.get(row.id)||0}</td>
-          <td><button type="button" className="admin-mini" onClick={()=>openAppt(row.id)}>Schedule visit</button></td>
+          <td><div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openEdit(row)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openAppt(row.id)}>Schedule visit</button><button type="button" className="admin-mini" onClick={()=>openMsg(row)}>WhatsApp</button></div></td>
         </tr>)}{!filteredPatients.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading patients…':'No patients yet. Use “Add patient”.'}</td></tr>}</tbody>
       </table></div>}
 
 
       {activeTab==='dashboard'&&<>
+        {birthdaysToday.length>0&&<div className="bday"><strong>🎂 Birthdays today</strong>{birthdaysToday.map(x=><span key={x.id}>{x.full_name} <button type="button" className="admin-mini primary" onClick={()=>openMsg(x,'birthday')}>Send wishes</button></span>)}</div>}
         <div className="admin-toolbar"><select className="appt-filter first" value={dashPeriod} onChange={e=>setDashPeriod(e.target.value)} aria-label="Period">{Object.entries(periodOptions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
         <div className="kpi-grid">{[['New patients',dash.newPts],['Patients seen',dash.seen],['Visits completed',dash.visits],['Collected',money(dash.collected)],['Charged for visits',money(dash.charged)],['Outstanding (all time)',money(totalDue)],['Collected per patient seen',money(dash.avg)],['Cancelled / no-show',dash.missed]].map(([l,v])=><article key={l} className="kpi"><small>{l}</small><strong>{v}</strong></article>)}</div>
         <h2 className="rep-h">By referral source</h2>
@@ -488,8 +526,8 @@ export default function AdminDashboard() {
 
     {pForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm()}}><form className="pf-modal" onSubmit={savePatient}>
       <button type="button" className="pf-close" onClick={closeForm} aria-label="Close"><X size={18}/></button>
-      <h2>{fromRequest?'Add booking request as patient':'Add patient'}</h2>
-      <p className="pf-sub">{fromRequest?'Details are copied from the request. Saving marks the request as confirmed.':'All fields are required, except the doctor’s name when the source is not a doctor.'}</p>
+      <h2>{fromRequest?'Register patient from request':pForm.id?'Edit patient':'Add patient'}</h2>
+      <p className="pf-sub">{fromRequest?'Details are copied from the request. Saving registers the patient and closes the request.':'All fields are required, except the doctor’s name when the source is not a doctor.'}</p>
       <div className="pf-grid">
         <label>Full name<input required value={pForm.full_name} onChange={e=>setF('full_name',e.target.value)} maxLength={100}/></label>
         <label>Phone number<input required type="tel" value={pForm.phone} onChange={e=>setF('phone',e.target.value)} maxLength={20}/></label>
@@ -498,6 +536,7 @@ export default function AdminDashboard() {
         <label>Referring doctor<input required={pForm.referral_source==='Doctor'} value={pForm.referring_doctor} onChange={e=>setF('referring_doctor',e.target.value)} placeholder={pForm.referral_source==='Doctor'?'Doctor’s name':'If any'}/></label>
         {pForm.referral_source==='Other'&&<label className="pf-wide">Describe the referral source<input value={pForm.referral_source_other} onChange={e=>setF('referral_source_other',e.target.value)}/></label>}
         <label>Default session fee (₹)<input required type="number" min="0" step="1" inputMode="numeric" value={pForm.default_session_fee} onChange={e=>setF('default_session_fee',e.target.value)} placeholder="e.g. 800"/></label>
+        <label>Date of birth (optional)<input type="date" max={todayStr()} value={pForm.date_of_birth} onChange={e=>setF('date_of_birth',e.target.value)}/></label>
       </div>
       {pError&&<div className="admin-error"><AlertCircle size={16}/>{pError}</div>}
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={closeForm}>Cancel</button><button className="admin-primary" disabled={pBusy}>{pBusy?'Saving…':'Save patient'}</button></div>
@@ -545,5 +584,16 @@ export default function AdminDashboard() {
       {payError&&<div className="admin-error"><AlertCircle size={16}/>{payError}</div>}
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={()=>!payBusy&&setPayForm(null)}>Cancel</button><button className="admin-primary" disabled={payBusy}>{payBusy?'Saving…':'Save payment'}</button></div>
     </form></div>}
+    {msg&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setMsg(null)}}><div className="pf-modal">
+      <button type="button" className="pf-close" onClick={()=>setMsg(null)} aria-label="Close"><X size={18}/></button>
+      <h2>WhatsApp message</h2><p className="pf-sub">To {msg.pt.full_name} · {msg.pt.phone}</p>
+      <div className="pf-grid">
+        <label>Message<select value={msg.kind} onChange={e=>setMsgField('kind',e.target.value)}>{Object.entries(waTemplates).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label>
+        <label>Language<select value={msg.lang} onChange={e=>setMsgField('lang',e.target.value)}>{Object.entries(langLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        <label className="pf-wide">Text (you can edit it)<textarea rows={6} value={msg.text} onChange={e=>setMsgField('text',e.target.value)}/></label>
+      </div>
+      <p className="pf-sub">This opens WhatsApp with the text ready. You press Send. Only message patients who agreed to WhatsApp contact.</p>
+      <div className="pf-actions"><button type="button" className="pf-cancel" onClick={()=>setMsg(null)}>Close</button><a className="admin-primary pf-link" href={waLink(msg.pt.phone,msg.text)} target="_blank" rel="noreferrer">Open WhatsApp</a></div>
+    </div></div>}
   </div>
 }
