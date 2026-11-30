@@ -52,3 +52,24 @@
 .bday .admin-mini{margin:0}
 .pf-grid textarea{padding:10px 12px;border:1px solid #dce5df;border-radius:10px;font:inherit;font-weight:400;resize:vertical;color:#18322e}
 .pf-actions a.pf-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;width:auto;margin:0;padding:11px 20px}
+
+.stage-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.stage-chip{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border:1px solid #dce5df;border-radius:999px;background:#fff;color:#18322e;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.stage-chip b{background:#eaf4ef;border-radius:999px;padding:1px 9px;font-size:13px}
+.stage-chip.on{background:#173f38;border-color:#173f38;color:#fff}.stage-chip.on b{background:rgba(255,255,255,.2);color:#fff}
+.stage-chip:focus-visible{outline:2px solid #279b85;outline-offset:2px}
+.admin-table .admin-status.s-new{background:#fdf3dc;color:#8a5a00}
+.admin-table .admin-status.s-scheduled{background:#e3f1ec;color:#17564a}
+.admin-table .admin-status.s-active{background:#dcebf7;color:#1d4f7a}
+.admin-table .admin-status.s-inactive{background:#f6e3df;color:#8f3427}
+.admin-table td small.due{color:#9a3b2e}
+
+.linklike{background:none;border:0;padding:0;font:inherit;font-weight:700;color:#173f38;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:#bcd7cf;text-underline-offset:3px}
+.linklike:hover{text-decoration-color:#173f38}.linklike:focus-visible{outline:2px solid #279b85;outline-offset:2px;border-radius:4px}
+.profile-card{background:#fff;border:1px solid #e5ebe5;border-radius:16px;padding:20px 22px;margin:14px 0 18px}
+.profile-id{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:6px}.profile-id h2{margin:0;font-size:24px}
+.profile-meta{margin:2px 0;color:#4a605a;font-size:14px}
+.profile-card .appt-actions{margin-top:14px}
+.kpi.kpi-due strong{color:#9a3b2e}
+.print-only{display:none}
+@media print{.print-only{display:block;margin:0 0 10px;font-weight:600}.profile-card{border:0;padding:0}.profile-card .appt-actions{display:none}}

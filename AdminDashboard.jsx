@@ -43,6 +43,10 @@ const waTemplates = {
 const langLabels = { en: 'English', hi: 'हिन्दी', gu: 'ગુજરાતી' }
 const waText = (kind, lang, name) => waTemplates[kind][lang].replace('{name}', name)
 const waLink = (phone, text) => { let d = String(phone || '').replace(/\D/g, ''); if (d.startsWith('0')) d = d.slice(1); if (d.length === 10) d = '91' + d; return `https://wa.me/${d}?text=${encodeURIComponent(text)}` }
+const STAGE_DAYS = 21
+const stageLabels = { new: 'Awaiting first visit', scheduled: 'First visit scheduled', active: 'In treatment', inactive: 'No visit in 3 weeks' }
+const stageOrder = ['new', 'scheduled', 'active', 'inactive']
+const reqLabels = { pending: 'New', contacted: 'Contacted', confirmed: 'Registered', cancelled: 'Dismissed' }
 const referralOptions = ['Doctor', 'Friend or family', 'Google / online', 'Social media', 'Walk-in', 'Other']
 
 const dateLabel = value => value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
@@ -85,6 +89,9 @@ export default function AdminDashboard() {
   const [cError, setCError] = useState('')
   const [payments, setPayments] = useState([])
   const [msg, setMsg] = useState(null)
+  const [reqFilter, setReqFilter] = useState('open')
+  const [profileId, setProfileId] = useState(null)
+  const [stageFilter, setStageFilter] = useState('all')
   const [payView, setPayView] = useState('balances')
   const [payForm, setPayForm] = useState(null)
   const [payBusy, setPayBusy] = useState(false)
@@ -249,7 +256,7 @@ export default function AdminDashboard() {
         : await supabase.from('patients').insert({ ...row, created_by: session.user.id })
       if (error) throw error
       if (fromRequest) await supabase.from('booking_requests').update({ status: 'confirmed' }).eq('id', fromRequest.id)
-      setPForm(null); setActiveTab('patients'); setSearch('')
+      setPForm(null); setActiveTab('patients'); setStageFilter(f.id ? 'all' : 'new'); setSearch('')
       await loadData()
       setNotice(`✓ Patient “${name}” saved.`)
     } catch (error) { setPError(error.message || 'Could not save the patient.') }
@@ -263,7 +270,7 @@ export default function AdminDashboard() {
   const staffById = useMemo(() => new Map(staff.map(x => [x.id, x])), [staff])
   const sessionByAppt = useMemo(() => new Map(sessions.map(x => [x.appointment_id, x])), [sessions])
   const sessionCount = useMemo(() => { const m = new Map(); sessions.forEach(x => m.set(x.patient_id, (m.get(x.patient_id) || 0) + 1)); return m }, [sessions])
-  const openRequests = useMemo(() => filteredRequests.filter(r => r.status === 'pending' || r.status === 'contacted'), [filteredRequests])
+  const reqRows = useMemo(() => filteredRequests.filter(r => reqFilter === 'all' || (reqFilter === 'open' && (r.status === 'pending' || r.status === 'contacted')) || (reqFilter === 'registered' && r.status === 'confirmed') || (reqFilter === 'dismissed' && r.status === 'cancelled')), [filteredRequests, reqFilter])
   const birthdaysToday = useMemo(() => patients.filter(x => x.date_of_birth && String(x.date_of_birth).slice(5) === todayStr().slice(5)), [patients])
   const openAppts = appts.filter(a => isOpenStatus(a.status)).length
   const teamOptions = staff.length ? staff : (session ? [{ id: session.user.id, full_name: 'Me' }] : [])
@@ -314,7 +321,7 @@ export default function AdminDashboard() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head, ...rows].map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })); a.download = `moveup-visits-${rFrom}-to-${rTo}.csv`; a.click()
   }
 
-  function openPay() { setPayError(''); setPayForm({ patient_id: '', amount: '', payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: '' }) }
+  function openPay(pid) { setPayError(''); setPayForm({ keep: activeTab === 'patients' && !!profileId, patient_id: typeof pid === 'string' ? pid : '', amount: '', payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: '' }) }
   async function savePayment(e) {
     e.preventDefault(); setPayError('')
     const f = payForm, amt = Number(f.amount)
@@ -324,7 +331,7 @@ export default function AdminDashboard() {
     try {
       const { error } = await supabase.from('payments').insert({ patient_id: f.patient_id, amount: amt, payment_method: f.payment_method, payment_date: new Date(`${f.date}T12:00`).toISOString(), transaction_reference: f.transaction_reference.trim() || null, notes: f.notes.trim() || null, received_by: session.user.id, status: 'completed' })
       if (error) throw error
-      setPayForm(null); setActiveTab('payments'); setPayView('payments'); setSearch(''); await loadData(); setNotice('✓ Payment recorded.')
+      setPayForm(null); if (!f.keep) { setActiveTab('payments'); setPayView('payments'); setSearch('') } await loadData(); setNotice('✓ Payment recorded.')
     } catch (error) { setPayError(error.message || 'Could not save the payment.') }
     finally { setPayBusy(false) }
   }
@@ -335,16 +342,39 @@ export default function AdminDashboard() {
     setPayments(cur => cur.map(y => y.id === x.id ? { ...y, status } : y))
   }
 
-  function goTab(tab) { setActiveTab(tab); setSearch('') }
+  const pipeline = useMemo(() => {
+    const now = new Date()
+    return patients.map(pt => {
+      const open = appts.filter(a => a.patient_id === pt.id && isOpenStatus(a.status))
+      const upcoming = open.filter(a => new Date(a.scheduled_end) >= now).sort((a, b) => new Date(a.scheduled_start) - new Date(b.scheduled_start))
+      const overdue = open.length - upcoming.length
+      const done = sessions.filter(x => x.patient_id === pt.id)
+      const last = done.reduce((m, x) => (!m || new Date(x.session_date) > new Date(m)) ? x.session_date : m, null)
+      let stage
+      if (!done.length) stage = open.length ? 'scheduled' : 'new'
+      else stage = (upcoming.length || (now - new Date(last)) / 864e5 <= STAGE_DAYS) ? 'active' : 'inactive'
+      const l = ledger.get(pt.id) || { charged: 0, paid: 0 }
+      return { ...pt, stage, next: upcoming[0] || null, last, done: done.length, overdue, due: l.charged - l.paid }
+    })
+  }, [patients, appts, sessions, ledger])
+  const stageCounts = useMemo(() => { const c = { all: pipeline.length }; stageOrder.forEach(k => { c[k] = pipeline.filter(x => x.stage === k).length }); return c }, [pipeline])
+  const stageRows = useMemo(() => {
+    const q = search.toLowerCase()
+    return pipeline.filter(x => (stageFilter === 'all' || x.stage === stageFilter) && [x.full_name, x.phone, x.address, x.referring_doctor].join(' ').toLowerCase().includes(q))
+      .sort((a, b) => stageOrder.indexOf(a.stage) - stageOrder.indexOf(b.stage) || (a.full_name || '').localeCompare(b.full_name || ''))
+  }, [pipeline, stageFilter, search])
+
+  function goTab(tab) { setActiveTab(tab); setSearch(''); setProfileId(null) }
+  function openProfile(id) { setProfileId(id); setActiveTab('patients'); setSearch('') }
 
   function openAppt(patientId, appt) {
     setAError(''); setAAck(false)
     if (appt) {
       const d = new Date(appt.scheduled_start), e = new Date(appt.scheduled_end)
-      setAForm({ id: appt.id, patient_id: appt.patient_id, date: toDateInput(d), time: toTimeInput(d), duration: String(Math.round((e - d) / 60000)), therapist_id: appt.therapist_id || session.user.id, service_type: appt.service_type, visit_address: appt.visit_address })
+      setAForm({ keep: activeTab === 'patients' && !!profileId, id: appt.id, patient_id: appt.patient_id, date: toDateInput(d), time: toTimeInput(d), duration: String(Math.round((e - d) / 60000)), therapist_id: appt.therapist_id || session.user.id, service_type: appt.service_type, visit_address: appt.visit_address })
     } else {
       const pt = patientById.get(patientId)
-      setAForm({ id: null, patient_id: patientId || '', date: '', time: '', duration: '60', therapist_id: session.user.id, service_type: '', visit_address: pt?.address || '' })
+      setAForm({ keep: activeTab === 'patients' && !!profileId, id: null, patient_id: patientId || '', date: '', time: '', duration: '60', therapist_id: session.user.id, service_type: '', visit_address: pt?.address || '' })
     }
   }
   function closeAppt() { if (!aBusy) setAForm(null) }
@@ -376,7 +406,7 @@ export default function AdminDashboard() {
         ? await supabase.from('appointments').update({ ...row, updated_at: new Date().toISOString() }).eq('id', f.id)
         : await supabase.from('appointments').insert({ ...row, status: 'confirmed' })
       if (error) throw error
-      setAForm(null); setActiveTab('appointments'); setSearch(''); setApptFilter('open')
+      setAForm(null); if (!f.keep) { setActiveTab('appointments'); setSearch(''); setApptFilter('open') }
       await loadData()
       setNotice(f.id ? '✓ Visit updated.' : '✓ Visit scheduled.')
     } catch (error) { setAError(error.message || 'Could not save the visit.') }
@@ -426,9 +456,22 @@ export default function AdminDashboard() {
   if (!session) return <div className="admin-shell"><form className="admin-login admin-card" onSubmit={resetMode ? sendPasswordReset : signIn}><img src={moveupLogo} alt="MoveUp Physiotherapy"/><span className="admin-eyebrow">PRIVATE MANAGEMENT PORTAL</span><h1>{resetMode ? 'Reset your password' : 'Admin sign in'}</h1><p>{resetMode ? 'Enter your administrator email address. We will email a secure password reset link.' : 'Sign in with your MoveUp administrator account.'}</p><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>{!resetMode&&<label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/></label>}{authError&&<div className="admin-error"><AlertCircle size={16}/>{authError}</div>}{resetMessage&&<div className="admin-success">{resetMessage}</div>}<button className="admin-primary" disabled={authBusy}>{authBusy ? 'Please wait…' : resetMode ? 'Send reset link' : 'Sign in securely'}</button><button type="button" className="admin-text-button" onClick={()=>{setResetMode(v=>!v);setAuthError('');setResetMessage('')}}>{resetMode ? '← Back to sign in' : 'Forgot your password?'}</button><a className="admin-back" href="/">← Back to public website</a></form></div>
   if (!adminVerified) return <div className="admin-shell"><div className="admin-card"><img src={moveupLogo} alt="MoveUp Physiotherapy"/><h1>Checking administrator access…</h1>{authError&&<div className="admin-error">{authError}</div>}<button className="admin-primary" onClick={signOut}>Sign out</button></div></div>
 
-  const titles = { dashboard: 'Dashboard', requests: 'Booking requests', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports' }
-  const recordCount = activeTab === 'requests' ? filteredRequests.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : paymentRows.length) : filteredPatients.length
-  const placeholders = { requests: 'Search name, phone, area or service', patients: 'Search patients', appointments: 'Search patient, service or therapist', payments: 'Search patient' }
+  const inProfile = activeTab === 'patients' && profileId ? patientById.get(profileId) : null
+  let prof = null
+  if (inProfile) {
+    const myAppts = appts.filter(a => a.patient_id === inProfile.id).sort((a, b) => new Date(b.scheduled_start) - new Date(a.scheduled_start))
+    const events = [
+      ...sessions.filter(x => x.patient_id === inProfile.id).map(x => ({ key: 's' + x.id, date: x.session_date, kind: 'visit', sr: x, ap: appts.find(a => a.id === x.appointment_id), charge: isCharged(x.billing_status) ? Number(x.session_charge || 0) : 0, paid: 0 })),
+      ...payments.filter(x => x.patient_id === inProfile.id).map(x => ({ key: 'p' + x.id, date: x.payment_date, kind: 'payment', pay: x, charge: 0, paid: x.status === 'completed' ? Number(x.amount) : 0 }))
+    ].sort((a, b) => new Date(a.date) - new Date(b.date))
+    let bal = 0; events.forEach(e => { bal += e.charge - e.paid; e.bal = bal })
+    const charged = events.reduce((a, e) => a + e.charge, 0), paid = events.reduce((a, e) => a + e.paid, 0)
+    const pipe = pipeline.find(x => x.id === inProfile.id)
+    prof = { pt: inProfile, stage: pipe?.stage || 'new', myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(a => a.status === 'cancelled' || a.status === 'no_show').length }
+  }
+  const titles = { dashboard: 'Dashboard', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports' }
+  const recordCount = activeTab === 'requests' ? reqRows.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : paymentRows.length) : stageRows.length
+  const placeholders = { requests: 'Search name, phone, area or service', patients: 'Search name, phone or address', appointments: 'Search patient, service or therapist', payments: 'Search patient' }
   const noticeOk = notice.startsWith('✓')
 
   return <div className="admin-app">
@@ -436,8 +479,9 @@ export default function AdminDashboard() {
       <img src={moveupLogo} alt="MoveUp Physiotherapy"/>
       <span className="admin-eyebrow">MANAGEMENT</span>
       <button className={activeTab==='dashboard'?'selected':''} onClick={()=>goTab('dashboard')}><LayoutDashboard size={18}/> Dashboard</button>
+      <button className={activeTab==='requests'?'selected':''} onClick={()=>goTab('requests')}><ClipboardList size={18}/> Bookings <b>{pendingCount}</b></button>
       <button className={activeTab==='appointments'?'selected':''} onClick={()=>goTab('appointments')}><CalendarDays size={18}/> Appointments <b>{openAppts}</b></button>
-      <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients <b>{patients.length}</b>{pendingCount>0&&<b className="new">{pendingCount} new</b>}</button>
+      <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients <b>{patients.length}</b></button>
       <button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>
       <button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>
       <a href="/">View public website ↗</a>
@@ -445,20 +489,20 @@ export default function AdminDashboard() {
     </aside>
     <main className="admin-main">
       <header className="admin-top">
-        <div><span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY</span><h1>{titles[activeTab]}</h1><p>Private administrator workspace</p></div>
+        <div><span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY</span><h1>{prof?prof.pt.full_name:titles[activeTab]}</h1><p>Private administrator workspace</p></div>
         <button className="admin-refresh" onClick={loadData} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> Refresh</button>
       </header>
-      {['requests','appointments','patients'].includes(activeTab)&&<section className="admin-stats">
+      {['requests','appointments','patients'].includes(activeTab)&&!prof&&<section className="admin-stats">
         <article><span><ClipboardList/></span><div><small>Total requests</small><strong>{requests.length}</strong></div></article>
         <article><span><Clock3/></span><div><small>Pending requests</small><strong>{pendingCount}</strong></div></article>
         <article><span><Users/></span><div><small>Registered patients</small><strong>{patients.length}</strong></div></article>
       </section>}
       {notice&&<div className={noticeOk?'admin-notice ok':'admin-notice'}>{noticeOk?<CheckCircle2 size={16}/>:<AlertCircle size={16}/>}{notice.replace(/^✓ /,'')}</div>}
-      {['requests','appointments','patients','payments'].includes(activeTab)&&<div className="admin-toolbar">
+      {['requests','appointments','patients','payments'].includes(activeTab)&&!prof&&<div className="admin-toolbar">
         <div className="admin-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={placeholders[activeTab]}/></div>
-        {activeTab==='appointments'&&<select className="appt-filter" value={apptFilter} onChange={e=>setApptFilter(e.target.value)} aria-label="Filter visits"><option value="open">Upcoming / open</option><option value="completed">Completed</option><option value="closed">Cancelled / no-show</option><option value="all">All visits</option></select>}
+        {activeTab==='requests'&&<select className="appt-filter" value={reqFilter} onChange={e=>setReqFilter(e.target.value)} aria-label="Filter bookings"><option value="open">Needs action</option><option value="registered">Registered</option><option value="dismissed">Dismissed</option><option value="all">All bookings</option></select>}{activeTab==='appointments'&&<select className="appt-filter" value={apptFilter} onChange={e=>setApptFilter(e.target.value)} aria-label="Filter visits"><option value="open">Upcoming / open</option><option value="completed">Completed</option><option value="closed">Cancelled / no-show</option><option value="all">All visits</option></select>}
         <span>{recordCount} records</span>
-        {activeTab==='patients'&&<button type="button" className="admin-primary admin-add" onClick={()=>openForm(null)}><Plus size={16}/> Add patient</button>}
+        {activeTab==='requests'&&<button type="button" className="admin-primary admin-add" onClick={()=>openForm(null)}><Plus size={16}/> Add walk-in patient</button>}
         {activeTab==='appointments'&&<button type="button" className="admin-primary admin-add" onClick={()=>openAppt('')}><Plus size={16}/> Schedule visit</button>}
       {activeTab==='payments'&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option></select><button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
 
@@ -475,7 +519,7 @@ export default function AdminDashboard() {
         <thead><tr><th>When</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{filteredAppts.map(a=>{ const pt=patientById.get(a.patient_id); const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
           <td><strong>{fmtDay(a.scheduled_start)}</strong><small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
-          <td><strong>{pt?.full_name||'—'}</strong><small>{pt?.phone||''}</small></td>
+          <td>{pt?<button type="button" className="linklike" onClick={()=>openProfile(pt.id)}>{pt.full_name}</button>:'—'}<small>{pt?.phone||''}</small></td>
           <td>{a.service_type}</td>
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
           <td>{a.visit_address}</td>
@@ -484,23 +528,66 @@ export default function AdminDashboard() {
         </tr>})}{!filteredAppts.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading visits…':'No visits here yet. Use “Schedule visit” or the button on a patient.'}</td></tr>}</tbody>
       </table></div>}
 
-      {activeTab==='patients'&&openRequests.length>0&&<>
-        <h2 className="rep-h">New website requests ({openRequests.length})</h2>
-        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Name / phone</th><th>Area</th><th>Service</th><th>Preferred date</th><th>Received</th><th>Action</th></tr></thead><tbody>{openRequests.map(row=><tr key={row.id}><td><strong>{row.patient_name}</strong><small>{row.phone}{row.status==='contacted'?' · contacted':''}</small></td><td>{row.area}</td><td>{row.service}</td><td>{row.preferred_date||'—'}</td><td>{dateLabel(row.created_at)}</td><td><div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openForm(row)}>Register patient</button>{row.status==='pending'&&<button type="button" className="admin-mini" onClick={()=>updateStatus(row,'contacted')}>Mark contacted</button>}<button type="button" className="admin-mini danger" onClick={()=>{if(window.confirm('Dismiss this request?'))updateStatus(row,'cancelled')}}>Dismiss</button></div></td></tr>)}</tbody></table></div>
-        <h2 className="rep-h">Registered patients</h2>
-      </>}
-      {activeTab==='patients'&&<div className="admin-table-wrap"><table className="admin-table">
-        <thead><tr><th>Patient</th><th>Phone</th><th>Address</th><th>Referral / doctor</th><th>Fee (₹)</th><th>Visits done</th><th>Action</th></tr></thead>
-        <tbody>{filteredPatients.map(row=><tr key={row.id}>
-          <td><strong>{row.full_name||'—'}</strong></td><td>{row.phone||'—'}</td><td>{row.address||'—'}</td>
-          <td>{row.referral_source==='Other'?(row.referral_source_other||'Other'):(row.referral_source||'—')}{row.referring_doctor&&<small>{row.referring_doctor}</small>}</td>
-          <td>{row.default_session_fee??'—'}</td><td>{sessionCount.get(row.id)||0}</td>
-          <td><div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openEdit(row)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openAppt(row.id)}>Schedule visit</button><button type="button" className="admin-mini" onClick={()=>openMsg(row)}>WhatsApp</button></div></td>
-        </tr>)}{!filteredPatients.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading patients…':'No patients yet. Use “Add patient”.'}</td></tr>}</tbody>
+      {activeTab==='requests'&&<div className="admin-table-wrap"><table className="admin-table">
+        <thead><tr><th>Name / phone</th><th>Area</th><th>Service</th><th>Preferred date</th><th>Received</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>{reqRows.map(row=><tr key={row.id}>
+          <td><strong>{row.patient_name}</strong><small>{row.phone}{row.whatsapp_consent?' · WhatsApp OK':''}</small></td><td>{row.area}</td><td>{row.service}</td><td>{row.preferred_date||'—'}</td><td>{dateLabel(row.created_at)}</td>
+          <td><span className={`admin-status ${row.status==='pending'?'requested':row.status==='contacted'?'s-scheduled':row.status==='confirmed'?'completed':'cancelled'}`}>{reqLabels[row.status]||row.status}</span></td>
+          <td>{row.status==='pending'||row.status==='contacted'?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openForm(row)}>Register patient</button>{row.status==='pending'&&<button type="button" className="admin-mini" onClick={()=>updateStatus(row,'contacted')}>Mark contacted</button>}<button type="button" className="admin-mini danger" onClick={()=>{if(window.confirm('Dismiss this request?'))updateStatus(row,'cancelled')}}>Dismiss</button></div>:row.status==='confirmed'?'✓ In Patients':'—'}</td>
+        </tr>)}{!reqRows.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading bookings…':reqFilter==='open'?'No bookings need action. New website requests appear here.':'Nothing here.'}</td></tr>}</tbody>
       </table></div>}
+
+      {prof&&<div className="profile">
+        <div className="no-print"><button type="button" className="admin-mini" onClick={()=>setProfileId(null)}>← All patients</button></div>
+        <p className="print-only">MoveUp Physiotherapy — patient statement · printed {new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</p>
+        <div className="profile-card">
+          <div className="profile-id"><h2>{prof.pt.full_name}</h2><span className={`admin-status s-${prof.stage}`}>{stageLabels[prof.stage]}</span></div>
+          <p className="profile-meta">{prof.pt.phone}{prof.pt.address?` · ${prof.pt.address}`:''}</p>
+          <p className="profile-meta">Referral: {prof.pt.referral_source==='Other'?(prof.pt.referral_source_other||'Other'):(prof.pt.referral_source||'not recorded')}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''} · Default fee {money(prof.pt.default_session_fee)} · Patient since {fmtDay(prof.pt.created_at)}{prof.pt.date_of_birth?` · Born ${new Date(prof.pt.date_of_birth).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`:''}</p>
+          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openAppt(prof.pt.id)}>Schedule visit</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='inactive'?'followup':'thanks')}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
+        </div>
+        <div className="kpi-grid">{[['Visits completed',prof.done],['Upcoming visits',prof.upcoming],['Cancelled / no-show',prof.missed],['Total charged',money(prof.charged)],['Total paid',money(prof.paid)],[prof.due<0?'Advance paid':'Balance due',money(Math.abs(prof.due))]].map(([l,v])=><article key={l} className={`kpi${l==='Balance due'&&prof.due>0?' kpi-due':''}`}><small>{l}</small><strong>{v}</strong></article>)}</div>
+        <h2 className="rep-h">Account statement</h2>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Details</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{prof.events.map(e=><tr key={e.key}>
+          <td>{fmtDay(e.date)}<small>{e.kind==='visit'?fmtClock(e.date):''}</small></td>
+          <td>{e.kind==='visit'?<><strong>Visit</strong><small>{e.ap?.service_type||'Home visit'} · {staffById.get(e.sr.therapist_id)?.full_name||'—'}</small></>:<><strong>Payment{e.pay.status!=='completed'?` (${e.pay.status==='refunded'?'refunded':'void'}, not counted)`:''}</strong><small>{methodLabels[e.pay.payment_method]||e.pay.payment_method}{e.pay.transaction_reference?` · ${e.pay.transaction_reference}`:''}</small></>}</td>
+          <td>{e.kind==='visit'?(e.sr.billing_status==='waived'?'Waived':money(e.charge)):'—'}</td>
+          <td>{e.kind==='payment'?money(e.pay.amount):'—'}</td>
+          <td><strong className={e.bal>0?'due':''}>{e.bal>0?money(e.bal):e.bal<0?`${money(-e.bal)} adv.`:'Settled'}</strong></td>
+        </tr>)}{!prof.events.length&&<tr><td colSpan="5" className="admin-empty">No charges or payments yet.</td></tr>}</tbody></table></div>
+        <h2 className="rep-h">All visits</h2>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date / time</th><th>Service</th><th>Therapist</th><th>Status</th><th>Charge</th><th className="no-print">Action</th></tr></thead><tbody>{prof.myAppts.map(a=>{ const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
+          <td>{fmtDay(a.scheduled_start)}<small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
+          <td>{a.service_type}<small>{a.visit_address}</small></td>
+          <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
+          <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
+          <td>{sr?(sr.billing_status==='waived'?'Waived':money(sr.session_charge)):'—'}</td>
+          <td className="no-print">{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button></div>:'—'}</td>
+        </tr>})}{!prof.myAppts.length&&<tr><td colSpan="6" className="admin-empty">No visits yet. Use “Schedule visit”.</td></tr>}</tbody></table></div>
+      </div>}
+
+      {activeTab==='patients'&&!prof&&<>
+        <div className="stage-bar" role="tablist" aria-label="Patient stage">
+          <button type="button" className={stageFilter==='all'?'stage-chip on':'stage-chip'} onClick={()=>setStageFilter('all')}>All patients <b>{stageCounts.all}</b></button>
+          {stageOrder.map(k=><button key={k} type="button" className={stageFilter===k?'stage-chip on':'stage-chip'} onClick={()=>setStageFilter(k)}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}
+        </div>
+        <div className="admin-table-wrap"><table className="admin-table">
+          <thead><tr><th>Patient</th><th>Stage</th><th>Next visit</th><th>Last visit</th><th>Visits done</th><th>Balance</th><th>Action</th></tr></thead>
+          <tbody>{stageRows.map(x=><tr key={x.id}>
+            <td><button type="button" className="linklike" onClick={()=>openProfile(x.id)}>{x.full_name||'—'}</button><small>{x.phone}</small>{x.overdue>0&&<small className="due">{x.overdue} past visit not closed. Mark completed or no-show.</small>}</td>
+            <td><span className={`admin-status s-${x.stage}`}>{stageLabels[x.stage]}</span></td>
+            <td>{x.next?<>{fmtDay(x.next.scheduled_start)}<small>{fmtClock(x.next.scheduled_start)}</small></>:'—'}</td>
+            <td>{x.last?fmtDay(x.last):'—'}</td>
+            <td>{x.done}</td>
+            <td>{x.due>0?<strong className="due">{money(x.due)}</strong>:x.due<0?`${money(-x.due)} advance`:'—'}</td>
+            <td><div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openAppt(x.id)}>Schedule visit</button><button type="button" className="admin-mini" onClick={()=>openEdit(x)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openMsg(x,x.stage==='inactive'?'followup':'thanks')}>WhatsApp</button></div></td>
+          </tr>)}{!stageRows.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading patients…':'No patients in this stage. New patients are registered from the Bookings tab.'}</td></tr>}</tbody>
+        </table></div>
+      </>}
 
 
       {activeTab==='dashboard'&&<>
+        <div className="stage-bar"><button type="button" className="stage-chip" onClick={()=>{setReqFilter('open');goTab('requests')}}>New requests <b>{pendingCount}</b></button>{stageOrder.map(k=><button key={k} type="button" className="stage-chip" onClick={()=>{setStageFilter(k);goTab('patients')}}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}</div>
         {birthdaysToday.length>0&&<div className="bday"><strong>🎂 Birthdays today</strong>{birthdaysToday.map(x=><span key={x.id}>{x.full_name} <button type="button" className="admin-mini primary" onClick={()=>openMsg(x,'birthday')}>Send wishes</button></span>)}</div>}
         <div className="admin-toolbar"><select className="appt-filter first" value={dashPeriod} onChange={e=>setDashPeriod(e.target.value)} aria-label="Period">{Object.entries(periodOptions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
         <div className="kpi-grid">{[['New patients',dash.newPts],['Patients seen',dash.seen],['Visits completed',dash.visits],['Collected',money(dash.collected)],['Charged for visits',money(dash.charged)],['Outstanding (all time)',money(totalDue)],['Collected per patient seen',money(dash.avg)],['Cancelled / no-show',dash.missed]].map(([l,v])=><article key={l} className="kpi"><small>{l}</small><strong>{v}</strong></article>)}</div>
@@ -510,7 +597,7 @@ export default function AdminDashboard() {
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Therapist</th><th>Visits</th><th>Charged</th></tr></thead><tbody>{dash.th.map(r=><tr key={r.k}><td><strong>{r.k}</strong></td><td>{r.visits}</td><td>{money(r.charged)}</td></tr>)}{!dash.th.length&&<tr><td colSpan="3" className="admin-empty">No completed visits in this period.</td></tr>}</tbody></table></div>
       </>}
 
-      {activeTab==='payments'&&payView==='balances'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Patient</th><th>Charged</th><th>Paid</th><th>Balance due</th></tr></thead><tbody>{balanceRows.map(x=><tr key={x.id}><td><strong>{x.full_name}</strong><small>{x.phone}</small></td><td>{money(x.charged)}</td><td>{money(x.paid)}</td><td><strong className={x.due>0?'due':''}>{x.due>0?money(x.due):x.due<0?`${money(-x.due)} advance`:'Settled'}</strong></td></tr>)}{!balanceRows.length&&<tr><td colSpan="4" className="admin-empty">Balances appear after a visit is completed or a payment is recorded.</td></tr>}</tbody></table></div>}
+      {activeTab==='payments'&&payView==='balances'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Patient</th><th>Charged</th><th>Paid</th><th>Balance due</th></tr></thead><tbody>{balanceRows.map(x=><tr key={x.id}><td><button type="button" className="linklike" onClick={()=>openProfile(x.id)}>{x.full_name}</button><small>{x.phone}</small></td><td>{money(x.charged)}</td><td>{money(x.paid)}</td><td><strong className={x.due>0?'due':''}>{x.due>0?money(x.due):x.due<0?`${money(-x.due)} advance`:'Settled'}</strong></td></tr>)}{!balanceRows.length&&<tr><td colSpan="4" className="admin-empty">Balances appear after a visit is completed or a payment is recorded.</td></tr>}</tbody></table></div>}
 
       {activeTab==='payments'&&payView==='payments'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th><th>Action</th></tr></thead><tbody>{paymentRows.map(x=><tr key={x.id}><td>{fmtDay(x.payment_date)}</td><td><strong>{patientById.get(x.patient_id)?.full_name||'—'}</strong></td><td>{money(x.amount)}</td><td>{methodLabels[x.payment_method]||x.payment_method}</td><td>{x.transaction_reference||'—'}</td><td><span className={`admin-status ${x.status==='completed'?'completed':'cancelled'}`}>{x.status==='completed'?'Received':x.status==='refunded'?'Refunded':'Void'}</span></td><td>{x.status==='completed'?<div className="appt-actions"><button type="button" className="admin-mini danger" onClick={()=>markPayment(x,'refunded')}>Refund</button><button type="button" className="admin-mini danger" onClick={()=>markPayment(x,'void')}>Void</button></div>:'—'}</td></tr>)}{!paymentRows.length&&<tr><td colSpan="7" className="admin-empty">No payments recorded yet.</td></tr>}</tbody></table></div>}
 
@@ -526,7 +613,7 @@ export default function AdminDashboard() {
 
     {pForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm()}}><form className="pf-modal" onSubmit={savePatient}>
       <button type="button" className="pf-close" onClick={closeForm} aria-label="Close"><X size={18}/></button>
-      <h2>{fromRequest?'Register patient from request':pForm.id?'Edit patient':'Add patient'}</h2>
+      <h2>{fromRequest?'Register patient from request':pForm.id?'Edit patient':'Add walk-in patient'}</h2>
       <p className="pf-sub">{fromRequest?'Details are copied from the request. Saving registers the patient and closes the request.':'All fields are required, except the doctor’s name when the source is not a doctor.'}</p>
       <div className="pf-grid">
         <label>Full name<input required value={pForm.full_name} onChange={e=>setF('full_name',e.target.value)} maxLength={100}/></label>
