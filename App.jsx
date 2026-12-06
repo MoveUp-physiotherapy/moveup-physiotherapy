@@ -3,7 +3,7 @@ import AdminDashboard from './AdminDashboard'
 import LegalPage from './LegalPages'
 import moveupLogo from './moveup-logo.png'
 import { Activity, ArrowUpRight, CheckCircle2, ChevronDown, Clock3, HeartPulse, House, Menu, MessageCircle, ShieldCheck, Stethoscope, Users, X, CalendarDays } from 'lucide-react'
-import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { isSupabaseConfigured, supabase } from './supabase.js'
 import './styles.css'
 
 const services = [
