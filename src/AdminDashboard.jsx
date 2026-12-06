@@ -351,10 +351,11 @@ export default function AdminDashboard() {
       staffById.get(x.received_by)?.full_name || (x.received_by === session.user.id ? 'You' : '—')
     ])
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([[head, ...rows].map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }))
+    const url = URL.createObjectURL(new Blob([[head, ...rows].map(r => r.map(esc).join(',')).join('\\n')], { type: 'text/csv;charset=utf-8' }))
+    a.href = url
     a.download = `moveup-daily-collections-${dailyDate}.csv`
     a.click()
-    URL.revokeObjectURL(a.href)
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   function openPay(pid) { setPayError(''); setPayForm({ keep: activeTab === 'patients' && !!profileId, patient_id: typeof pid === 'string' ? pid : '', amount: '', payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: '' }) }
