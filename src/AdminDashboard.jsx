@@ -59,7 +59,7 @@ const waText = (kind, lang, name, appointment = null, therapistName = '') => {
     time: scheduledAt ? scheduledAt.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) : fallback.time,
     therapist: therapistName || fallback.therapist
   }
-  return waTemplates[kind][lang].replace(/\\{(name|date|time|therapist)\\}/g, (_, key) => values[key])
+  return waTemplates[kind][lang].replace(/\{(name|date|time|therapist)\}/g, (_, key) => values[key])
 }
 const waLink = (phone, text) => { let d = String(phone || '').replace(/\D/g, ''); if (d.startsWith('0')) d = d.slice(1); if (d.length === 10) d = '91' + d; return `https://wa.me/${d}?text=${encodeURIComponent(text)}` }
 const STAGE_DAYS = 21
