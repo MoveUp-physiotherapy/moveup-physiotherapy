@@ -15,6 +15,10 @@ input,select,textarea,button{max-width:100%}
 .mu-site section,.mu-site article,.mu-site form,.mu-site footer{min-width:0}
 .mu-site button,.mu-site a,.admin-app button,.admin-app a{touch-action:manipulation}
 
+
+/* Mobile-only admin controls stay out of the desktop layout. */
+.admin-menu-toggle,.admin-sidebar-backdrop{display:none}
+
 /* Larger desktop and television displays */
 @media(min-width:1440px){
   .mu-site{font-size:17px}
