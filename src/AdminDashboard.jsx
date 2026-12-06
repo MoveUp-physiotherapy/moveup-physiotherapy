@@ -506,14 +506,7 @@ export default function AdminDashboard() {
         {activeTab==='appointments'&&<button type="button" className="admin-primary admin-add" onClick={()=>openAppt('')}><Plus size={16}/> Schedule visit</button>}
       {activeTab==='payments'&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option></select><button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
 
-      {activeTab==='requests'&&<div className="admin-table-wrap"><table className="admin-table">
-        <thead><tr><th>Patient / contact</th><th>Area</th><th>Service</th><th>Preferred date</th><th>Received</th><th>Status</th><th>Action</th></tr></thead>
-        <tbody>{filteredRequests.map(row=><tr key={row.id}>
-          <td><strong>{row.patient_name}</strong><small>{row.phone}</small></td><td>{row.area}</td><td>{row.service}</td><td>{row.preferred_date||'—'}</td><td>{dateLabel(row.created_at)}</td>
-          <td><span className={`admin-status ${(row.status||'pending').toLowerCase()}`}>{row.status||'pending'}</span></td>
-          <td><select value={row.status||'pending'} onChange={e=>updateStatus(row,e.target.value)} aria-label={`Update status for ${row.patient_name}`}><option value="pending">Pending</option><option value="contacted">Contacted</option><option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option></select> <button type="button" className="admin-mini" onClick={()=>openForm(row)}>Add as patient</button></td>
-        </tr>)}{!filteredRequests.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading requests…':'No booking requests found.'}</td></tr>}</tbody>
-      </table></div>}
+
 
       {activeTab==='appointments'&&<div className="admin-table-wrap"><table className="admin-table">
         <thead><tr><th>When</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
