@@ -146,3 +146,52 @@
   .daily-accounting-note{font-size:9px!important;background:#fff7e8!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .daily-print-footer{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #d8ded8;padding-top:9px;margin-top:14px;color:#7c8981;font-size:8px}
 }
+
+
+/* Patient profile monthly visit calendar */
+.patient-calendar-card{background:#fff;border:1px solid #e4ebe5;border-radius:16px;padding:20px 22px;margin:0 0 22px;color:#18322e}
+.patient-calendar-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
+.patient-calendar-eyebrow{display:block;font-size:10px;font-weight:800;letter-spacing:.12em;color:#72857a;margin-bottom:5px}
+.patient-calendar-heading h3{margin:0;color:#173f38;font-size:19px;line-height:1.25}
+.patient-calendar-heading p{margin:4px 0 0;color:#718078;font-size:12px}
+.patient-calendar-nav{display:flex;align-items:center;gap:12px;white-space:nowrap}
+.patient-calendar-nav strong{min-width:135px;text-align:center;font-size:14px;color:#183f37}
+.patient-calendar-nav button{width:34px;height:34px;border:1px solid #dce7df;border-radius:50%;background:#fff;color:#173f38;font-size:24px;line-height:1;cursor:pointer}
+.patient-calendar-nav button:hover{background:#edf5ef}
+.patient-calendar-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 15px}
+.patient-calendar-stats>div{display:flex;align-items:baseline;gap:8px;background:#f8faf7;border:1px solid #e9eee9;border-radius:10px;padding:10px 12px;min-width:0}
+.patient-calendar-stats strong{color:#173f38;font-size:21px;font-variant-numeric:tabular-nums}
+.patient-calendar-stats span{color:#6f8076;font-size:11px}
+.patient-calendar-legend{display:flex;flex-wrap:wrap;gap:9px 18px;margin:0 0 13px;color:#64766d;font-size:11px}
+.patient-calendar-legend span{display:inline-flex;align-items:center;gap:6px}
+.patient-calendar-legend i{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #d5ded6}
+.patient-calendar-legend .visit-dot{background:#dceee2;border-color:#bfdac7}
+.patient-calendar-legend .leave-dot{background:#f7dfdc;border-color:#ecc2bd}
+.patient-calendar-legend .empty-dot{background:#fff}
+.patient-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));justify-items:center;gap:7px}
+.patient-calendar-weekdays{margin-bottom:7px}
+.patient-calendar-weekdays span{font-size:11px;font-weight:700;color:#859187;padding:5px 0}
+.patient-calendar-days{row-gap:8px}
+.patient-calendar-blank{width:40px;height:40px}
+.patient-calendar-day{position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:1px solid #dfe7e0;border-radius:50%;background:#fff;color:#42584e;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+.patient-calendar-day:not(:disabled):hover{border-color:#8db7a0;background:#f1f7f2;transform:translateY(-1px)}
+.patient-calendar-day.visit{background:#dceee2;border-color:#bfdac7;color:#1e6445;cursor:default}
+.patient-calendar-day.leave{background:#f7dfdc;border-color:#ecc2bd;color:#963d35}
+.patient-calendar-day.today{box-shadow:0 0 0 2px #173f38 inset}
+.patient-calendar-day:disabled{opacity:1}
+.patient-calendar-day small{position:absolute;right:-3px;bottom:-3px;min-width:15px;height:15px;display:flex;align-items:center;justify-content:center;border-radius:999px;background:#173f38;color:#fff;font-size:9px;border:1px solid #fff}
+.patient-calendar-help{margin:14px 0 0;color:#7b8980;font-size:11px;line-height:1.55}
+@media(max-width:560px){
+  .patient-calendar-card{padding:15px 12px;border-radius:12px}
+  .patient-calendar-heading{align-items:flex-start;flex-direction:column;gap:10px}
+  .patient-calendar-nav{align-self:stretch;justify-content:space-between}
+  .patient-calendar-nav strong{flex:1}
+  .patient-calendar-stats{gap:6px}
+  .patient-calendar-stats>div{flex-direction:column;gap:1px;padding:8px 9px}
+  .patient-calendar-stats strong{font-size:19px}
+  .patient-calendar-stats span{font-size:10px}
+  .patient-calendar-grid{gap:5px}
+  .patient-calendar-days{row-gap:7px}
+  .patient-calendar-day,.patient-calendar-blank{width:34px;height:34px}
+  .patient-calendar-day{font-size:12px}
+}
