@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download } from 'lucide-react'
+import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
 import './admin-patients.css'
@@ -88,6 +88,7 @@ export default function AdminDashboard() {
   const [requests, setRequests] = useState([])
   const [patients, setPatients] = useState([])
   const [activeTab, setActiveTab] = useState('dashboard')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
   const [pForm, setPForm] = useState(null)
@@ -124,6 +125,18 @@ export default function AdminDashboard() {
   const [rTo, setRTo] = useState(todayStr())
   const [rPatient, setRPatient] = useState('')
   const [rDoctor, setRDoctor] = useState('')
+
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const previousOverflow = document.body.style.overflow
+    const closeOnEscape = event => { if (event.key === 'Escape') setSidebarOpen(false) }
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [sidebarOpen])
 
   useEffect(() => {
     let alive = true
@@ -476,7 +489,7 @@ export default function AdminDashboard() {
     }
   }, [profileId, calendarMonth, sessions, leaveDays, payments])
 
-  function goTab(tab) { setActiveTab(tab); setSearch(''); setProfileId(null) }
+  function goTab(tab) { setActiveTab(tab); setSearch(''); setProfileId(null); setSidebarOpen(false) }
   function openProfile(id) {
     const now = new Date()
     setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1))
@@ -633,7 +646,15 @@ export default function AdminDashboard() {
   const noticeOk = notice.startsWith('✓')
 
   return <div className="admin-app">
-    <aside className="admin-sidebar">
+    <button
+      type="button"
+      className={sidebarOpen ? 'admin-sidebar-backdrop is-open' : 'admin-sidebar-backdrop'}
+      aria-label="Close navigation menu"
+      aria-hidden={!sidebarOpen}
+      tabIndex={sidebarOpen ? 0 : -1}
+      onClick={() => setSidebarOpen(false)}
+    />
+    <aside id="moveup-admin-navigation" className={sidebarOpen ? 'admin-sidebar is-open' : 'admin-sidebar'} aria-label="Admin navigation">
       <img src={moveupLogo} alt="MoveUp Physiotherapy"/>
       <span className="admin-eyebrow">MANAGEMENT</span>
       <button className={activeTab==='dashboard'?'selected':''} onClick={()=>goTab('dashboard')}><LayoutDashboard size={18}/> Dashboard</button>
@@ -647,8 +668,24 @@ export default function AdminDashboard() {
     </aside>
     <main className="admin-main">
       <header className="admin-top">
-        <div><span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY</span><h1>{prof?prof.pt.full_name:titles[activeTab]}</h1><p>Private administrator workspace</p></div>
-        <button className="admin-refresh" onClick={loadData} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> Refresh</button>
+        <div className="admin-top-heading">
+          <button
+            type="button"
+            className="admin-menu-toggle"
+            aria-label={sidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={sidebarOpen}
+            aria-controls="moveup-admin-navigation"
+            onClick={() => setSidebarOpen(value => !value)}
+          >
+            {sidebarOpen ? <X size={21}/> : <Menu size={21}/>}
+          </button>
+          <div>
+            <span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY</span>
+            <h1>{prof?prof.pt.full_name:titles[activeTab]}</h1>
+            <p>Private administrator workspace</p>
+          </div>
+        </div>
+        <button className="admin-refresh" onClick={loadData} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> <span>Refresh</span></button>
       </header>
       {['requests','appointments','patients'].includes(activeTab)&&!prof&&<section className="admin-stats">
         <article><span><ClipboardList/></span><div><small>Total requests</small><strong>{requests.length}</strong></div></article>
