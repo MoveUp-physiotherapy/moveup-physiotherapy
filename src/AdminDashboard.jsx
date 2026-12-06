@@ -23,6 +23,10 @@ const fmtDay = v => new Date(v).toLocaleDateString('en-IN', { weekday: 'short', 
 const fmtClock = v => new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 const isOpenStatus = st => st === 'requested' || st === 'confirmed'
 const waTemplates = {
+  firstVisit: { label: 'First appointment confirmation',
+    en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy. As per your convenience, we have scheduled your first physiotherapy session.\n\nDate: {date}\nTime: {time}\nPhysiotherapist: {therapist}\n\nPlease let us know if you need to make any changes. We look forward to supporting your recovery.\n\n– Team MoveUp Physiotherapy',
+    hi: 'नमस्ते {name} जी, MoveUp Physiotherapy को चुनने के लिए धन्यवाद। आपकी सुविधा के अनुसार आपका पहला फिजियोथेरेपी सेशन निर्धारित किया गया है।\n\nतारीख: {date}\nसमय: {time}\nफिजियोथेरेपिस्ट: {therapist}\n\nसमय में बदलाव की आवश्यकता हो तो कृपया हमें बताएं। हम आपकी रिकवरी में सहयोग करने के लिए तत्पर हैं।\n\n– Team MoveUp Physiotherapy',
+    gu: 'નમસ્તે {name}, MoveUp Physiotherapy પસંદ કરવા બદલ આભાર. તમારી અનુકૂળતા મુજબ તમારું પ્રથમ ફિઝિયોથેરાપી સેશન નક્કી કરવામાં આવ્યું છે.\n\nતારીખ: {date}\nસમય: {time}\nફિઝિયોથેરાપિસ્ટ: {therapist}\n\nસમયમાં ફેરફાર કરવો હોય તો કૃપા કરીને અમને જણાવશો. તમારી રિકવરીમાં સહાય કરવા અમને આનંદ થશે.\n\n– Team MoveUp Physiotherapy' },
   thanks: { label: 'Thank you after a visit',
     en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy for your treatment. Your recovery matters to us. Please call us anytime for any health-related concern. 🙏',
     hi: 'नमस्ते {name} जी, आपके उपचार के लिए MoveUp Physiotherapy को चुनने के लिए धन्यवाद। आपकी रिकवरी हमारे लिए महत्वपूर्ण है। स्वास्थ्य से जुड़ी किसी भी समस्या के लिए आप कभी भी हमें कॉल कर सकते हैं। 🙏',
@@ -41,7 +45,22 @@ const waTemplates = {
     gu: 'પ્રિય {name}, તમને અને તમારા પરિવારને તહેવારની હાર્દિક શુભેચ્છાઓ. તમે હંમેશાં સ્વસ્થ અને ખુશ રહો. – ટીમ MoveUp Physiotherapy' }
 }
 const langLabels = { en: 'English', hi: 'हिन्दी', gu: 'ગુજરાતી' }
-const waText = (kind, lang, name) => waTemplates[kind][lang].replace('{name}', name)
+const waText = (kind, lang, name, appointment = null, therapistName = '') => {
+  const locale = { en: 'en-IN', hi: 'hi-IN', gu: 'gu-IN' }[lang] || 'en-IN'
+  const scheduledAt = appointment?.scheduled_start ? new Date(appointment.scheduled_start) : null
+  const fallback = {
+    en: { date: 'to be confirmed', time: 'to be confirmed', therapist: 'your assigned physiotherapist' },
+    hi: { date: 'निर्धारित होना बाकी है', time: 'निर्धारित होना बाकी है', therapist: 'आपके निर्धारित फिजियोथेरेपिस्ट' },
+    gu: { date: 'હજુ નક્કી કરવાનું બાકી છે', time: 'હજુ નક્કી કરવાનું બાકી છે', therapist: 'તમારા નિર્ધારિત ફિઝિયોથેરાપિસ્ટ' }
+  }[lang] || { date: 'to be confirmed', time: 'to be confirmed', therapist: 'your assigned physiotherapist' }
+  const values = {
+    name: name || 'there',
+    date: scheduledAt ? scheduledAt.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : fallback.date,
+    time: scheduledAt ? scheduledAt.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) : fallback.time,
+    therapist: therapistName || fallback.therapist
+  }
+  return waTemplates[kind][lang].replace(/\\{(name|date|time|therapist)\\}/g, (_, key) => values[key])
+}
 const waLink = (phone, text) => { let d = String(phone || '').replace(/\D/g, ''); if (d.startsWith('0')) d = d.slice(1); if (d.length === 10) d = '91' + d; return `https://wa.me/${d}?text=${encodeURIComponent(text)}` }
 const STAGE_DAYS = 21
 const stageLabels = { new: 'Awaiting first visit', scheduled: 'First visit scheduled', active: 'In treatment', inactive: 'No visit in 3 weeks' }
@@ -222,8 +241,17 @@ export default function AdminDashboard() {
     setPForm({ id: pt.id, full_name: pt.full_name || '', phone: pt.phone || '', address: pt.address || '', date_of_birth: pt.date_of_birth || '', referral_source: pt.referral_source || '', referral_source_other: pt.referral_source_other || '', referring_doctor: pt.referring_doctor || '', default_session_fee: pt.default_session_fee ?? '' })
     setFromRequest(null); setPError(''); setDupAck(false)
   }
-  function openMsg(pt, kind = 'thanks') { setMsg({ pt, kind, lang: 'en', text: waText(kind, 'en', pt.full_name) }) }
-  function setMsgField(key, value) { setMsg(m => { const n = { ...m, [key]: value }; if (key !== 'text') n.text = waText(n.kind, n.lang, m.pt.full_name); return n }) }
+  function openMsg(pt, kind = 'thanks', appointment = null) {
+    const therapistName = appointment?.therapist_id ? (staffById.get(appointment.therapist_id)?.full_name || '') : ''
+    setMsg({ pt, kind, lang: 'en', appointment, therapistName, text: waText(kind, 'en', pt.full_name, appointment, therapistName) })
+  }
+  function setMsgField(key, value) {
+    setMsg(m => {
+      const n = { ...m, [key]: value }
+      if (key !== 'text') n.text = waText(n.kind, n.lang, m.pt.full_name, m.appointment, m.therapistName)
+      return n
+    })
+  }
   function closeForm() { if (!pBusy) setPForm(null) }
   function setF(key, value) { setPForm(p => ({ ...p, [key]: value })); setDupAck(false) }
 
@@ -504,7 +532,7 @@ export default function AdminDashboard() {
     let bal = 0; events.forEach(e => { bal += e.charge - e.paid; e.bal = bal })
     const charged = events.reduce((a, e) => a + e.charge, 0), paid = events.reduce((a, e) => a + e.paid, 0)
     const pipe = pipeline.find(x => x.id === inProfile.id)
-    prof = { pt: inProfile, stage: pipe?.stage || 'new', myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(a => a.status === 'cancelled' || a.status === 'no_show').length }
+    prof = { pt: inProfile, stage: pipe?.stage || 'new', next: pipe?.next || null, myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(a => a.status === 'cancelled' || a.status === 'no_show').length }
   }
   const titles = { dashboard: 'Dashboard', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports' }
   const recordCount = activeTab === 'requests' ? reqRows.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
@@ -574,7 +602,7 @@ export default function AdminDashboard() {
           <div className="profile-id"><h2>{prof.pt.full_name}</h2><span className={`admin-status s-${prof.stage}`}>{stageLabels[prof.stage]}</span></div>
           <p className="profile-meta">{prof.pt.phone}{prof.pt.address?` · ${prof.pt.address}`:''}</p>
           <p className="profile-meta">Referral: {prof.pt.referral_source==='Other'?(prof.pt.referral_source_other||'Other'):(prof.pt.referral_source||'not recorded')}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''} · Default fee {money(prof.pt.default_session_fee)} · Patient since {fmtDay(prof.pt.created_at)}{prof.pt.date_of_birth?` · Born ${new Date(prof.pt.date_of_birth).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`:''}</p>
-          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openAppt(prof.pt.id)}>Schedule visit</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='inactive'?'followup':'thanks')}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
+          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openAppt(prof.pt.id)}>Schedule visit</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
         </div>
         <div className="kpi-grid">{[['Visits completed',prof.done],['Upcoming visits',prof.upcoming],['Cancelled / no-show',prof.missed],['Total charged',money(prof.charged)],['Total paid',money(prof.paid)],[prof.due<0?'Advance paid':'Balance due',money(Math.abs(prof.due))]].map(([l,v])=><article key={l} className={`kpi${l==='Balance due'&&prof.due>0?' kpi-due':''}`}><small>{l}</small><strong>{v}</strong></article>)}</div>
         <h2 className="rep-h">Account statement</h2>
@@ -610,7 +638,7 @@ export default function AdminDashboard() {
             <td>{x.last?fmtDay(x.last):'—'}</td>
             <td>{x.done}</td>
             <td>{x.due>0?<strong className="due">{money(x.due)}</strong>:x.due<0?`${money(-x.due)} advance`:'—'}</td>
-            <td><div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openAppt(x.id)}>Schedule visit</button><button type="button" className="admin-mini" onClick={()=>openEdit(x)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openMsg(x,x.stage==='inactive'?'followup':'thanks')}>WhatsApp</button></div></td>
+            <td><div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openAppt(x.id)}>Schedule visit</button><button type="button" className="admin-mini" onClick={()=>openEdit(x)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openMsg(x,x.stage==='scheduled'&&x.next?'firstVisit':x.stage==='inactive'?'followup':'thanks',x.next)}>WhatsApp</button></div></td>
           </tr>)}{!stageRows.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading patients…':'No patients in this stage. New patients are registered from the Bookings tab.'}</td></tr>}</tbody>
         </table></div>
       </>}
@@ -746,7 +774,7 @@ export default function AdminDashboard() {
       <button type="button" className="pf-close" onClick={()=>setMsg(null)} aria-label="Close"><X size={18}/></button>
       <h2>WhatsApp message</h2><p className="pf-sub">To {msg.pt.full_name} · {msg.pt.phone}</p>
       <div className="pf-grid">
-        <label>Message<select value={msg.kind} onChange={e=>setMsgField('kind',e.target.value)}>{Object.entries(waTemplates).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label>
+        <label>Message<select value={msg.kind} onChange={e=>setMsgField('kind',e.target.value)}>{Object.entries(waTemplates).filter(([k])=>k!=='firstVisit'||msg.appointment).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label>
         <label>Language<select value={msg.lang} onChange={e=>setMsgField('lang',e.target.value)}>{Object.entries(langLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label className="pf-wide">Text (you can edit it)<textarea rows={6} value={msg.text} onChange={e=>setMsgField('text',e.target.value)}/></label>
       </div>
