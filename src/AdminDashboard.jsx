@@ -97,6 +97,9 @@ export default function AdminDashboard() {
   const [dupAck, setDupAck] = useState(false)
   const [appts, setAppts] = useState([])
   const [sessions, setSessions] = useState([])
+  const [leaveDays, setLeaveDays] = useState([])
+  const [calendarMonth, setCalendarMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
+  const [leaveBusy, setLeaveBusy] = useState(false)
   const [staff, setStaff] = useState([])
   const [apptFilter, setApptFilter] = useState('open')
   const [aForm, setAForm] = useState(null)
@@ -141,13 +144,14 @@ export default function AdminDashboard() {
     if (!supabase || !session) return
     setDataBusy(true); setNotice('')
     try {
-      const [bk, pt, ap, se, st, pm] = await Promise.all([
+      const [bk, pt, ap, se, st, pm, ld] = await Promise.all([
         supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200),
         supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500),
         supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000),
         supabase.from('session_records').select('id, appointment_id, patient_id, therapist_id, session_date, session_charge, billing_status').limit(3000),
         supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true),
-        supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000)
+        supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000),
+        supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000)
       ])
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
@@ -157,6 +161,7 @@ export default function AdminDashboard() {
       if (se.error) { setSessions([]); problems.push(`sessions (${se.error.message})`) } else setSessions(se.data || [])
       if (st.error) { setStaff([]); problems.push(`team (${st.error.message})`) } else setStaff(st.data || [])
       if (pm.error) { setPayments([]); problems.push(`payments (${pm.error.message})`) } else setPayments(pm.data || [])
+      if (ld.error) { setLeaveDays([]); problems.push(`patient leave days (${ld.error.message})`) } else setLeaveDays(ld.data || [])
       if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
     } catch (error) {
       setNotice(error.message || 'Could not load dashboard data.')
@@ -429,8 +434,74 @@ export default function AdminDashboard() {
       .sort((a, b) => stageOrder.indexOf(a.stage) - stageOrder.indexOf(b.stage) || (a.full_name || '').localeCompare(b.full_name || ''))
   }, [pipeline, stageFilter, search])
 
+  const profileCalendar = useMemo(() => {
+    if (!profileId) return null
+    const year = calendarMonth.getFullYear(), month = calendarMonth.getMonth()
+    const firstDay = new Date(year, month, 1)
+    const dayCount = new Date(year, month + 1, 0).getDate()
+    const patientSessions = sessions.filter(x => {
+      if (x.patient_id !== profileId || !x.session_date) return false
+      const d = new Date(x.session_date)
+      return d.getFullYear() === year && d.getMonth() === month
+    })
+    const visitsByDate = new Map()
+    patientSessions.forEach(x => { const key = toDateInput(new Date(x.session_date)); visitsByDate.set(key, (visitsByDate.get(key) || 0) + 1) })
+    const completedDates = new Set(visitsByDate.keys())
+    const monthPrefix = `${year}-${pad(month + 1)}`
+    const patientLeaveRows = leaveDays.filter(x => x.patient_id === profileId && String(x.leave_date).slice(0, 7) === monthPrefix && !completedDates.has(String(x.leave_date).slice(0, 10)))
+    const leaveDates = new Set(patientLeaveRows.map(x => String(x.leave_date).slice(0, 10)))
+    const totalCells = Math.ceil((firstDay.getDay() + dayCount) / 7) * 7
+    const cells = Array.from({ length: totalCells }, (_, index) => {
+      const day = index - firstDay.getDay() + 1
+      if (day < 1 || day > dayCount) return { key: `blank-${index}`, empty: true }
+      const date = new Date(year, month, day), dateKey = toDateInput(date)
+      const visitCount = visitsByDate.get(dateKey) || 0
+      const status = visitCount ? 'visit' : leaveDates.has(dateKey) ? 'leave' : 'empty'
+      return { key: dateKey, day, dateKey, status, visitCount, isToday: dateKey === todayStr() }
+    })
+    return {
+      monthLabel: firstDay.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
+      cells,
+      visitedDays: completedDates.size,
+      completedSessions: patientSessions.length,
+      leaveCount: leaveDates.size
+    }
+  }, [profileId, calendarMonth, sessions, leaveDays])
+
   function goTab(tab) { setActiveTab(tab); setSearch(''); setProfileId(null) }
-  function openProfile(id) { setProfileId(id); setActiveTab('patients'); setSearch('') }
+  function openProfile(id) {
+    const now = new Date()
+    setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1))
+    setProfileId(id); setActiveTab('patients'); setSearch('')
+  }
+
+  async function togglePatientLeave(dateKey, isLeave) {
+    if (!profileId || leaveBusy) return
+    const existing = leaveDays.find(x => x.patient_id === profileId && String(x.leave_date).slice(0, 10) === dateKey)
+    if (isLeave && existing) {
+      if (!window.confirm(`Remove the leave mark for ${new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}?`)) return
+      setLeaveBusy(true)
+      const { error } = await supabase.from('patient_leave_days').delete().eq('id', existing.id)
+      setLeaveBusy(false)
+      if (error) { setNotice(`Could not remove leave day: ${error.message}`); return }
+      setLeaveDays(rows => rows.filter(x => x.id !== existing.id))
+      setNotice('✓ Leave day removed.')
+      return
+    }
+    if (sessions.some(x => x.patient_id === profileId && x.session_date && toDateInput(new Date(x.session_date)) === dateKey)) {
+      window.alert('A completed visit is already recorded on this day. Completed visit days stay green.')
+      return
+    }
+    if (!window.confirm(`Mark ${new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })} as a leave day for this patient? This will not cancel any scheduled appointment.`)) return
+    setLeaveBusy(true)
+    const { data, error } = await supabase.from('patient_leave_days')
+      .insert({ patient_id: profileId, leave_date: dateKey, created_by: session.user.id })
+      .select('id, patient_id, leave_date, note, created_by, created_at').single()
+    setLeaveBusy(false)
+    if (error) { setNotice(`Could not save leave day: ${error.message}`); return }
+    setLeaveDays(rows => [...rows, data])
+    setNotice('✓ Leave day recorded.')
+  }
 
   function openAppt(patientId, appt) {
     setAError(''); setAAck(false)
