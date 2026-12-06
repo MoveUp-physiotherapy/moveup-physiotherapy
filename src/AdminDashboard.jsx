@@ -450,6 +450,12 @@ export default function AdminDashboard() {
     const monthPrefix = `${year}-${pad(month + 1)}`
     const patientLeaveRows = leaveDays.filter(x => x.patient_id === profileId && String(x.leave_date).slice(0, 7) === monthPrefix && !completedDates.has(String(x.leave_date).slice(0, 10)))
     const leaveDates = new Set(patientLeaveRows.map(x => String(x.leave_date).slice(0, 10)))
+    const sessionCharges = patientSessions.filter(x => isCharged(x.billing_status)).reduce((sum, x) => sum + Number(x.session_charge || 0), 0)
+    const paymentsReceived = payments.filter(x => {
+      if (x.patient_id !== profileId || x.status !== 'completed' || !x.payment_date) return false
+      const d = new Date(x.payment_date)
+      return d.getFullYear() === year && d.getMonth() === month
+    }).reduce((sum, x) => sum + Number(x.amount || 0), 0)
     const totalCells = Math.ceil((firstDay.getDay() + dayCount) / 7) * 7
     const cells = Array.from({ length: totalCells }, (_, index) => {
       const day = index - firstDay.getDay() + 1
@@ -464,9 +470,11 @@ export default function AdminDashboard() {
       cells,
       visitedDays: completedDates.size,
       completedSessions: patientSessions.length,
-      leaveCount: leaveDates.size
+      leaveCount: leaveDates.size,
+      sessionCharges,
+      paymentsReceived
     }
-  }, [profileId, calendarMonth, sessions, leaveDays])
+  }, [profileId, calendarMonth, sessions, leaveDays, payments])
 
   function goTab(tab) { setActiveTab(tab); setSearch(''); setProfileId(null) }
   function openProfile(id) {
@@ -706,6 +714,8 @@ export default function AdminDashboard() {
             <div><strong>{profileCalendar.visitedDays}</strong><span>Days visited</span></div>
             <div><strong>{profileCalendar.leaveCount}</strong><span>Leave days</span></div>
             <div><strong>{profileCalendar.completedSessions}</strong><span>Completed sessions</span></div>
+            <div><strong>{money(profileCalendar.sessionCharges)}</strong><span>Session charges</span></div>
+            <div><strong>{money(profileCalendar.paymentsReceived)}</strong><span>Payments received</span></div>
           </div>
           <div className="patient-calendar-legend">
             <span><i className="visit-dot"/> Visited</span>
