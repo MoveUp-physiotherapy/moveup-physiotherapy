@@ -3,9 +3,9 @@ import AdminDashboard from './AdminDashboard'
 import LegalPage from './LegalPages'
 import moveupLogo from './moveup-logo.png'
 import {
-  Activity, ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCircle2,
-  ChevronDown, Clock3, HeartPulse, House, MapPin, Menu, MessageCircle,
-  Search, ShieldCheck, Stethoscope, Users, X, Dumbbell, Footprints
+  Activity, ArrowRight, ArrowUpRight, Check, CheckCircle2,
+  ChevronDown, HeartPulse, House, MapPin, Menu, Search, ShieldCheck,
+  Users, X, Dumbbell, Footprints
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import './styles.css'
@@ -260,7 +260,7 @@ export default function App() {
       <section className="mu-availability-wrap" aria-label="Check home visit availability">
         <form className="mu-availability" onSubmit={startAvailabilityCheck}>
           <div className="mu-availability-intro"><span className="mu-availability-icon"><MapPin size={19}/></span><div><strong>Check home-visit availability</strong><small>Tell us where you are and what support you need.</small></div></div>
-          <label className="mu-quick-field"><span>Your area or locality</span><input value={quickArea} onChange={e => setQuickArea(e.target.value)} placeholder="e.g. Motera, Satellite, Bopal" autoComplete="address-level2"/></label>
+          <label className="mu-quick-field"><span>Your area or locality</span><input value={quickArea} onChange={e => setQuickArea(e.target.value)} placeholder="Enter your area in Ahmedabad" autoComplete="address-level2"/></label>
           <label className="mu-quick-field"><span>Service</span><select value={quickService} onChange={e => setQuickService(e.target.value)}><option value="">Choose a service</option>{services.map(item => <option key={item.id} value={item.title}>{item.title}</option>)}</select></label>
           <button className="mu-button mu-button-dark" type="submit">Check availability <ArrowUpRight size={16}/></button>
           {quickError && <p className="mu-quick-error" role="alert">{quickError}</p>}
