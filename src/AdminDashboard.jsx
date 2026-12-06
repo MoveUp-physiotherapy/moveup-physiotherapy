@@ -305,6 +305,8 @@ export default function AdminDashboard() {
   const dailyVoidedRows = useMemo(() => dailyPaymentRows.filter(x => x.status === 'void'), [dailyPaymentRows])
   const dailyRefundedAmount = useMemo(() => dailyRefundedRows.reduce((sum, x) => sum + Number(x.amount || 0), 0), [dailyRefundedRows])
   const dailyVoidedAmount = useMemo(() => dailyVoidedRows.reduce((sum, x) => sum + Number(x.amount || 0), 0), [dailyVoidedRows])
+  const dailySessionRows = useMemo(() => sessions.filter(x => x.session_date && toDateInput(new Date(x.session_date)) === dailyDate), [sessions, dailyDate])
+  const dailySessionCharges = useMemo(() => dailySessionRows.filter(x => isCharged(x.billing_status)).reduce((sum, x) => sum + Number(x.session_charge || 0), 0), [dailySessionRows])
   const totalDue = useMemo(() => [...ledger.values()].reduce((a, l) => a + Math.max(0, l.charged - l.paid), 0), [ledger])
 
   const dash = useMemo(() => {
@@ -635,6 +637,8 @@ export default function AdminDashboard() {
         </div>
         <div className="daily-kpi-grid">
           <article className="daily-kpi daily-kpi-primary"><small>Payments received</small><strong>{money(dailyCollected)}</strong><span>{dailyCompletedRows.length} successful {dailyCompletedRows.length===1?'receipt':'receipts'}</span></article>
+          <article className="daily-kpi"><small>Visits completed</small><strong>{dailySessionRows.length}</strong><span>Sessions completed on this date</span></article>
+          <article className="daily-kpi"><small>Session charges</small><strong>{money(dailySessionCharges)}</strong><span>Billed + unbilled visits</span></article>
           <article className="daily-kpi"><small>Payment entries</small><strong>{dailyPaymentRows.length}</strong><span>All statuses on this date</span></article>
           <article className="daily-kpi"><small>Marked refunded</small><strong>{money(dailyRefundedAmount)}</strong><span>{dailyRefundedRows.length} entr{dailyRefundedRows.length===1?'y':'ies'}</span></article>
           <article className="daily-kpi"><small>Marked void</small><strong>{money(dailyVoidedAmount)}</strong><span>{dailyVoidedRows.length} entr{dailyVoidedRows.length===1?'y':'ies'}</span></article>
@@ -663,7 +667,7 @@ export default function AdminDashboard() {
         </div>
 
         <div className="daily-close-total"><span>Successful receipts recorded on this date</span><strong>{money(dailyCollected)}</strong></div>
-        <div className="daily-accounting-note"><strong>Accounting note:</strong> Daily receipts include payments currently marked “completed”. Refunded and void entries are shown separately and excluded from collections. The current database stores the original payment date but not the date a refund was issued, so this report cannot yet show the actual cash-out date of refunds.</div>
+        <div className="daily-accounting-note"><strong>Accounting note:</strong> Payments received are based on payment date and include only entries currently marked “completed”. Session charges are based on completed visit date and include billed + unbilled visits; waived and package-covered visits are excluded from charges. These figures can differ when patients pay later or pay an advance. Refunded and void entries are shown separately. The current database stores the original payment date but not the date a refund was issued, so this report cannot yet show the actual cash-out date of refunds.</div>
         <div className="daily-print-footer"><span>Generated {new Date().toLocaleString('en-IN')}</span><span>MoveUp Physiotherapy · Ahmedabad</span></div>
       </section>}
 
