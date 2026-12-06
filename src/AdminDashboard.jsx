@@ -227,7 +227,7 @@ export default function AdminDashboard() {
 
   async function signOut() {
     await supabase?.auth.signOut()
-    setSession(null); setAdminVerified(false); setRequests([]); setPatients([]); setAppts([]); setSessions([]); setPayments([])
+    setSession(null); setAdminVerified(false); setRequests([]); setPatients([]); setAppts([]); setSessions([]); setLeaveDays([]); setPayments([])
   }
 
   async function updateStatus(row, status) {
