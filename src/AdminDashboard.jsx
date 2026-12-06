@@ -478,29 +478,43 @@ export default function AdminDashboard() {
   async function togglePatientLeave(dateKey, isLeave) {
     if (!profileId || leaveBusy) return
     const existing = leaveDays.find(x => x.patient_id === profileId && String(x.leave_date).slice(0, 10) === dateKey)
+    const dateText = new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+
     if (isLeave && existing) {
-      if (!window.confirm(`Remove the leave mark for ${new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}?`)) return
+      if (!window.confirm(`Remove the leave mark for ${dateText}?`)) return
       setLeaveBusy(true)
-      const { error } = await supabase.from('patient_leave_days').delete().eq('id', existing.id)
-      setLeaveBusy(false)
-      if (error) { setNotice(`Could not remove leave day: ${error.message}`); return }
-      setLeaveDays(rows => rows.filter(x => x.id !== existing.id))
-      setNotice('✓ Leave day removed.')
+      try {
+        const { error } = await supabase.from('patient_leave_days').delete().eq('id', existing.id)
+        if (error) throw error
+        setLeaveDays(rows => rows.filter(x => x.id !== existing.id))
+        setNotice('✓ Leave day removed.')
+      } catch (error) {
+        setNotice(`Could not remove leave day: ${error.message || 'Please try again.'}`)
+      } finally {
+        setLeaveBusy(false)
+      }
       return
     }
+
     if (sessions.some(x => x.patient_id === profileId && x.session_date && toDateInput(new Date(x.session_date)) === dateKey)) {
       window.alert('A completed visit is already recorded on this day. Completed visit days stay green.')
       return
     }
-    if (!window.confirm(`Mark ${new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })} as a leave day for this patient? This will not cancel any scheduled appointment.`)) return
+    if (!window.confirm(`Mark ${dateText} as a leave day for this patient? This will not cancel any scheduled appointment.`)) return
+
     setLeaveBusy(true)
-    const { data, error } = await supabase.from('patient_leave_days')
-      .insert({ patient_id: profileId, leave_date: dateKey, created_by: session.user.id })
-      .select('id, patient_id, leave_date, note, created_by, created_at').single()
-    setLeaveBusy(false)
-    if (error) { setNotice(`Could not save leave day: ${error.message}`); return }
-    setLeaveDays(rows => [...rows, data])
-    setNotice('✓ Leave day recorded.')
+    try {
+      const { data, error } = await supabase.from('patient_leave_days')
+        .insert({ patient_id: profileId, leave_date: dateKey, created_by: session.user.id })
+        .select('id, patient_id, leave_date, note, created_by, created_at').single()
+      if (error) throw error
+      setLeaveDays(rows => [...rows, data])
+      setNotice('✓ Leave day recorded.')
+    } catch (error) {
+      setNotice(`Could not save leave day: ${error.message || 'Please try again.'}`)
+    } finally {
+      setLeaveBusy(false)
+    }
   }
 
   function openAppt(patientId, appt) {
