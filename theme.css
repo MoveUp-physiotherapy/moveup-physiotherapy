@@ -1,0 +1,78 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap');
+/* MoveUp theme layer: look and feel only. Delete this file and its import in main.jsx to go back to the old look. */
+body{background:#faf8f5;font-size:17px;line-height:1.6}
+:focus-visible{outline-color:#2f9a82}
+
+/* ---------- Public site ---------- */
+.site{--serif:'Fraunces',Georgia,serif;background:#faf8f5}
+.header{height:80px;background:#faf8f5ee;border-bottom-color:#ece6dc}
+.nav>a{font-size:15px;font-weight:600;color:#475d55}
+.btn{min-height:48px;border-radius:999px;padding:13px 26px;font-size:15px;font-weight:700}
+.btn-lg{min-height:54px;padding:15px 30px;font-size:16px}
+.nav-btn{padding:12px 22px}
+.hero{background:radial-gradient(ellipse at 88% 15%,#f0e9dd 0,transparent 46%),#faf8f5;padding-top:clamp(48px,7vw,86px);padding-bottom:clamp(48px,7vw,86px)}
+.hero h1{font-weight:600;font-size:clamp(40px,5.6vw,72px);line-height:1.06;letter-spacing:-.025em;margin:22px 0 22px}
+.hero h1 em,.section h2 em,.approach h2 em,.closing h2 em,.faq h2 em{font-style:italic;color:#b8684b}
+.eyebrow{font-size:12px;letter-spacing:.14em}
+.hero-lead{font-size:19px;line-height:1.7;color:#4f625a;max-width:540px}
+.text-link{font-size:15px}
+.trust{font-size:14px;color:#566b62}
+.principles b{font-size:15px}.principles small{font-size:13px}
+.section{padding:clamp(60px,9vw,110px) clamp(22px,8vw,140px)}
+.section h2,.faq h2{font-weight:600;font-size:clamp(32px,4.2vw,50px);letter-spacing:-.02em}
+.section-heading>p{font-size:16px;line-height:1.7;color:#5e7068}
+.service-card{border-radius:20px;padding:28px 24px;border-color:#ece6dc;min-height:270px}
+.service-card h3{font-weight:600;font-size:20px;line-height:1.3}
+.service-card p{font-size:15px;line-height:1.65;color:#5e7068}
+.service-card button{font-size:14px;min-height:44px}
+.service-top small{font-size:13px}
+.approach-copy p{font-size:17px;line-height:1.7}.approach-copy li{font-size:16px}
+.steps article h3{font-weight:600;font-size:20px}.steps article p{font-size:15px;line-height:1.65}
+.process-cta b{font-size:19px}
+.faq-item button{font-size:17px;min-height:58px}.faq-item p{font-size:16px;line-height:1.7}
+.closing p{font-size:17px;line-height:1.65}
+.footer p,.footer>small{font-size:13px;color:#6f8078}
+.modal{border-radius:24px}
+.modal-intro{font-size:15px;line-height:1.6}
+.form-grid label{font-size:14px;font-weight:600}
+.form-grid input,.form-grid select,.form-grid textarea{min-height:50px;font-size:16px;border-radius:12px;padding:12px 14px}
+.form-grid textarea{min-height:104px}
+.consent{font-size:14px;line-height:1.55}
+.submit{width:100%;min-height:54px;font-size:16px}
+.form-message{font-size:15px;line-height:1.5}
+.privacy{font-size:13px;line-height:1.55}
+@media(max-width:720px){.hero h1{font-size:clamp(36px,10.4vw,46px)}.hero-actions{gap:14px}.hero-actions .btn{width:100%}.header{height:72px}}
+
+/* ---------- Admin ---------- */
+.admin-app{font-size:15px}
+.admin-sidebar{background:#fffefb;gap:6px}
+.admin-sidebar button,.admin-sidebar>a{font-size:15px;min-height:48px;padding:12px 14px;border-radius:12px}
+.admin-sidebar button.selected{background:#173f38;color:#fff;font-weight:700}
+.admin-sidebar button.selected b{background:rgba(255,255,255,.22);color:#fff}
+.admin-top h1{font-size:clamp(28px,3vw,36px);letter-spacing:-.02em}
+.admin-top p{font-size:15px}
+.admin-stats article,.kpi{border-radius:16px;border-color:#ebe5da}
+.admin-stats strong,.kpi strong{font-variant-numeric:tabular-nums}
+.admin-stats small{font-size:13px}
+.admin-search input{font-size:15px}
+.admin-table{font-size:14px}
+.admin-table th{font-size:12px;background:#f6f3ec;padding:14px 16px}
+.admin-table td{padding:16px;color:#3f544c}
+.admin-table td strong{font-size:15px}
+.admin-table td small{font-size:13px;line-height:1.4}
+.admin-table tbody tr:hover td{background:#fbfaf6}
+.admin-table select{min-height:38px;font-size:13px;border-radius:10px;padding:6px 10px}
+.admin-status{font-size:12px;padding:5px 12px}
+.admin-table .admin-mini,.appt-actions .admin-mini,.rep-filters .admin-mini{min-height:38px;font-size:13px;padding:7px 14px}
+.admin-primary{min-height:46px;border-radius:12px;font-size:15px}
+.stage-chip{min-height:44px;font-size:15px}
+.linklike{font-size:15px}
+.admin-notice{font-size:14px;line-height:1.5}
+.pf-backdrop{backdrop-filter:blur(3px)}
+.pf-modal{border-radius:22px}
+.pf-grid label{font-size:14px}
+.pf-grid input,.pf-grid select,.pf-grid textarea{min-height:46px;font-size:16px}
+.pf-grid textarea{min-height:120px}
+.kpi small{font-size:14px}
+@media(max-width:1100px){.admin-sidebar{padding:20px 12px}.admin-main{padding-left:20px;padding-right:20px}}
+@media print{body{font-size:12pt}}
