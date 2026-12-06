@@ -85,7 +85,7 @@
 .daily-close-heading p{font-size:13px;color:#64766d;margin:0}
 .daily-close-brand{font-size:19px;font-weight:900;letter-spacing:-.04em;color:#182f2b;text-align:right}
 .daily-close-brand small{display:block;font-size:8px;letter-spacing:.1em;text-align:right}
-.daily-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:19px 0 24px}
+.daily-kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:19px 0 24px}
 .daily-kpi{padding:15px 16px;border:1px solid #e6ece6;border-radius:11px;background:#fbfcfa;display:flex;flex-direction:column;gap:5px;min-width:0}
 .daily-kpi small{font-size:11px;color:#687b71}
 .daily-kpi strong{font-size:24px;line-height:1.2;color:#173f38;font-variant-numeric:tabular-nums}
@@ -131,7 +131,7 @@
   .daily-close-sheet{display:block!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important}
   .daily-close-heading{padding-bottom:12px}
   .daily-close-heading h2{font-size:22px}
-  .daily-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:14px 0 18px}
+  .daily-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:14px 0 18px}
   .daily-kpi{padding:9px;border-radius:5px;break-inside:avoid}
   .daily-kpi strong{font-size:17px}
   .daily-method-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
