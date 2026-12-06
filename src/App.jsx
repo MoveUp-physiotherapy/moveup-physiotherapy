@@ -135,6 +135,15 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [bookingOpen, busy])
 
+  const filteredServices = useMemo(() => services.filter(item => {
+    const matchesQuery = [item.title, item.short, item.description, ...item.conditions].join(' ').toLowerCase().includes(serviceSearch.toLowerCase())
+    const matchesFilter = serviceFilter === 'all' || item.id === serviceFilter
+    return matchesQuery && matchesFilter
+  }), [serviceSearch, serviceFilter])
+
+  const finderResult = finderChoices.find(item => item.id === finderChoice)
+  const faqDescription = 'Answers to the questions people commonly ask before arranging physiotherapy at home.'
+
   if (hash === '#admin') return <AdminDashboard />
   if (hash === '#privacy') return <LegalPage kind="privacy" />
   if (hash === '#terms') return <LegalPage kind="terms" />
@@ -204,15 +213,6 @@ export default function App() {
       setBusy(false)
     }
   }
-
-  const filteredServices = useMemo(() => services.filter(item => {
-    const matchesQuery = [item.title, item.short, item.description, ...item.conditions].join(' ').toLowerCase().includes(serviceSearch.toLowerCase())
-    const matchesFilter = serviceFilter === 'all' || item.id === serviceFilter
-    return matchesQuery && matchesFilter
-  }), [serviceSearch, serviceFilter])
-
-  const finderResult = finderChoices.find(item => item.id === finderChoice)
-  const faqDescription = 'Answers to the questions people commonly ask before arranging physiotherapy at home.'
 
   return <div className="mu-site">
     <div className="mu-utility"><span>MOVEUP PHYSIOTHERAPY</span><span>Home-visit physiotherapy in Ahmedabad</span><a href="#faq">Questions? Start here <ArrowUpRight size={13}/></a></div>
