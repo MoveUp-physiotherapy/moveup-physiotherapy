@@ -604,6 +604,51 @@ export default function AdminDashboard() {
           <p className="profile-meta">Referral: {prof.pt.referral_source==='Other'?(prof.pt.referral_source_other||'Other'):(prof.pt.referral_source||'not recorded')}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''} · Default fee {money(prof.pt.default_session_fee)} · Patient since {fmtDay(prof.pt.created_at)}{prof.pt.date_of_birth?` · Born ${new Date(prof.pt.date_of_birth).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`:''}</p>
           <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openAppt(prof.pt.id)}>Schedule visit</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
         </div>
+        {profileCalendar&&<section className="patient-calendar-card" aria-label="Monthly visit calendar">
+          <div className="patient-calendar-heading">
+            <div>
+              <span className="patient-calendar-eyebrow">PATIENT ATTENDANCE</span>
+              <h3>Monthly visit record</h3>
+              <p>Track completed visit days and patient leave days</p>
+            </div>
+            <div className="patient-calendar-nav" aria-label="Change calendar month">
+              <button type="button" onClick={()=>setCalendarMonth(m=>new Date(m.getFullYear(),m.getMonth()-1,1))} aria-label="Previous month">‹</button>
+              <strong>{profileCalendar.monthLabel}</strong>
+              <button type="button" onClick={()=>setCalendarMonth(m=>new Date(m.getFullYear(),m.getMonth()+1,1))} aria-label="Next month">›</button>
+            </div>
+          </div>
+          <div className="patient-calendar-stats">
+            <div><strong>{profileCalendar.visitedDays}</strong><span>Days visited</span></div>
+            <div><strong>{profileCalendar.leaveCount}</strong><span>Leave days</span></div>
+            <div><strong>{profileCalendar.completedSessions}</strong><span>Completed sessions</span></div>
+          </div>
+          <div className="patient-calendar-legend">
+            <span><i className="visit-dot"/> Visited</span>
+            <span><i className="leave-dot"/> Leave</span>
+            <span><i className="empty-dot"/> No visit recorded</span>
+          </div>
+          <div className="patient-calendar-grid patient-calendar-weekdays" aria-hidden="true">
+            {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=><span key={day}>{day}</span>)}
+          </div>
+          <div className="patient-calendar-grid patient-calendar-days">
+            {profileCalendar.cells.map(cell=>cell.empty
+              ? <span key={cell.key} className="patient-calendar-blank" aria-hidden="true"/>
+              : <button
+                  key={cell.key}
+                  type="button"
+                  className={`patient-calendar-day ${cell.status}${cell.isToday?' today':''}`}
+                  disabled={cell.status==='visit'||leaveBusy}
+                  onClick={()=>togglePatientLeave(cell.dateKey,cell.status==='leave')}
+                  title={cell.status==='visit'?'Completed visit':cell.status==='leave'?'Tap to remove leave mark':'Tap to mark as leave'}
+                  aria-label={`${new Date(`${cell.dateKey}T00:00:00`).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}: ${cell.status==='visit'?'visited':cell.status==='leave'?'leave':'not recorded'}`}
+                >
+                  <span>{cell.day}</span>
+                  {cell.visitCount>1&&<small>{cell.visitCount}</small>}
+                </button>
+            )}
+          </div>
+          <p className="patient-calendar-help">Tap an unmarked date to record a leave day. Tap a red date to remove the leave mark. A leave mark does not cancel a scheduled appointment.</p>
+        </section>}
         <div className="kpi-grid">{[['Visits completed',prof.done],['Upcoming visits',prof.upcoming],['Cancelled / no-show',prof.missed],['Total charged',money(prof.charged)],['Total paid',money(prof.paid)],[prof.due<0?'Advance paid':'Balance due',money(Math.abs(prof.due))]].map(([l,v])=><article key={l} className={`kpi${l==='Balance due'&&prof.due>0?' kpi-due':''}`}><small>{l}</small><strong>{v}</strong></article>)}</div>
         <h2 className="rep-h">Account statement</h2>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Details</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{prof.events.map(e=><tr key={e.key}>
