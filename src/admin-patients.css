@@ -73,3 +73,76 @@
 .kpi.kpi-due strong{color:#9a3b2e}
 .print-only{display:none}
 @media print{.print-only{display:block;margin:0 0 10px;font-weight:600}.profile-card{border:0;padding:0}.profile-card .appt-actions{display:none}}
+
+
+/* Daily collections / printable cashbook */
+.daily-date-filter{display:flex;align-items:center;gap:8px;color:#5d716a;font-size:13px;font-weight:600;white-space:nowrap}
+.daily-date-filter input{padding:9px 10px;border:1px solid #dce5df;border-radius:10px;background:#fff;color:#18322e;font:inherit;font-weight:400}
+.daily-date-filter input:focus{outline:2px solid #279b85;outline-offset:1px}
+.daily-close-sheet{background:#fff;border:1px solid #e5ebe5;border-radius:14px;padding:22px;margin-top:18px;color:#18322e}
+.daily-close-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding-bottom:18px;border-bottom:1px solid #e5ebe5}
+.daily-close-heading h2{font-size:25px;line-height:1.2;margin:8px 0 4px;color:#173f38}
+.daily-close-heading p{font-size:13px;color:#64766d;margin:0}
+.daily-close-brand{font-size:19px;font-weight:900;letter-spacing:-.04em;color:#182f2b;text-align:right}
+.daily-close-brand small{display:block;font-size:8px;letter-spacing:.1em;text-align:right}
+.daily-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:19px 0 24px}
+.daily-kpi{padding:15px 16px;border:1px solid #e6ece6;border-radius:11px;background:#fbfcfa;display:flex;flex-direction:column;gap:5px;min-width:0}
+.daily-kpi small{font-size:11px;color:#687b71}
+.daily-kpi strong{font-size:24px;line-height:1.2;color:#173f38;font-variant-numeric:tabular-nums}
+.daily-kpi span{font-size:10px;color:#87938b}
+.daily-kpi-primary{background:#edf5ef;border-color:#dcebe0}
+.daily-kpi-primary strong{color:#17664b}
+.daily-method-section,.daily-transactions{margin-top:22px}
+.daily-section-title{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-bottom:12px}
+.daily-section-title h3{font-size:16px;color:#18322e;margin:0}
+.daily-section-title>span{font-size:11px;color:#849087}
+.daily-method-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.daily-method-card{background:#fafbf9;border:1px solid #e7ece6;border-radius:10px;padding:13px;min-width:0}
+.daily-method-card span,.daily-method-card strong,.daily-method-card small{display:block}
+.daily-method-card span{font-size:11px;color:#718078}
+.daily-method-card strong{font-size:18px;color:#183f37;margin:7px 0 3px;font-variant-numeric:tabular-nums}
+.daily-method-card small{font-size:10px;color:#929b94}
+.daily-close-total{margin-top:21px;padding:16px 18px;background:#173f38;color:#fff;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.daily-close-total span{font-size:13px}
+.daily-close-total strong{font-size:23px;font-variant-numeric:tabular-nums}
+.daily-accounting-note{margin-top:14px;background:#fff7e8;border:1px solid #f0e2c4;color:#795f34;border-radius:9px;padding:12px 14px;font-size:11px;line-height:1.65}
+.daily-print-footer{display:none}
+@media(max-width:900px){
+  .daily-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .daily-method-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:560px){
+  .daily-close-sheet{padding:14px;margin-top:12px;border-radius:10px}
+  .daily-close-heading h2{font-size:21px}
+  .daily-close-brand{font-size:15px}
+  .daily-kpi-grid{gap:8px}
+  .daily-kpi{padding:12px}
+  .daily-kpi strong{font-size:19px}
+  .daily-method-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .daily-section-title{align-items:flex-start;flex-direction:column;gap:3px}
+  .daily-close-total{align-items:flex-start;flex-direction:column;gap:4px}
+  .daily-date-filter{margin-left:0}
+}
+@media print{
+  @page{size:A4 portrait;margin:12mm}
+  body{background:#fff!important}
+  .admin-sidebar,.admin-top,.admin-stats,.admin-toolbar,.admin-notice,.admin-footnote,.no-print{display:none!important}
+  .admin-app,.admin-main{display:block!important;width:100%!important;min-height:0!important;margin:0!important;padding:0!important;background:#fff!important}
+  .daily-close-sheet{display:block!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important}
+  .daily-close-heading{padding-bottom:12px}
+  .daily-close-heading h2{font-size:22px}
+  .daily-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:14px 0 18px}
+  .daily-kpi{padding:9px;border-radius:5px;break-inside:avoid}
+  .daily-kpi strong{font-size:17px}
+  .daily-method-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .daily-method-card{padding:8px;border-radius:5px;break-inside:avoid}
+  .daily-method-card strong{font-size:14px}
+  .daily-close-sheet .admin-table-wrap{overflow:visible!important;border:0!important}
+  .daily-close-sheet .admin-table{width:100%!important;min-width:0!important;border-collapse:collapse!important;font-size:9px!important}
+  .daily-close-sheet .admin-table th,.daily-close-sheet .admin-table td{padding:6px 5px!important;border:1px solid #d8ded8!important;white-space:normal!important;color:#18322e!important}
+  .daily-close-sheet .admin-table th{background:#edf1eb!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .daily-close-sheet .admin-table .linklike{color:#18322e!important;text-decoration:none!important;font-weight:600}
+  .daily-close-total{background:#173f38!important;color:white!important;padding:10px 13px!important;border-radius:5px!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .daily-accounting-note{font-size:9px!important;background:#fff7e8!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .daily-print-footer{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #d8ded8;padding-top:9px;margin-top:14px;color:#7c8981;font-size:8px}
+}
