@@ -1,0 +1,262 @@
+/* MoveUp responsive layer
+   Loaded after the public, admin and theme styles so device rules stay consistent. */
+
+:root{
+  -webkit-text-size-adjust:100%;
+  text-size-adjust:100%;
+}
+html{width:100%;max-width:100%;overflow-x:clip}
+body{width:100%;max-width:100%;min-width:320px;overflow-x:clip}
+#root{width:100%;min-width:0}
+img,svg,video,canvas{max-width:100%}
+input,select,textarea,button{max-width:100%}
+.mu-site,.admin-app,.admin-shell,.legal{width:100%;max-width:100%;min-width:0}
+.mu-site{overflow-x:clip}
+.mu-site section,.mu-site article,.mu-site form,.mu-site footer{min-width:0}
+.mu-site button,.mu-site a,.admin-app button,.admin-app a{touch-action:manipulation}
+
+/* Larger desktop and television displays */
+@media(min-width:1440px){
+  .mu-site{font-size:17px}
+  .mu-header{padding-inline:clamp(54px,5vw,110px);gap:42px}
+  .mu-brand img{width:190px;max-height:66px}
+  .mu-nav{gap:clamp(24px,2vw,40px)}
+  .mu-nav>a{font-size:15px}
+  .mu-hero{max-width:1900px;margin-inline:auto;padding-left:clamp(70px,6vw,130px);padding-right:clamp(70px,6vw,130px)}
+  .mu-section,.mu-location-section,.mu-home-difference,.mu-final-cta,.mu-footer-main,.mu-footer-bottom{max-width:1900px;margin-left:auto;margin-right:auto}
+  .mu-section{padding-left:clamp(72px,7vw,140px);padding-right:clamp(72px,7vw,140px)}
+  .mu-booking-modal{width:min(100%,820px)}
+  .admin-main{max-width:1900px;padding:46px clamp(40px,3.5vw,76px)}
+  .admin-top h1{font-size:clamp(34px,2vw,44px)}
+  .admin-table{font-size:15px}
+  .admin-table th,.admin-table td{padding:17px 18px}
+}
+
+/* Wide and standard laptops */
+@media(min-width:1051px) and (max-width:1439px){
+  .mu-header{gap:18px}
+  .mu-nav{gap:clamp(12px,1.5vw,22px)}
+  .mu-nav>a{font-size:13px}
+}
+
+/* Tablet menu: avoids a crowded desktop navigation on iPad landscape. */
+@media(max-width:1050px){
+  .mu-header{height:74px;padding-inline:clamp(18px,4vw,32px);gap:16px}
+  .mu-menu-toggle{
+    display:flex;align-items:center;justify-content:center;flex:0 0 46px;
+    width:46px;height:46px;margin-left:auto;padding:0;
+    border:1px solid #dcded3;border-radius:50%;background:#fffefa;color:var(--mu-ink)
+  }
+  .mu-nav{
+    display:none;position:absolute;top:100%;left:0;right:0;z-index:55;
+    max-height:calc(100dvh - 74px);overflow-y:auto;overscroll-behavior:contain;
+    padding:16px clamp(20px,4vw,34px) 22px;background:#faf8f3;
+    border-bottom:1px solid #e5dfd4;box-shadow:0 18px 25px rgba(30,55,43,.09);
+    align-items:stretch;flex-direction:column;gap:0
+  }
+  .mu-nav.is-open{display:flex}
+  .mu-nav>a{padding:14px 0;border-bottom:1px solid #e8e3d9;min-height:48px}
+  .mu-nav-cta{margin-top:14px;width:100%}
+  .mu-hero{min-width:0}
+  .mu-hero-copy,.mu-hero-media{min-width:0}
+}
+
+/* Admin tablet layout: replace the stacked navigation block with a drawer. */
+@media(max-width:960px){
+  .admin-app{display:block;min-height:100vh;min-height:100dvh}
+  .admin-sidebar{
+    position:fixed;inset:0 auto 0 0;z-index:120;
+    width:min(86vw,320px);height:100vh;height:100dvh;min-height:0;
+    overflow-y:auto;overscroll-behavior:contain;
+    padding:calc(20px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));
+    display:flex;flex-direction:column;gap:7px;
+    box-shadow:18px 0 50px rgba(19,47,39,.14);
+    transform:translateX(-105%);visibility:hidden;pointer-events:none;
+    transition:transform .22s ease,visibility .22s ease
+  }
+  .admin-sidebar.is-open{transform:translateX(0);visibility:visible;pointer-events:auto}
+  .admin-sidebar>img{width:155px;margin:4px 8px 18px}
+  .admin-sidebar .admin-eyebrow{margin:0 8px 4px}
+  .admin-sidebar button,.admin-sidebar>a{min-height:48px;width:100%;font-size:14px}
+  .admin-sidebar>a{margin-top:8px}
+  .admin-sidebar .admin-logout{margin-top:auto;border-top:1px solid #edf0ed;padding-top:16px}
+  .admin-sidebar-backdrop{
+    display:block;position:fixed;inset:0;z-index:110;
+    width:100%;height:100%;padding:0;border:0;border-radius:0;
+    background:rgba(15,34,29,.48);opacity:0;visibility:hidden;pointer-events:none;
+    transition:opacity .2s ease,visibility .2s ease
+  }
+  .admin-sidebar-backdrop.is-open{opacity:1;visibility:visible;pointer-events:auto}
+  .admin-main{width:100%;max-width:none;margin:0;padding:24px clamp(18px,3vw,30px) 32px}
+  .admin-top{align-items:center;gap:14px;margin-bottom:22px}
+  .admin-top-heading{display:flex;align-items:center;gap:13px;min-width:0}
+  .admin-top-heading>div{min-width:0}
+  .admin-menu-toggle{
+    display:flex;align-items:center;justify-content:center;flex:0 0 46px;
+    width:46px;height:46px;padding:0;border:1px solid #dce5df;
+    border-radius:12px;background:#fff;color:#173f38;cursor:pointer
+  }
+  .admin-menu-toggle:focus-visible,.admin-sidebar-backdrop:focus-visible{outline:3px solid #279b85;outline-offset:3px}
+  .admin-top h1{font-size:clamp(24px,3vw,32px);overflow-wrap:anywhere}
+  .admin-refresh{min-height:44px;flex:0 0 auto}
+  .admin-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .admin-toolbar{flex-wrap:wrap;justify-content:flex-start}
+  .admin-search{flex:1 1 240px;width:auto;min-width:0}
+  .admin-toolbar .appt-filter{max-width:100%;margin-left:0}
+  .admin-toolbar>span{margin-left:auto}
+  .admin-table-wrap{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+  .admin-table{min-width:860px}
+}
+
+/* iPad portrait and large Android tablets */
+@media(max-width:760px){
+  .admin-main{padding:18px 16px 28px}
+  .admin-top{position:relative}
+  .admin-top h1{font-size:clamp(23px,4vw,29px);line-height:1.15}
+  .admin-top p{font-size:12px}
+  .admin-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .admin-stats article{min-width:0;padding:12px}
+  .admin-stats article:last-child:nth-child(odd){grid-column:1/-1}
+  .admin-stats article>div{min-width:0}
+  .admin-stats strong{font-size:21px}
+  .admin-toolbar{align-items:stretch;gap:9px;margin:18px 0 12px}
+  .admin-search{flex:1 1 100%;width:100%}
+  .admin-toolbar .appt-filter{flex:1 1 145px;min-width:0;width:auto}
+  .admin-toolbar .admin-add{flex:1 1 180px;justify-content:center;margin:0;min-height:44px}
+  .admin-toolbar>span{flex:1 1 100%;margin:0}
+  .rep-filters{display:flex;flex-wrap:wrap}
+  .rep-filters label{flex:1 1 145px;min-width:0}
+  .rep-filters label input,.rep-filters label select{width:100%;min-width:0}
+  .appt-actions{gap:6px;min-width:0}
+  .appt-actions .admin-mini,.admin-table .admin-mini{min-height:40px}
+  .admin-footnote{align-items:flex-start;line-height:1.5}
+  .profile-card{padding:16px}
+  .profile-id h2{font-size:21px;overflow-wrap:anywhere}
+  .daily-close-heading{flex-wrap:wrap}
+  .daily-close-brand{margin-left:auto}
+  .patient-calendar-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* iPhone, Android phones and compact portrait devices */
+@media(max-width:560px){
+  .mu-header{height:68px;padding-inline:16px}
+  .mu-menu-toggle{width:44px;height:44px;flex-basis:44px}
+  .mu-nav{max-height:calc(100dvh - 68px);padding-inline:18px}
+  .mu-nav>a{font-size:15px}
+  .mu-hero{width:100%;min-width:0}
+  .mu-hero-media{min-width:0}
+  .mu-button,.mu-text-link{min-height:44px}
+  .mu-service-card,.mu-finder-panel,.mu-availability{min-width:0}
+  .mu-filter-chips{max-width:100%;overscroll-behavior-x:contain}
+  .mu-booking-modal{
+    width:100%;max-height:calc(100dvh - 16px);
+    padding:26px 18px calc(20px + env(safe-area-inset-bottom));
+    overscroll-behavior:contain
+  }
+  .mu-modal-overlay{align-items:flex-start;overflow-y:auto;padding:8px}
+  .mu-form-grid{grid-template-columns:minmax(0,1fr)}
+  .mu-form-grid label.wide{grid-column:auto}
+  .mu-form-grid input,.mu-form-grid select,.mu-form-grid textarea{min-height:48px;font-size:16px}
+  .mu-form-grid label{font-size:12px}
+  .mu-consent{font-size:12px;gap:11px}
+  .mu-consent input{width:19px;height:19px}
+  .mu-submit{min-height:50px}
+  .admin-shell{padding:calc(16px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom))}
+  .admin-card{padding:25px 20px;border-radius:18px}
+  .admin-card h1{font-size:27px}
+  .admin-main{padding:14px 12px calc(24px + env(safe-area-inset-bottom))}
+  .admin-top{gap:8px;margin-bottom:18px}
+  .admin-top-heading{gap:9px}
+  .admin-menu-toggle{width:42px;height:42px;flex-basis:42px;border-radius:11px}
+  .admin-top .admin-eyebrow{font-size:8px;letter-spacing:1.4px}
+  .admin-top h1{font-size:clamp(21px,6vw,26px);letter-spacing:-.02em}
+  .admin-top p{font-size:11px}
+  .admin-refresh{width:42px;height:42px;min-height:42px;padding:0;justify-content:center;gap:0;border-radius:11px}
+  .admin-refresh span{display:none}
+  .admin-stats{gap:7px;margin-bottom:18px}
+  .admin-stats article{padding:10px;gap:8px;border-radius:11px}
+  .admin-stats article>span{width:32px;height:32px;flex:0 0 32px;border-radius:9px}
+  .admin-stats article>div{min-width:0}
+  .admin-stats small{font-size:10px;line-height:1.3}
+  .admin-stats strong{font-size:18px}
+  .admin-toolbar{gap:7px;margin:14px 0 10px}
+  .admin-search{min-height:44px;padding-inline:10px}
+  .admin-search input{font-size:16px;min-width:0}
+  .admin-toolbar .appt-filter{min-height:42px;flex:1 1 130px;font-size:13px;padding:9px}
+  .admin-toolbar .admin-add{flex:1 1 100%;width:100%;min-height:44px;margin:0}
+  .admin-table-wrap{border-radius:11px}
+  .admin-table{min-width:780px;font-size:13px}
+  .admin-table th{padding:12px 10px;font-size:10px}
+  .admin-table td{padding:12px 10px}
+  .admin-table td strong{font-size:13px}
+  .admin-table td small{font-size:11px}
+  .admin-empty{white-space:normal!important}
+  .profile-card{padding:14px;border-radius:12px}
+  .profile-meta{font-size:12px;overflow-wrap:anywhere}
+  .profile-card .appt-actions{display:flex;flex-wrap:wrap}
+  .profile-card .appt-actions .admin-mini{flex:1 1 120px;min-height:42px;justify-content:center}
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .kpi{min-width:0;padding:12px;border-radius:11px}
+  .kpi small{font-size:11px;line-height:1.4}
+  .kpi strong{font-size:19px;overflow-wrap:anywhere}
+  .rep-filters{display:grid;grid-template-columns:1fr 1fr}
+  .rep-filters label{min-width:0}
+  .rep-filters .admin-mini{min-height:42px;justify-content:center}
+  .daily-close-sheet{overflow:hidden}
+  .daily-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .daily-method-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pf-backdrop{align-items:flex-start;padding:8px;overscroll-behavior:contain}
+  .pf-modal{width:100%;max-width:560px;max-height:calc(100dvh - 16px);padding:24px 16px calc(16px + env(safe-area-inset-bottom));border-radius:15px}
+  .pf-modal h2{font-size:20px;padding-right:28px}
+  .pf-grid{grid-template-columns:minmax(0,1fr);gap:11px}
+  .pf-grid label,.pf-grid .pf-wide{grid-column:1}
+  .pf-grid input,.pf-grid select,.pf-grid textarea{width:100%;min-width:0;min-height:48px;font-size:16px}
+  .pf-actions{flex-wrap:wrap;gap:8px}
+  .pf-actions>*{flex:1 1 120px;min-height:44px;justify-content:center}
+  .pf-actions .admin-primary{width:auto}
+  .patient-calendar-card{overflow:hidden}
+  .patient-calendar-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .patient-calendar-day,.patient-calendar-blank{width:min(38px,9vw);height:min(38px,9vw)}
+}
+
+/* Very narrow phones and split-screen windows */
+@media(max-width:380px){
+  .mu-brand img{width:120px}
+  .mu-hero h1{font-size:43px}
+  .mu-location-section>.mu-button{margin-left:0;width:100%}
+  .mu-location-section>div:nth-child(2){flex:1 1 100%}
+  .mu-footer-main{grid-template-columns:1fr}
+  .mu-footer-brand,.mu-footer-contact{grid-column:auto}
+  .admin-main{padding-inline:10px}
+  .admin-top-heading{gap:7px}
+  .admin-menu-toggle{width:39px;height:39px;flex-basis:39px}
+  .admin-top h1{font-size:20px}
+  .admin-refresh{width:39px;height:39px;flex-basis:39px}
+  .admin-stats article{gap:6px;padding:8px}
+  .admin-stats article>span{display:none}
+  .admin-stats strong{font-size:17px}
+  .admin-toolbar .appt-filter{flex-basis:100%}
+  .patient-calendar-grid{gap:3px}
+}
+
+/* Landscape phones: preserve usable dialog and toolbar height. */
+@media(max-width:900px) and (orientation:landscape){
+  .mu-modal-overlay,.pf-backdrop{align-items:flex-start;overflow-y:auto}
+  .mu-booking-modal,.pf-modal{max-height:calc(100dvh - 12px);overflow-y:auto}
+  .admin-sidebar{padding-top:calc(12px + env(safe-area-inset-top))}
+  .admin-main{padding-top:14px}
+}
+
+/* Touch and TV/remotes: large targets and visible keyboard/focus navigation. */
+@media(hover:none) and (pointer:coarse){
+  .mu-button,.mu-menu-toggle,.mu-nav>a,.mu-faq-item>button,
+  .admin-app button,.admin-app a,.admin-app select{min-height:44px}
+  .mu-button:hover{transform:none}
+}
+@media(hover:none) and (pointer:none){
+  .mu-site :focus-visible,.admin-app :focus-visible{outline:4px solid #279b85;outline-offset:4px}
+  .mu-button,.admin-app button,.admin-app a{min-height:48px}
+}
+@media(prefers-reduced-motion:reduce){
+  .admin-sidebar,.admin-sidebar-backdrop,.patient-calendar-day{transition:none!important}
+}
