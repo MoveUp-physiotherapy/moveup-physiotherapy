@@ -93,6 +93,7 @@ export default function AdminDashboard() {
   const [profileId, setProfileId] = useState(null)
   const [stageFilter, setStageFilter] = useState('all')
   const [payView, setPayView] = useState('balances')
+  const [dailyDate, setDailyDate] = useState(todayStr())
   const [payForm, setPayForm] = useState(null)
   const [payBusy, setPayBusy] = useState(false)
   const [payError, setPayError] = useState('')
@@ -290,6 +291,22 @@ export default function AdminDashboard() {
   }, [sessions, payments])
   const balanceRows = useMemo(() => patients.map(x => { const l = ledger.get(x.id) || { charged: 0, paid: 0 }; return { ...x, ...l, due: l.charged - l.paid } }).filter(x => x.charged || x.paid).filter(x => [x.full_name, x.phone].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a, b) => b.due - a.due), [patients, ledger, search])
   const paymentRows = useMemo(() => payments.filter(x => (patientById.get(x.patient_id)?.full_name || '').toLowerCase().includes(search.toLowerCase())), [payments, patientById, search])
+  const dailyPaymentRows = useMemo(() => payments
+    .filter(x => x.payment_date && toDateInput(new Date(x.payment_date)) === dailyDate)
+    .sort((a, b) => new Date(a.payment_date) - new Date(b.payment_date)), [payments, dailyDate])
+  const dailyCompletedRows = useMemo(() => dailyPaymentRows.filter(x => x.status === 'completed'), [dailyPaymentRows])
+  const dailyCollected = useMemo(() => dailyCompletedRows.reduce((sum, x) => sum + Number(x.amount || 0), 0), [dailyCompletedRows])
+  const dailyMethodTotals = useMemo(() => Object.entries(methodLabels).map(([method, label]) => ({
+    method, label,
+    amount: dailyCompletedRows.filter(x => x.payment_method === method).reduce((sum, x) => sum + Number(x.amount || 0), 0),
+    count: dailyCompletedRows.filter(x => x.payment_method === method).length
+  })), [dailyCompletedRows])
+  const dailyRefundedRows = useMemo(() => dailyPaymentRows.filter(x => x.status === 'refunded'), [dailyPaymentRows])
+  const dailyVoidedRows = useMemo(() => dailyPaymentRows.filter(x => x.status === 'void'), [dailyPaymentRows])
+  const dailyRefundedAmount = useMemo(() => dailyRefundedRows.reduce((sum, x) => sum + Number(x.amount || 0), 0), [dailyRefundedRows])
+  const dailyVoidedAmount = useMemo(() => dailyVoidedRows.reduce((sum, x) => sum + Number(x.amount || 0), 0), [dailyVoidedRows])
+  const dailySessionRows = useMemo(() => sessions.filter(x => x.session_date && toDateInput(new Date(x.session_date)) === dailyDate), [sessions, dailyDate])
+  const dailySessionCharges = useMemo(() => dailySessionRows.filter(x => isCharged(x.billing_status)).reduce((sum, x) => sum + Number(x.session_charge || 0), 0), [dailySessionRows])
   const totalDue = useMemo(() => [...ledger.values()].reduce((a, l) => a + Math.max(0, l.charged - l.paid), 0), [ledger])
 
   const dash = useMemo(() => {
@@ -319,6 +336,26 @@ export default function AdminDashboard() {
     const head = ['Date', 'Time', 'Patient', 'Phone', 'Service', 'Therapist', 'Charge', 'Billing']
     const rows = reportRows.map(x => [fmtDay(x.session_date), fmtClock(x.session_date), x.pt?.full_name, x.pt?.phone, x.ap?.service_type, staffById.get(x.therapist_id)?.full_name, x.session_charge, billingLabels[x.billing_status] || x.billing_status])
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head, ...rows].map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })); a.download = `moveup-visits-${rFrom}-to-${rTo}.csv`; a.click()
+  }
+
+  function exportDailyCsv() {
+    const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const head = ['Payment date', 'Patient', 'Amount', 'Method', 'Reference', 'Status', 'Received by']
+    const rows = dailyPaymentRows.map(x => [
+      new Date(x.payment_date).toLocaleString('en-IN'),
+      patientById.get(x.patient_id)?.full_name || '—',
+      x.amount,
+      methodLabels[x.payment_method] || x.payment_method,
+      x.transaction_reference || '',
+      x.status,
+      staffById.get(x.received_by)?.full_name || (x.received_by === session.user.id ? 'You' : '—')
+    ])
+    const a = document.createElement('a')
+    const url = URL.createObjectURL(new Blob([[head, ...rows].map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }))
+    a.href = url
+    a.download = `moveup-daily-collections-${dailyDate}.csv`
+    a.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   function openPay(pid) { setPayError(''); setPayForm({ keep: activeTab === 'patients' && !!profileId, patient_id: typeof pid === 'string' ? pid : '', amount: '', payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: '' }) }
@@ -470,7 +507,7 @@ export default function AdminDashboard() {
     prof = { pt: inProfile, stage: pipe?.stage || 'new', myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(a => a.status === 'cancelled' || a.status === 'no_show').length }
   }
   const titles = { dashboard: 'Dashboard', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports' }
-  const recordCount = activeTab === 'requests' ? reqRows.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : paymentRows.length) : stageRows.length
+  const recordCount = activeTab === 'requests' ? reqRows.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
   const placeholders = { requests: 'Search name, phone, area or service', patients: 'Search name, phone or address', appointments: 'Search patient, service or therapist', payments: 'Search patient' }
   const noticeOk = notice.startsWith('✓')
 
@@ -499,12 +536,12 @@ export default function AdminDashboard() {
       </section>}
       {notice&&<div className={noticeOk?'admin-notice ok':'admin-notice'}>{noticeOk?<CheckCircle2 size={16}/>:<AlertCircle size={16}/>}{notice.replace(/^✓ /,'')}</div>}
       {['requests','appointments','patients','payments'].includes(activeTab)&&!prof&&<div className="admin-toolbar">
-        <div className="admin-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={placeholders[activeTab]}/></div>
+        {!(activeTab==='payments'&&payView==='daily')&&<div className="admin-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={placeholders[activeTab]}/></div>}
         {activeTab==='requests'&&<select className="appt-filter" value={reqFilter} onChange={e=>setReqFilter(e.target.value)} aria-label="Filter bookings"><option value="open">Needs action</option><option value="registered">Registered</option><option value="dismissed">Dismissed</option><option value="all">All bookings</option></select>}{activeTab==='appointments'&&<select className="appt-filter" value={apptFilter} onChange={e=>setApptFilter(e.target.value)} aria-label="Filter visits"><option value="open">Upcoming / open</option><option value="completed">Completed</option><option value="closed">Cancelled / no-show</option><option value="all">All visits</option></select>}
         <span>{recordCount} records</span>
         {activeTab==='requests'&&<button type="button" className="admin-primary admin-add" onClick={()=>openForm(null)}><Plus size={16}/> Add walk-in patient</button>}
         {activeTab==='appointments'&&<button type="button" className="admin-primary admin-add" onClick={()=>openAppt('')}><Plus size={16}/> Schedule visit</button>}
-      {activeTab==='payments'&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option></select><button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
+      {activeTab==='payments'&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option><option value="daily">Daily collections</option></select>{payView==='daily'&&<><label className="daily-date-filter">Date<input type="date" value={dailyDate} onChange={e=>setDailyDate(e.target.value)}/></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print closing</button><button type="button" className="admin-mini" onClick={exportDailyCsv} disabled={!dailyPaymentRows.length}><Download size={14}/> CSV</button></>}<button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
 
 
 
@@ -593,6 +630,47 @@ export default function AdminDashboard() {
       {activeTab==='payments'&&payView==='balances'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Patient</th><th>Charged</th><th>Paid</th><th>Balance due</th></tr></thead><tbody>{balanceRows.map(x=><tr key={x.id}><td><button type="button" className="linklike" onClick={()=>openProfile(x.id)}>{x.full_name}</button><small>{x.phone}</small></td><td>{money(x.charged)}</td><td>{money(x.paid)}</td><td><strong className={x.due>0?'due':''}>{x.due>0?money(x.due):x.due<0?`${money(-x.due)} advance`:'Settled'}</strong></td></tr>)}{!balanceRows.length&&<tr><td colSpan="4" className="admin-empty">Balances appear after a visit is completed or a payment is recorded.</td></tr>}</tbody></table></div>}
 
       {activeTab==='payments'&&payView==='payments'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th><th>Action</th></tr></thead><tbody>{paymentRows.map(x=><tr key={x.id}><td>{fmtDay(x.payment_date)}</td><td><strong>{patientById.get(x.patient_id)?.full_name||'—'}</strong></td><td>{money(x.amount)}</td><td>{methodLabels[x.payment_method]||x.payment_method}</td><td>{x.transaction_reference||'—'}</td><td><span className={`admin-status ${x.status==='completed'?'completed':'cancelled'}`}>{x.status==='completed'?'Received':x.status==='refunded'?'Refunded':'Void'}</span></td><td>{x.status==='completed'?<div className="appt-actions"><button type="button" className="admin-mini danger" onClick={()=>markPayment(x,'refunded')}>Refund</button><button type="button" className="admin-mini danger" onClick={()=>markPayment(x,'void')}>Void</button></div>:'—'}</td></tr>)}{!paymentRows.length&&<tr><td colSpan="7" className="admin-empty">No payments recorded yet.</td></tr>}</tbody></table></div>}
+
+      {activeTab==='payments'&&payView==='daily'&&<section className="daily-close-sheet">
+        <div className="daily-close-heading">
+          <div><span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY · CASHBOOK</span><h2>Daily collections</h2><p>{new Date(`${dailyDate}T00:00:00`).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p></div>
+          <div className="daily-close-brand">MOVEUP <small>PHYSIOTHERAPY</small></div>
+        </div>
+        <div className="daily-kpi-grid">
+          <article className="daily-kpi daily-kpi-primary"><small>Payments received</small><strong>{money(dailyCollected)}</strong><span>{dailyCompletedRows.length} successful {dailyCompletedRows.length===1?'receipt':'receipts'}</span></article>
+          <article className="daily-kpi"><small>Visits completed</small><strong>{dailySessionRows.length}</strong><span>Sessions completed on this date</span></article>
+          <article className="daily-kpi"><small>Session charges</small><strong>{money(dailySessionCharges)}</strong><span>Billed + unbilled visits</span></article>
+          <article className="daily-kpi"><small>Payment entries</small><strong>{dailyPaymentRows.length}</strong><span>All statuses on this date</span></article>
+          <article className="daily-kpi"><small>Marked refunded</small><strong>{money(dailyRefundedAmount)}</strong><span>{dailyRefundedRows.length} entr{dailyRefundedRows.length===1?'y':'ies'}</span></article>
+          <article className="daily-kpi"><small>Marked void</small><strong>{money(dailyVoidedAmount)}</strong><span>{dailyVoidedRows.length} entr{dailyVoidedRows.length===1?'y':'ies'}</span></article>
+        </div>
+
+        <div className="daily-method-section">
+          <div className="daily-section-title"><h3>Collection by payment method</h3><span>Completed payments only</span></div>
+          <div className="daily-method-grid">{dailyMethodTotals.map(item=><article className="daily-method-card" key={item.method}>
+            <span>{item.label}</span><strong>{money(item.amount)}</strong><small>{item.count} {item.count===1?'transaction':'transactions'}</small>
+          </article>)}</div>
+        </div>
+
+        <div className="daily-transactions">
+          <div className="daily-section-title"><h3>Transaction register</h3><span>{dailyPaymentRows.length} entries</span></div>
+          <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Time</th><th>Patient</th><th>Amount</th><th>Method</th><th>Reference</th><th>Received by</th><th>Status</th></tr></thead>
+            <tbody>{dailyPaymentRows.map(x=><tr key={x.id}>
+              <td>{fmtClock(x.payment_date)}</td>
+              <td><button type="button" className="linklike" onClick={()=>openProfile(x.patient_id)}>{patientById.get(x.patient_id)?.full_name||'—'}</button></td>
+              <td><strong>{money(x.amount)}</strong></td>
+              <td>{methodLabels[x.payment_method]||x.payment_method}</td>
+              <td>{x.transaction_reference||'—'}</td>
+              <td>{staffById.get(x.received_by)?.full_name||(x.received_by===session.user.id?'You':'—')}</td>
+              <td><span className={`admin-status ${x.status==='completed'?'completed':x.status==='refunded'?'cancelled':'s-new'}`}>{x.status==='completed'?'Received':x.status==='refunded'?'Refunded':'Void'}</span></td>
+            </tr>)}{!dailyPaymentRows.length&&<tr><td colSpan="7" className="admin-empty">No payment entries recorded on this date.</td></tr>}</tbody>
+          </table></div>
+        </div>
+
+        <div className="daily-close-total"><span>Successful receipts recorded on this date</span><strong>{money(dailyCollected)}</strong></div>
+        <div className="daily-accounting-note"><strong>Accounting note:</strong> Payments received are based on payment date and include only entries currently marked “completed”. Session charges are based on completed visit date and include billed + unbilled visits; waived and package-covered visits are excluded from charges. These figures can differ when patients pay later or pay an advance. Refunded and void entries are shown separately. The current database stores the original payment date but not the date a refund was issued, so this report cannot yet show the actual cash-out date of refunds.</div>
+        <div className="daily-print-footer"><span>Generated {new Date().toLocaleString('en-IN')}</span><span>MoveUp Physiotherapy · Ahmedabad</span></div>
+      </section>}
 
       {activeTab==='reports'&&<>
         <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><label>Patient<select value={rPatient} onChange={e=>setRPatient(e.target.value)}><option value="">All patients</option>{patients.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
