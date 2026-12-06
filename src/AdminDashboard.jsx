@@ -127,6 +127,18 @@ export default function AdminDashboard() {
   const [rDoctor, setRDoctor] = useState('')
 
   useEffect(() => {
+    if (!sidebarOpen) return
+    const previousOverflow = document.body.style.overflow
+    const closeOnEscape = event => { if (event.key === 'Escape') setSidebarOpen(false) }
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [sidebarOpen])
+
+  useEffect(() => {
     let alive = true
     supabase?.auth.getSession().then(({ data }) => {
       if (alive) { setSession(data.session); setAuthReady(true) }
