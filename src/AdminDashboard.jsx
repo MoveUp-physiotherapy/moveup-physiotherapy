@@ -48,7 +48,8 @@ function buildScheduledOccurrences(schedule, month, existingAppointments = [], l
   const lastDay = new Date(year, monthNumber, 0).getDate()
   const today = todayStr()
   const startsOn = String(schedule.starts_on || today).slice(0,10)
-  const [hours, minutes] = String(schedule.visit_time || '09:00').slice(0,5).split(':').map(Number)
+  const [hours, minutes] = String(schedule.visit_time || '').slice(0,5).split(':').map(Number)
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) throw new Error('Choose an appointment time before generating visits.')
   const allowedDays = new Set(schedule.weekdays.map(Number))
   const occupiedDates = new Set(existingAppointments
     .map(item => toDateInput(new Date(item.scheduled_start))))
@@ -168,7 +169,7 @@ function PatientSearchSelect({ patients, value, onChange, disabled = false, plac
       <div className="patient-picker-control">
         <Search size={17} aria-hidden="true" />
         <input
-          type="search"
+          type="text"
           value={open ? query : (selected ? `${selected.full_name}${selected.phone ? ` · ${selected.phone}` : ''}` : query)}
           onFocus={() => { if (!disabled) { setQuery(''); setOpen(true) } }}
           onChange={event => {
@@ -424,7 +425,7 @@ export default function AdminDashboard() {
     setPForm({
       ...blankPatient,
       ...(row ? { full_name: row.patient_name || '', phone: row.phone || '', address: row.area || '' } : {}),
-      scheduleEnabled:false, scheduleWeekdays:[], scheduleTime:'09:00',
+      scheduleEnabled:false, scheduleWeekdays:[], scheduleTime:'',
       scheduleDuration:'60', scheduleTherapistId:session?.user?.id||'',
       scheduleServiceType:serviceOptions[0], scheduleStartDate:todayStr()
     })
@@ -466,6 +467,37 @@ export default function AdminDashboard() {
     return {created:data?.length||0,matched:rows.length}
   }
 
+  async function syncFutureScheduledAppointmentTimes(schedule) {
+    const {data:linked,error}=await supabase.from('appointments')
+      .select('id,scheduled_start,status')
+      .eq('visit_schedule_id',schedule.id)
+      .in('status',['requested','confirmed'])
+      .gt('scheduled_start',new Date().toISOString())
+    if(error) throw error
+
+    const [hours,minutes]=String(schedule.visit_time||'').slice(0,5).split(':').map(Number)
+    if(!Number.isInteger(hours)||!Number.isInteger(minutes)) throw new Error('Choose an appointment time before saving the schedule.')
+    const now=Date.now()
+    let updated=0,skippedPastToday=0
+
+    for(const appointment of linked||[]) {
+      const oldStart=new Date(appointment.scheduled_start)
+      const start=new Date(oldStart.getFullYear(),oldStart.getMonth(),oldStart.getDate(),hours,minutes,0,0)
+      if(start.getTime()<=now) {
+        skippedPastToday++
+        continue
+      }
+      const end=new Date(start.getTime()+Number(schedule.duration_minutes||60)*60000)
+      const {error:updateError}=await supabase.from('appointments')
+        .update({scheduled_start:start.toISOString(),scheduled_end:end.toISOString()})
+        .eq('id',appointment.id)
+        .eq('visit_schedule_id',schedule.id)
+      if(updateError) throw updateError
+      updated++
+    }
+    return {updated,skippedPastToday}
+  }
+
   async function saveMonthlySchedule(values, month) {
     const weekdays=[...new Set((values.weekdays||[]).map(Number))].sort((a,b)=>a-b)
     if(!values.patient_id) throw new Error('Choose a patient.')
@@ -482,7 +514,9 @@ export default function AdminDashboard() {
     const {data:schedule,error}=await supabase.from('patient_visit_schedules')
       .upsert(payload,{onConflict:'patient_id'}).select('*').single()
     if(error) throw error
-    return generateScheduleAppointments(schedule,month)
+    const timeSync = await syncFutureScheduledAppointmentTimes(schedule)
+    const generated = await generateScheduleAppointments(schedule,month)
+    return { ...generated, updated: timeSync.updated, skippedPastToday: timeSync.skippedPastToday }
   }
 
   async function generateForAllScheduledPatients() {
@@ -517,7 +551,7 @@ export default function AdminDashboard() {
     setMonthlyError('')
     setMonthlyForm({
       patient_id:patientId, weekdays:saved?.weekdays?.map(Number)||[],
-      visit_time:saved?.visit_time?String(saved.visit_time).slice(0,5):'09:00',
+      visit_time:saved?.visit_time?String(saved.visit_time).slice(0,5):'',
       duration_minutes:String(saved?.duration_minutes||60),
       therapist_id:saved?.therapist_id||session.user.id,
       service_type:saved?.service_type||serviceOptions[0],
@@ -541,7 +575,7 @@ export default function AdminDashboard() {
       },form.month)
       setScheduleMonth(form.month); setMonthlyForm(null)
       await loadData()
-      setNotice(`✓ Monthly schedule saved. ${result.created} new appointment(s) created for ${patients.find(item=>item.id===form.patient_id)?.full_name||'the patient'} in ${monthLabel(form.month)}. Existing visits and leave days were skipped.`)
+      setNotice(`✓ Monthly schedule saved. ${result.updated} future appointment time(s) updated and ${result.created} new appointment(s) created for ${patients.find(item=>item.id===form.patient_id)?.full_name||'the patient'} in ${monthLabel(form.month)}. Existing visits and leave days were skipped.${result.skippedPastToday ? ` ${result.skippedPastToday} appointment(s) today were left unchanged because the new time had already passed.` : ''}`)
     } catch(error) {setMonthlyError(error.message||'Could not save the monthly schedule.')}
     finally {setMonthlyBusy(false)}
   }
@@ -624,8 +658,7 @@ export default function AdminDashboard() {
     const q = search.toLowerCase()
     const list = appts.filter(a => apptFilter === 'all' || (apptFilter === 'open' && isOpenStatus(a.status)) || (apptFilter === 'completed' && a.status === 'completed') || (apptFilter === 'closed' && (a.status === 'cancelled' || a.status === 'no_show')))
       .filter(a => matchesSearch(q, patientById.get(a.patient_id)?.full_name, patientById.get(a.patient_id)?.phone, patientById.get(a.patient_id)?.address, a.service_type, statusLabels[a.status], staffById.get(a.therapist_id)?.full_name, a.visit_address, dateLabel(a.scheduled_start)))
-    const dir = apptFilter === 'open' ? 1 : -1
-    return [...list].sort((x, y) => dir * (new Date(x.scheduled_start) - new Date(y.scheduled_start)))
+    return [...list].sort((x, y) => new Date(x.scheduled_start) - new Date(y.scheduled_start))
   }, [appts, apptFilter, search, patientById, staffById])
 
   const ledger = useMemo(() => {
