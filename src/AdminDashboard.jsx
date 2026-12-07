@@ -13,7 +13,65 @@ const methodLabels = { cash: 'Cash', upi: 'UPI', bank_transfer: 'Bank transfer',
 const periodOptions = { month: 'This month', last: 'Last month', year: 'This year', all: 'All time' }
 const money = n => '₹' + Number(n || 0).toLocaleString('en-IN')
 const isCharged = st => st === 'unbilled' || st === 'billed'
+
 const todayStr = () => toDateInput(new Date())
+const currentMonthValue = () => todayStr().slice(0, 7)
+const monthEndInput = value => {
+  const [year, month] = String(value || currentMonthValue()).split('-').map(Number)
+  return toDateInput(new Date(year, month, 0))
+}
+const weekdayOptions = [
+  { value: 1, short: 'Mon' }, { value: 2, short: 'Tue' }, { value: 3, short: 'Wed' },
+  { value: 4, short: 'Thu' }, { value: 5, short: 'Fri' }, { value: 6, short: 'Sat' },
+  { value: 0, short: 'Sun' }
+]
+const monthLabel = value => value ? new Date(`${value}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : ''
+
+function WeekdayPicker({ value = [], onChange }) {
+  const selected = new Set(value.map(Number))
+  return <div className="weekday-picker" role="group" aria-label="Appointment weekdays">
+    {weekdayOptions.map(day => <button key={day.value} type="button" aria-pressed={selected.has(day.value)}
+      className={selected.has(day.value) ? 'weekday-chip selected' : 'weekday-chip'}
+      onClick={() => onChange(selected.has(day.value)
+        ? [...selected].filter(item => item !== day.value)
+        : [...selected, day.value].sort((a,b)=>a-b))}>{day.short}</button>)}
+  </div>
+}
+
+function WeekdaySummary({ weekdays }) {
+  return weekdayOptions.filter(day => (weekdays || []).map(Number).includes(day.value)).map(day=>day.short).join(', ')
+}
+
+function buildScheduledOccurrences(schedule, month, existingAppointments = [], leaveRows = []) {
+  if (!month || !Array.isArray(schedule.weekdays) || !schedule.weekdays.length) return []
+  const [year, monthNumber] = month.split('-').map(Number)
+  const lastDay = new Date(year, monthNumber, 0).getDate()
+  const today = todayStr()
+  const startsOn = String(schedule.starts_on || today).slice(0,10)
+  const [hours, minutes] = String(schedule.visit_time || '09:00').slice(0,5).split(':').map(Number)
+  const allowedDays = new Set(schedule.weekdays.map(Number))
+  const occupiedDates = new Set(existingAppointments
+    .map(item => toDateInput(new Date(item.scheduled_start))))
+  const leaveDates = new Set(leaveRows.map(item=>String(item.leave_date).slice(0,10)))
+  const rows = []
+  for (let day=1; day<=lastDay; day++) {
+    const date = new Date(year,monthNumber-1,day)
+    const dateKey = toDateInput(date)
+    if (!allowedDays.has(date.getDay()) || dateKey < startsOn || dateKey < today) continue
+    if (occupiedDates.has(dateKey) || leaveDates.has(dateKey)) continue
+    const start = new Date(year,monthNumber-1,day,hours,minutes,0,0)
+    if (start.getTime() < Date.now()) continue
+    const end = new Date(start.getTime()+Number(schedule.duration_minutes||60)*60000)
+    rows.push({
+      visit_schedule_id:schedule.id, patient_id:schedule.patient_id,
+      therapist_id:schedule.therapist_id||null,
+      scheduled_start:start.toISOString(), scheduled_end:end.toISOString(),
+      visit_address:schedule.visit_address, service_type:schedule.service_type, status:'confirmed'
+    })
+  }
+  return rows
+}
+
 const periodRange = p => { const n = new Date(), y = n.getFullYear(), m = n.getMonth(); if (p === 'month') return [new Date(y, m, 1), new Date(y, m + 1, 1)]; if (p === 'last') return [new Date(y, m - 1, 1), new Date(y, m, 1)]; if (p === 'year') return [new Date(y, 0, 1), new Date(y + 1, 0, 1)]; return [new Date(0), new Date(8.64e15)] }
 const statusLabels = { requested: 'Requested', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const pad = n => String(n).padStart(2, '0')
@@ -184,6 +242,11 @@ export default function AdminDashboard() {
   const [dataBusy, setDataBusy] = useState(false)
   const [requests, setRequests] = useState([])
   const [patients, setPatients] = useState([])
+  const [visitSchedules, setVisitSchedules] = useState([])
+  const [scheduleMonth, setScheduleMonth] = useState(currentMonthValue())
+  const [monthlyForm, setMonthlyForm] = useState(null)
+  const [monthlyBusy, setMonthlyBusy] = useState(false)
+  const [monthlyError, setMonthlyError] = useState('')
   const [activeTab, setActiveTab] = useState('dashboard')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -254,14 +317,15 @@ export default function AdminDashboard() {
     if (!supabase || !session) return
     setDataBusy(true); setNotice('')
     try {
-      const [bk, pt, ap, se, st, pm, ld] = await Promise.all([
+      const [bk, pt, ap, se, st, pm, ld, vs] = await Promise.all([
         supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200),
         supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500),
         supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000),
         supabase.from('session_records').select('id, appointment_id, patient_id, therapist_id, session_date, session_charge, billing_status').limit(3000),
         supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true),
         supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000),
-        supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000)
+        supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000),
+        supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000)
       ])
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
@@ -272,6 +336,7 @@ export default function AdminDashboard() {
       if (st.error) { setStaff([]); problems.push(`team (${st.error.message})`) } else setStaff(st.data || [])
       if (pm.error) { setPayments([]); problems.push(`payments (${pm.error.message})`) } else setPayments(pm.data || [])
       if (ld.error) { setLeaveDays([]); problems.push(`patient leave days (${ld.error.message})`) } else setLeaveDays(ld.data || [])
+      if (vs.error) { setVisitSchedules([]); problems.push(`monthly schedules (${vs.error.message})`) } else setVisitSchedules(vs.data || [])
       if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
     } catch (error) {
       setNotice(error.message || 'Could not load dashboard data.')
@@ -356,7 +421,13 @@ export default function AdminDashboard() {
 
 
   function openForm(row) {
-    setPForm(row ? { ...blankPatient, full_name: row.patient_name || '', phone: row.phone || '', address: row.area || '' } : { ...blankPatient })
+    setPForm({
+      ...blankPatient,
+      ...(row ? { full_name: row.patient_name || '', phone: row.phone || '', address: row.area || '' } : {}),
+      scheduleEnabled:false, scheduleWeekdays:[], scheduleTime:'09:00',
+      scheduleDuration:'60', scheduleTherapistId:session?.user?.id||'',
+      scheduleServiceType:serviceOptions[0], scheduleStartDate:todayStr()
+    })
     setFromRequest(row || null); setPError(''); setDupAck(false)
   }
   function openEdit(pt) {
@@ -377,52 +448,177 @@ export default function AdminDashboard() {
   function closeForm() { if (!pBusy) setPForm(null) }
   function setF(key, value) { setPForm(p => ({ ...p, [key]: value })); setDupAck(false) }
 
+  async function generateScheduleAppointments(schedule, month) {
+    if (!schedule?.id) throw new Error('Save the patient’s monthly schedule first.')
+    if (!month || month < currentMonthValue()) throw new Error('Choose the current month or a future month.')
+    const monthStart = new Date(`${month}-01T00:00:00`)
+    const nextMonthStart = new Date(monthStart.getFullYear(),monthStart.getMonth()+1,1)
+    const {data:existing,error:existingError}=await supabase.from('appointments')
+      .select('scheduled_start,status').eq('patient_id',schedule.patient_id)
+      .gte('scheduled_start',monthStart.toISOString()).lt('scheduled_start',nextMonthStart.toISOString())
+    if(existingError) throw existingError
+    const leaveRows=leaveDays.filter(row=>row.patient_id===schedule.patient_id&&String(row.leave_date).slice(0,7)===month)
+    const rows=buildScheduledOccurrences(schedule,month,existing||[],leaveRows)
+    if(!rows.length) return {created:0,matched:0}
+    const {data,error}=await supabase.from('appointments')
+      .upsert(rows,{onConflict:'visit_schedule_id,scheduled_start',ignoreDuplicates:true}).select('id')
+    if(error) throw error
+    return {created:data?.length||0,matched:rows.length}
+  }
+
+  async function saveMonthlySchedule(values, month) {
+    const weekdays=[...new Set((values.weekdays||[]).map(Number))].sort((a,b)=>a-b)
+    if(!values.patient_id) throw new Error('Choose a patient.')
+    if(!weekdays.length) throw new Error('Choose at least one weekday.')
+    if(!values.starts_on) throw new Error('Choose a schedule start date.')
+    if(!values.visit_time||!values.service_type||!values.therapist_id) throw new Error('Complete the time, therapist and service.')
+    if(!values.visit_address?.trim()) throw new Error('Enter the visit address.')
+    const payload={
+      patient_id:values.patient_id, weekdays, visit_time:values.visit_time,
+      duration_minutes:Number(values.duration_minutes||60), therapist_id:values.therapist_id,
+      service_type:values.service_type, visit_address:values.visit_address.trim(),
+      starts_on:values.starts_on, is_active:true, created_by:session.user.id
+    }
+    const {data:schedule,error}=await supabase.from('patient_visit_schedules')
+      .upsert(payload,{onConflict:'patient_id'}).select('*').single()
+    if(error) throw error
+    return generateScheduleAppointments(schedule,month)
+  }
+
+  async function generateForAllScheduledPatients() {
+    if(monthlyBusy) return
+    if(!visitSchedules.length) {
+      setNotice('Set up a monthly schedule for each existing patient once. Then this action can generate appointments for everyone.')
+      return
+    }
+    setMonthlyBusy(true); setNotice('')
+    let created=0, completed=0
+    const failed=[]
+    try {
+      for(const schedule of visitSchedules) {
+        try {
+          const result=await generateScheduleAppointments(schedule,scheduleMonth)
+          created+=result.created; completed++
+        } catch(error) {
+          failed.push(`${patientById.get(schedule.patient_id)?.full_name||'A patient'}: ${error.message}`)
+        }
+      }
+      await loadData()
+      setNotice(failed.length
+        ? `Generated ${created} appointment(s) for ${completed} schedule(s). Some schedules need attention: ${failed.join('; ')}`
+        : `✓ Generated ${created} new appointment(s) for ${completed} patient schedule(s) in ${monthLabel(scheduleMonth)}. Existing visits and leave days were skipped.`)
+    } finally { setMonthlyBusy(false) }
+  }
+
+  function openMonthlySchedule(patientId='') {
+    const patient=patients.find(item=>item.id===patientId)
+    const saved=visitScheduleByPatient.get(patientId)
+    const createdDate=patient?.created_at?String(patient.created_at).slice(0,10):todayStr()
+    setMonthlyError('')
+    setMonthlyForm({
+      patient_id:patientId, weekdays:saved?.weekdays?.map(Number)||[],
+      visit_time:saved?.visit_time?String(saved.visit_time).slice(0,5):'09:00',
+      duration_minutes:String(saved?.duration_minutes||60),
+      therapist_id:saved?.therapist_id||session.user.id,
+      service_type:saved?.service_type||serviceOptions[0],
+      visit_address:saved?.visit_address||patient?.address||'',
+      starts_on:saved?.starts_on||(createdDate>todayStr()?createdDate:todayStr()),
+      month:scheduleMonth
+    })
+  }
+
+  async function submitMonthlySchedule(e) {
+    e.preventDefault(); setMonthlyError('')
+    const form=monthlyForm
+    if(!form.patient_id) {setMonthlyError('Choose a patient.');return}
+    if(form.month<currentMonthValue()) {setMonthlyError('Choose the current month or a future month.');return}
+    setMonthlyBusy(true)
+    try {
+      const result=await saveMonthlySchedule({
+        patient_id:form.patient_id,weekdays:form.weekdays,visit_time:form.visit_time,
+        duration_minutes:Number(form.duration_minutes),therapist_id:form.therapist_id,
+        service_type:form.service_type,visit_address:form.visit_address,starts_on:form.starts_on
+      },form.month)
+      setScheduleMonth(form.month); setMonthlyForm(null)
+      await loadData()
+      setNotice(`✓ Monthly schedule saved. ${result.created} new appointment(s) created for ${patients.find(item=>item.id===form.patient_id)?.full_name||'the patient'} in ${monthLabel(form.month)}. Existing visits and leave days were skipped.`)
+    } catch(error) {setMonthlyError(error.message||'Could not save the monthly schedule.')}
+    finally {setMonthlyBusy(false)}
+  }
+
   async function savePatient(e) {
     e.preventDefault(); setPError('')
-    const f = pForm
-    const name = f.full_name.trim(), phone = f.phone.trim()
-    if (name.length < 2) { setPError('Enter the patient’s full name.'); return }
-    if (phone.length < 7 || phone.length > 20) { setPError('Enter a valid phone number.'); return }
-    if (!f.address.trim()) { setPError('Enter the home visit address.'); return }
-    if (!f.referral_source) { setPError('Choose how they found MoveUp.'); return }
-    if (f.referral_source === 'Doctor' && !f.referring_doctor.trim()) { setPError('Enter the referring doctor’s name.'); return }
-    if (f.default_session_fee === '') { setPError('Enter the default session fee.'); return }
-    const fee = Number(f.default_session_fee)
-    if (!Number.isFinite(fee) || fee < 0) { setPError('Session fee must be a number, 0 or more.'); return }
-    if (f.referral_source === 'Other' && !f.referral_source_other.trim()) { setPError('Describe the referral source for “Other”.'); return }
-    const digits = phone.replace(/\D/g, '')
-    const dup = patients.find(p => p.id !== f.id && (p.phone || '').replace(/\D/g, '') === digits)
-    if (dup && !dupAck) { setPError(`A patient with this phone already exists: ${dup.full_name}. Press Save patient again to add anyway (for example, family sharing a number).`); setDupAck(true); return }
+    const f=pForm, name=f.full_name.trim(), phone=f.phone.trim()
+    if(name.length<2){setPError('Enter the patient’s full name.');return}
+    if(phone.length<7||phone.length>20){setPError('Enter a valid phone number.');return}
+    if(!f.address.trim()){setPError('Enter the home visit address.');return}
+    if(!f.referral_source){setPError('Choose how they found MoveUp.');return}
+    if(f.referral_source==='Doctor'&&!f.referring_doctor.trim()){setPError('Enter the referring doctor’s name.');return}
+    if(f.default_session_fee===''){setPError('Enter the default session fee.');return}
+    const fee=Number(f.default_session_fee)
+    if(!Number.isFinite(fee)||fee<0){setPError('Session fee must be a number, 0 or more.');return}
+    if(f.referral_source==='Other'&&!f.referral_source_other.trim()){setPError('Describe the referral source for “Other”.');return}
+    if(f.scheduleEnabled&&(!f.scheduleWeekdays?.length||!f.scheduleStartDate||!f.scheduleTime||!f.scheduleTherapistId||!f.scheduleServiceType)){
+      setPError('Complete the monthly schedule and choose at least one weekday.');return
+    }
+    const digits=phone.replace(/\D/g,'')
+    const dup=patients.find(p=>p.id!==f.id&&(p.phone||'').replace(/\D/g,'')===digits)
+    if(dup&&!dupAck){setPError(`A patient with this phone already exists: ${dup.full_name}. Press Save patient again to add anyway (for example, family sharing a number).`);setDupAck(true);return}
     setPBusy(true)
-    try {
-      const row = {
-        full_name: name, phone, address: f.address.trim() || null, date_of_birth: f.date_of_birth || null,
-        referral_source: f.referral_source || null,
-        referral_source_other: f.referral_source === 'Other' ? f.referral_source_other.trim() : null,
-        referring_doctor: f.referring_doctor.trim() || null,
-        default_session_fee: fee
+    try{
+      const row={
+        full_name:name,phone,address:f.address.trim()||null,date_of_birth:f.date_of_birth||null,
+        referral_source:f.referral_source||null,
+        referral_source_other:f.referral_source==='Other'?f.referral_source_other.trim():null,
+        referring_doctor:f.referring_doctor.trim()||null,default_session_fee:fee
       }
-      const { error } = f.id
-        ? await supabase.from('patients').update({ ...row, updated_at: new Date().toISOString() }).eq('id', f.id)
-        : await supabase.from('patients').insert({ ...row, created_by: session.user.id })
-      if (error) throw error
-      if (fromRequest) await supabase.from('booking_requests').update({ status: 'confirmed' }).eq('id', fromRequest.id)
-      setPForm(null); setActiveTab('patients'); setStageFilter(f.id ? 'all' : 'new'); setSearch('')
+      let patientId=f.id||null
+      if(patientId){
+        const {error}=await supabase.from('patients').update({...row,updated_at:new Date().toISOString()}).eq('id',patientId)
+        if(error) throw error
+      }else{
+        const {data,error}=await supabase.from('patients').insert({...row,created_by:session.user.id}).select('id').single()
+        if(error) throw error
+        patientId=data.id
+        setPForm(current=>current?{...current,id:patientId}:current)
+      }
+      let scheduleResult=null
+      if(f.scheduleEnabled){
+        try{
+          scheduleResult=await saveMonthlySchedule({
+            patient_id:patientId,weekdays:f.scheduleWeekdays,visit_time:f.scheduleTime,
+            duration_minutes:Number(f.scheduleDuration),therapist_id:f.scheduleTherapistId,
+            service_type:f.scheduleServiceType,visit_address:f.address.trim(),starts_on:f.scheduleStartDate
+          },currentMonthValue())
+        }catch(scheduleError){
+          setPError(`Patient saved, but the monthly schedule was not completed: ${scheduleError.message||'Please try again.'} Your patient record has been kept; press Save patient again to retry.`)
+          return
+        }
+      }
+      if(fromRequest){
+        const {error}=await supabase.from('booking_requests').update({status:'confirmed'}).eq('id',fromRequest.id)
+        if(error) throw error
+      }
+      setPForm(null);setActiveTab('patients');setStageFilter(f.id?'all':'new');setSearch('')
       await loadData()
-      setNotice(`✓ Patient “${name}” saved.`)
-    } catch (error) { setPError(error.message || 'Could not save the patient.') }
-    finally { setPBusy(false) }
+      setNotice(scheduleResult
+        ? `✓ Patient “${name}” saved. ${scheduleResult.created} appointment(s) added through the end of this month.`
+        : `✓ Patient “${name}” saved.`)
+    }catch(error){setPError(error.message||'Could not save the patient.')}
+    finally{setPBusy(false)}
   }
 
   const filteredRequests = useMemo(() => requests.filter(row => matchesSearch(search, row.patient_name, row.phone, row.area, row.service, row.status)), [requests, search])
   const pendingCount = requests.filter(r => (r.status || '').toLowerCase() === 'pending').length
   const patientById = useMemo(() => new Map(patients.map(x => [x.id, x])), [patients])
   const staffById = useMemo(() => new Map(staff.map(x => [x.id, x])), [staff])
+  const visitScheduleByPatient = useMemo(() => new Map(visitSchedules.map(x=>[x.patient_id,x])), [visitSchedules])
   const sessionByAppt = useMemo(() => new Map(sessions.map(x => [x.appointment_id, x])), [sessions])
   const sessionCount = useMemo(() => { const m = new Map(); sessions.forEach(x => m.set(x.patient_id, (m.get(x.patient_id) || 0) + 1)); return m }, [sessions])
   const reqRows = useMemo(() => filteredRequests.filter(r => reqFilter === 'all' || (reqFilter === 'open' && (r.status === 'pending' || r.status === 'contacted')) || (reqFilter === 'registered' && r.status === 'confirmed') || (reqFilter === 'dismissed' && r.status === 'cancelled')), [filteredRequests, reqFilter])
   const birthdaysToday = useMemo(() => patients.filter(x => x.date_of_birth && String(x.date_of_birth).slice(5) === todayStr().slice(5)), [patients])
   const openAppts = appts.filter(a => isOpenStatus(a.status)).length
+  const activeMonthlySchedules = visitSchedules.length
   const teamOptions = staff.length ? staff : (session ? [{ id: session.user.id, full_name: 'Me' }] : [])
   const filteredAppts = useMemo(() => {
     const q = search.toLowerCase()
@@ -823,6 +1019,9 @@ export default function AdminDashboard() {
         {activeTab==='requests'&&<>
           <button type="button" className="admin-primary admin-add" onClick={()=>openForm(null)}><Plus size={16}/> Add patient</button>
           <button type="button" className="admin-primary admin-add" onClick={()=>openAppt('')}><CalendarDays size={16}/> Add appointment</button>
+          <button type="button" className="admin-mini" onClick={()=>openMonthlySchedule('')}><CalendarDays size={15}/> Set monthly schedule</button>
+          <label className="monthly-toolbar-month">Month<input type="month" min={currentMonthValue()} value={scheduleMonth} onChange={e=>setScheduleMonth(e.target.value)}/></label>
+          <button type="button" className="admin-mini primary" disabled={monthlyBusy||!activeMonthlySchedules} onClick={generateForAllScheduledPatients}>{monthlyBusy?'Generating…':`Generate for all (${activeMonthlySchedules})`}</button>
         </>}
       {activeTab==='payments'&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option><option value="daily">Daily collections</option></select>{payView==='daily'&&<><label className="daily-date-filter">Date<input type="date" value={dailyDate} onChange={e=>setDailyDate(e.target.value)}/></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print closing</button><button type="button" className="admin-mini" onClick={exportDailyCsv} disabled={!dailyPaymentRows.length}><Download size={14}/> CSV</button></>}<button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
 
@@ -857,7 +1056,8 @@ export default function AdminDashboard() {
           <div className="profile-id"><h2>{prof.pt.full_name}</h2><span className={`admin-status s-${prof.stage}`}>{stageLabels[prof.stage]}</span></div>
           <p className="profile-meta">{prof.pt.phone}{prof.pt.address?` · ${prof.pt.address}`:''}</p>
           <p className="profile-meta">Referral: {prof.pt.referral_source==='Other'?(prof.pt.referral_source_other||'Other'):(prof.pt.referral_source||'not recorded')}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''} · Default fee {money(prof.pt.default_session_fee)} · Patient since {fmtDay(prof.pt.created_at)}{prof.pt.date_of_birth?` · Born ${new Date(prof.pt.date_of_birth).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`:''}</p>
-          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
+          {visitScheduleByPatient.get(prof.pt.id)&&<p className="profile-meta monthly-profile-meta">Monthly visits: {WeekdaySummary({weekdays:visitScheduleByPatient.get(prof.pt.id).weekdays})} · {String(visitScheduleByPatient.get(prof.pt.id).visit_time).slice(0,5)} · {visitScheduleByPatient.get(prof.pt.id).duration_minutes} min</p>}
+          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
         </div>
         {profileCalendar&&<section className="patient-calendar-card" aria-label="Monthly visit calendar">
           <div className="patient-calendar-heading">
@@ -1026,8 +1226,55 @@ export default function AdminDashboard() {
         <label>Default session fee (₹)<input required type="number" min="0" step="1" inputMode="numeric" value={pForm.default_session_fee} onChange={e=>setF('default_session_fee',e.target.value)} placeholder="e.g. 800"/></label>
         <label>Date of birth (optional)<input type="date" max={todayStr()} value={pForm.date_of_birth} onChange={e=>setF('date_of_birth',e.target.value)}/></label>
       </div>
+      {!pForm.id&&<section className="monthly-setup-panel">
+        <label className="monthly-setup-toggle">
+          <input type="checkbox" checked={!!pForm.scheduleEnabled} onChange={e=>setF('scheduleEnabled',e.target.checked)}/>
+          <span><strong>Create appointments for the rest of this month</strong><small>Choose the regular weekdays and time once. MoveUp will add visits through {monthLabel(currentMonthValue())}.</small></span>
+        </label>
+        {pForm.scheduleEnabled&&<div className="monthly-setup-fields">
+          <div className="monthly-field wide"><span>Repeat every week on</span><WeekdayPicker value={pForm.scheduleWeekdays} onChange={value=>setF('scheduleWeekdays',value)}/></div>
+          <label>First appointment date<input type="date" min={todayStr()} max={monthEndInput(currentMonthValue())} value={pForm.scheduleStartDate} onChange={e=>setF('scheduleStartDate',e.target.value)}/></label>
+          <label>Appointment time<input type="time" value={pForm.scheduleTime} onChange={e=>setF('scheduleTime',e.target.value)}/></label>
+          <label>Visit duration<select value={pForm.scheduleDuration} onChange={e=>setF('scheduleDuration',e.target.value)}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
+          <label>Physiotherapist<select value={pForm.scheduleTherapistId} onChange={e=>setF('scheduleTherapistId',e.target.value)}>{teamOptions.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+          <label className="wide">Service<select value={pForm.scheduleServiceType} onChange={e=>setF('scheduleServiceType',e.target.value)}>{serviceOptions.map(o=><option key={o}>{o}</option>)}</select></label>
+          <p className="monthly-setup-note">Appointments begin on the chosen date and run through the last day of this month. Dates before today, existing appointments and patient leave days are skipped.</p>
+        </div>}
+      </section>}
       {pError&&<div className="admin-error"><AlertCircle size={16}/>{pError}</div>}
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={closeForm}>Cancel</button><button className="admin-primary" disabled={pBusy}>{pBusy?'Saving…':'Save patient'}</button></div>
+    </form></div>}
+
+    {monthlyForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!monthlyBusy)setMonthlyForm(null)}}><form className="pf-modal" onSubmit={submitMonthlySchedule}>
+      <button type="button" className="pf-close" onClick={()=>!monthlyBusy&&setMonthlyForm(null)} aria-label="Close"><X size={18}/></button>
+      <h2>Set monthly visit schedule</h2>
+      <p className="pf-sub">Choose a patient’s regular weekly pattern. MoveUp will fill the selected month and save the pattern for future months.</p>
+      <div className="pf-grid">
+        <div className="pf-wide pf-search-field"><span>Patient</span><PatientSearchSelect patients={patients} value={monthlyForm.patient_id} onChange={value=>{
+          const pt=patientById.get(value), saved=visitScheduleByPatient.get(value)
+          setMonthlyForm(current=>({...current,
+            patient_id:value,
+            weekdays:saved?.weekdays?.map(Number)||current.weekdays,
+            visit_time:saved?.visit_time?String(saved.visit_time).slice(0,5):current.visit_time,
+            duration_minutes:String(saved?.duration_minutes||current.duration_minutes),
+            therapist_id:saved?.therapist_id||current.therapist_id,
+            service_type:saved?.service_type||current.service_type,
+            visit_address:saved?.visit_address||pt?.address||'',
+            starts_on:(saved?.starts_on && saved.starts_on>=todayStr()) ? saved.starts_on : todayStr()
+          }))
+        }}/></div>
+        <div className="monthly-field pf-wide"><span>Repeat every week on</span><WeekdayPicker value={monthlyForm.weekdays} onChange={value=>setMonthlyForm(current=>({...current,weekdays:value}))}/></div>
+        <label>Generate month<input type="month" min={currentMonthValue()} value={monthlyForm.month} onChange={e=>setMonthlyForm(current=>({...current,month:e.target.value}))}/></label>
+        <label>First appointment date<input required type="date" min={todayStr()} max={monthEndInput(monthlyForm.month)} value={monthlyForm.starts_on} onChange={e=>setMonthlyForm(current=>({...current,starts_on:e.target.value}))}/></label>
+        <label>Appointment time<input required type="time" value={monthlyForm.visit_time} onChange={e=>setMonthlyForm(current=>({...current,visit_time:e.target.value}))}/></label>
+        <label>Visit duration<select value={monthlyForm.duration_minutes} onChange={e=>setMonthlyForm(current=>({...current,duration_minutes:e.target.value}))}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
+        <label>Physiotherapist<select value={monthlyForm.therapist_id} onChange={e=>setMonthlyForm(current=>({...current,therapist_id:e.target.value}))}>{teamOptions.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+        <label className="pf-wide">Service<select value={monthlyForm.service_type} onChange={e=>setMonthlyForm(current=>({...current,service_type:e.target.value}))}>{serviceOptions.map(o=><option key={o}>{o}</option>)}</select></label>
+        <label className="pf-wide">Visit address<input required value={monthlyForm.visit_address} onChange={e=>setMonthlyForm(current=>({...current,visit_address:e.target.value}))}/></label>
+      </div>
+      <p className="monthly-setup-note">Appointments are generated only from today or the selected start date, through the last day of {monthLabel(monthlyForm.month)}. Existing appointments and marked leave days are skipped. You can generate the next month for all saved schedules from Bookings.</p>
+      {monthlyError&&<div className="admin-error"><AlertCircle size={16}/>{monthlyError}</div>}
+      <div className="pf-actions"><button type="button" className="pf-cancel" disabled={monthlyBusy} onClick={()=>setMonthlyForm(null)}>Cancel</button><button className="admin-primary" disabled={monthlyBusy}>{monthlyBusy?'Creating appointments…':'Save schedule & create appointments'}</button></div>
     </form></div>}
 
     {aForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeAppt()}}><form className="pf-modal" onSubmit={saveAppt}>
