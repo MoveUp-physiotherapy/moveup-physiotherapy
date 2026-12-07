@@ -251,3 +251,33 @@
 
 .pf-grid .pf-search-field{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
 .rep-filters .report-patient-filter{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;min-width:180px}
+
+
+/* Monthly recurring patient appointments */
+.monthly-setup-panel{grid-column:1/-1;margin-top:4px;padding:16px;border:1px solid #dce9df;border-radius:13px;background:#f7faf7}
+.monthly-setup-toggle{display:flex;align-items:flex-start;gap:11px;cursor:pointer}
+.monthly-setup-toggle input{width:18px;height:18px;min-height:18px!important;flex:none;margin:2px 0 0;accent-color:#17664f}
+.monthly-setup-toggle span{display:flex;flex-direction:column;gap:4px}
+.monthly-setup-toggle strong{font-size:14px;color:#173f38}
+.monthly-setup-toggle small{font-size:12px;line-height:1.5;color:#718078;font-weight:400}
+.monthly-setup-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0 0;padding-top:15px;border-top:1px solid #e1ebe2}
+.monthly-setup-fields label,.monthly-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#405b54}
+.monthly-setup-fields input,.monthly-setup-fields select{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid #dce5df;border-radius:10px;background:#fff;color:#18322e;font:inherit;font-weight:400}
+.monthly-setup-fields .wide,.monthly-field.wide{grid-column:1/-1}
+.monthly-setup-note{grid-column:1/-1;margin:0;color:#73847a;font-size:11px;line-height:1.55;font-weight:400}
+.weekday-picker{display:flex;flex-wrap:wrap;gap:7px}
+.weekday-chip{min-width:42px;min-height:38px!important;padding:7px 10px;border:1px solid #d9e5dc;border-radius:999px;background:#fff;color:#53685e;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.weekday-chip.selected{border-color:#173f38;background:#173f38;color:#fff}
+.weekday-chip:focus-visible{outline:2px solid #279b85;outline-offset:2px}
+.monthly-toolbar-month{display:inline-flex;align-items:center;gap:7px;color:#5d716a;font-size:12px;font-weight:600;white-space:nowrap}
+.monthly-toolbar-month input{min-height:38px;padding:7px 9px;border:1px solid #dce5df;border-radius:9px;background:#fff;color:#18322e;font:inherit;font-weight:400}
+.monthly-profile-meta{margin-top:7px!important;color:#267157!important}
+@media(max-width:560px){
+  .monthly-setup-panel{padding:13px}
+  .monthly-setup-fields{grid-template-columns:1fr;gap:11px}
+  .monthly-setup-fields .wide,.monthly-field.wide{grid-column:1}
+  .monthly-toolbar-month{width:100%;justify-content:space-between}
+  .monthly-toolbar-month input{flex:1;max-width:190px}
+  .weekday-picker{gap:6px}
+  .weekday-chip{min-width:39px}
+}
