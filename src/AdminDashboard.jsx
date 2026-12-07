@@ -84,6 +84,7 @@ export default function AdminDashboard() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [recoveryError, setRecoveryError] = useState('')
   const [adminVerified, setAdminVerified] = useState(false)
+  const [greetingName, setGreetingName] = useState('')
   const [dataBusy, setDataBusy] = useState(false)
   const [requests, setRequests] = useState([])
   const [patients, setPatients] = useState([])
@@ -184,12 +185,19 @@ export default function AdminDashboard() {
   useEffect(() => {
     if (!session || !supabase) return
     let alive = true
-    supabase.from('profiles').select('role, full_name').eq('id', session.user.id).maybeSingle()
+    supabase.from('profiles').select('role, full_name, greeting_name, is_active').eq('id', session.user.id).maybeSingle()
       .then(({ data, error }) => {
         if (!alive) return
-        if (error) { setAuthError(error.message); setAdminVerified(false); return }
-        if (data?.role === 'admin') { setAdminVerified(true); setAuthError('') }
-        else { setAdminVerified(false); setAuthError('This account does not have administrator access. Contact the system owner.') }
+        if (error) { setGreetingName(''); setAuthError(error.message); setAdminVerified(false); return }
+        if (data?.is_active === true && ['admin', 'physiotherapist'].includes(data.role)) {
+          setGreetingName(data.greeting_name || data.full_name || 'MoveUp Team')
+          setAdminVerified(true)
+          setAuthError('')
+        } else {
+          setGreetingName('')
+          setAdminVerified(false)
+          setAuthError('This account does not have active MoveUp staff access. Contact the system owner.')
+        }
       })
     return () => { alive = false }
   }, [session])
@@ -240,7 +248,7 @@ export default function AdminDashboard() {
 
   async function signOut() {
     await supabase?.auth.signOut()
-    setSession(null); setAdminVerified(false); setRequests([]); setPatients([]); setAppts([]); setSessions([]); setLeaveDays([]); setPayments([])
+    setSession(null); setAdminVerified(false); setGreetingName(''); setRequests([]); setPatients([]); setAppts([]); setSessions([]); setLeaveDays([]); setPayments([])
   }
 
   async function updateStatus(row, status) {
@@ -641,9 +649,9 @@ export default function AdminDashboard() {
 
   if (!supabase) return <div className="admin-shell"><div className="admin-card"><img src={moveupLogo} alt="MoveUp Physiotherapy"/><h1>Admin service unavailable</h1><p>Supabase configuration is missing. Please check the website environment variables.</p><a href="/">Return to website</a></div></div>
   if (!authReady) return <div className="admin-shell"><div className="admin-card">Loading secure sign-in…</div></div>
-  if (recoveryMode) return <div className="admin-shell"><form className="admin-login admin-card" onSubmit={saveNewPassword}><img src={moveupLogo} alt="MoveUp Physiotherapy"/><span className="admin-eyebrow">ACCOUNT RECOVERY</span><h1>Set a new password</h1><p>Choose a new password for your MoveUp administrator account.</p><label>New password<input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 8 characters"/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter it again"/></label>{recoveryError&&<div className="admin-error"><AlertCircle size={16}/>{recoveryError}</div>}<button className="admin-primary" disabled={authBusy}>{authBusy?'Updating…':'Update password'}</button></form></div>
-  if (!session) return <div className="admin-shell"><form className="admin-login admin-card" onSubmit={resetMode ? sendPasswordReset : signIn}><img src={moveupLogo} alt="MoveUp Physiotherapy"/><span className="admin-eyebrow">PRIVATE MANAGEMENT PORTAL</span><h1>{resetMode ? 'Reset your password' : 'Admin sign in'}</h1><p>{resetMode ? 'Enter your administrator email address. We will email a secure password reset link.' : 'Sign in with your MoveUp administrator account.'}</p><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>{!resetMode&&<label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/></label>}{authError&&<div className="admin-error"><AlertCircle size={16}/>{authError}</div>}{resetMessage&&<div className="admin-success">{resetMessage}</div>}<button className="admin-primary" disabled={authBusy}>{authBusy ? 'Please wait…' : resetMode ? 'Send reset link' : 'Sign in securely'}</button><button type="button" className="admin-text-button" onClick={()=>{setResetMode(v=>!v);setAuthError('');setResetMessage('')}}>{resetMode ? '← Back to sign in' : 'Forgot your password?'}</button><a className="admin-back" href="/">← Back to public website</a></form></div>
-  if (!adminVerified) return <div className="admin-shell"><div className="admin-card"><img src={moveupLogo} alt="MoveUp Physiotherapy"/><h1>Checking administrator access…</h1>{authError&&<div className="admin-error">{authError}</div>}<button className="admin-primary" onClick={signOut}>Sign out</button></div></div>
+  if (recoveryMode) return <div className="admin-shell"><form className="admin-login admin-card" onSubmit={saveNewPassword}><img src={moveupLogo} alt="MoveUp Physiotherapy"/><span className="admin-eyebrow">ACCOUNT RECOVERY</span><h1>Set a new password</h1><p>Choose a new password for your MoveUp staff account.</p><label>New password<input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 8 characters"/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter it again"/></label>{recoveryError&&<div className="admin-error"><AlertCircle size={16}/>{recoveryError}</div>}<button className="admin-primary" disabled={authBusy}>{authBusy?'Updating…':'Update password'}</button></form></div>
+  if (!session) return <div className="admin-shell"><form className="admin-login admin-card" onSubmit={resetMode ? sendPasswordReset : signIn}><img src={moveupLogo} alt="MoveUp Physiotherapy"/><span className="admin-eyebrow">PRIVATE MANAGEMENT PORTAL</span><h1>{resetMode ? 'Reset your password' : 'MoveUp staff sign in'}</h1><p>{resetMode ? 'Enter your staff email address. We will email a secure password reset link.' : 'Sign in with your MoveUp staff account.'}</p><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>{!resetMode&&<label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/></label>}{authError&&<div className="admin-error"><AlertCircle size={16}/>{authError}</div>}{resetMessage&&<div className="admin-success">{resetMessage}</div>}<button className="admin-primary" disabled={authBusy}>{authBusy ? 'Please wait…' : resetMode ? 'Send reset link' : 'Sign in securely'}</button><button type="button" className="admin-text-button" onClick={()=>{setResetMode(v=>!v);setAuthError('');setResetMessage('')}}>{resetMode ? '← Back to sign in' : 'Forgot your password?'}</button><a className="admin-back" href="/">← Back to public website</a></form></div>
+  if (!adminVerified) return <div className="admin-shell"><div className="admin-card"><img src={moveupLogo} alt="MoveUp Physiotherapy"/><h1>Checking staff access…</h1>{authError&&<div className="admin-error">{authError}</div>}<button className="admin-primary" onClick={signOut}>Sign out</button></div></div>
 
   const inProfile = activeTab === 'patients' && profileId ? patientById.get(profileId) : null
   let prof = null
@@ -700,7 +708,7 @@ export default function AdminDashboard() {
           <div>
             <span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY</span>
             <h1>{prof?prof.pt.full_name:titles[activeTab]}</h1>
-            <p>Private administrator workspace</p>
+            <p>Hello {greetingName || 'MoveUp Team'}!</p>
           </div>
         </div>
         <button className="admin-refresh" onClick={loadData} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> <span>Refresh</span></button>
