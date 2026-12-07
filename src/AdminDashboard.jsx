@@ -16,6 +16,10 @@ const isCharged = st => st === 'unbilled' || st === 'billed'
 
 const todayStr = () => toDateInput(new Date())
 const currentMonthValue = () => todayStr().slice(0, 7)
+const monthEndInput = value => {
+  const [year, month] = String(value || currentMonthValue()).split('-').map(Number)
+  return toDateInput(new Date(year, month, 0))
+}
 const weekdayOptions = [
   { value: 1, short: 'Mon' }, { value: 2, short: 'Tue' }, { value: 3, short: 'Wed' },
   { value: 4, short: 'Thu' }, { value: 5, short: 'Fri' }, { value: 6, short: 'Sat' },
@@ -1229,7 +1233,7 @@ export default function AdminDashboard() {
         </label>
         {pForm.scheduleEnabled&&<div className="monthly-setup-fields">
           <div className="monthly-field wide"><span>Repeat every week on</span><WeekdayPicker value={pForm.scheduleWeekdays} onChange={value=>setF('scheduleWeekdays',value)}/></div>
-          <label>First appointment date<input type="date" min={todayStr()} value={pForm.scheduleStartDate} onChange={e=>setF('scheduleStartDate',e.target.value)}/></label>
+          <label>First appointment date<input type="date" min={todayStr()} max={monthEndInput(currentMonthValue())} value={pForm.scheduleStartDate} onChange={e=>setF('scheduleStartDate',e.target.value)}/></label>
           <label>Appointment time<input type="time" value={pForm.scheduleTime} onChange={e=>setF('scheduleTime',e.target.value)}/></label>
           <label>Visit duration<select value={pForm.scheduleDuration} onChange={e=>setF('scheduleDuration',e.target.value)}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
           <label>Physiotherapist<select value={pForm.scheduleTherapistId} onChange={e=>setF('scheduleTherapistId',e.target.value)}>{teamOptions.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
@@ -1256,12 +1260,12 @@ export default function AdminDashboard() {
             therapist_id:saved?.therapist_id||current.therapist_id,
             service_type:saved?.service_type||current.service_type,
             visit_address:saved?.visit_address||pt?.address||'',
-            starts_on:saved?.starts_on||(pt?.created_at?String(pt.created_at).slice(0,10):todayStr())
+            starts_on:(saved?.starts_on && saved.starts_on>=todayStr()) ? saved.starts_on : todayStr()
           }))
         }}/></div>
         <div className="monthly-field pf-wide"><span>Repeat every week on</span><WeekdayPicker value={monthlyForm.weekdays} onChange={value=>setMonthlyForm(current=>({...current,weekdays:value}))}/></div>
         <label>Generate month<input type="month" min={currentMonthValue()} value={monthlyForm.month} onChange={e=>setMonthlyForm(current=>({...current,month:e.target.value}))}/></label>
-        <label>First appointment date<input required type="date" min={todayStr()} value={monthlyForm.starts_on} onChange={e=>setMonthlyForm(current=>({...current,starts_on:e.target.value}))}/></label>
+        <label>First appointment date<input required type="date" min={todayStr()} max={monthEndInput(monthlyForm.month)} value={monthlyForm.starts_on} onChange={e=>setMonthlyForm(current=>({...current,starts_on:e.target.value}))}/></label>
         <label>Appointment time<input required type="time" value={monthlyForm.visit_time} onChange={e=>setMonthlyForm(current=>({...current,visit_time:e.target.value}))}/></label>
         <label>Visit duration<select value={monthlyForm.duration_minutes} onChange={e=>setMonthlyForm(current=>({...current,duration_minutes:e.target.value}))}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
         <label>Physiotherapist<select value={monthlyForm.therapist_id} onChange={e=>setMonthlyForm(current=>({...current,therapist_id:e.target.value}))}>{teamOptions.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
