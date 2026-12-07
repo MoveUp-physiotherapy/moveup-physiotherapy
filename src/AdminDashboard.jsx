@@ -1015,6 +1015,9 @@ export default function AdminDashboard() {
         {activeTab==='requests'&&<>
           <button type="button" className="admin-primary admin-add" onClick={()=>openForm(null)}><Plus size={16}/> Add patient</button>
           <button type="button" className="admin-primary admin-add" onClick={()=>openAppt('')}><CalendarDays size={16}/> Add appointment</button>
+          <button type="button" className="admin-mini" onClick={()=>openMonthlySchedule('')}><CalendarDays size={15}/> Set monthly schedule</button>
+          <label className="monthly-toolbar-month">Month<input type="month" min={currentMonthValue()} value={scheduleMonth} onChange={e=>setScheduleMonth(e.target.value)}/></label>
+          <button type="button" className="admin-mini primary" disabled={monthlyBusy||!activeMonthlySchedules} onClick={generateForAllScheduledPatients}>{monthlyBusy?'Generating…':`Generate for all (${activeMonthlySchedules})`}</button>
         </>}
       {activeTab==='payments'&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option><option value="daily">Daily collections</option></select>{payView==='daily'&&<><label className="daily-date-filter">Date<input type="date" value={dailyDate} onChange={e=>setDailyDate(e.target.value)}/></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print closing</button><button type="button" className="admin-mini" onClick={exportDailyCsv} disabled={!dailyPaymentRows.length}><Download size={14}/> CSV</button></>}<button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
 
@@ -1049,7 +1052,8 @@ export default function AdminDashboard() {
           <div className="profile-id"><h2>{prof.pt.full_name}</h2><span className={`admin-status s-${prof.stage}`}>{stageLabels[prof.stage]}</span></div>
           <p className="profile-meta">{prof.pt.phone}{prof.pt.address?` · ${prof.pt.address}`:''}</p>
           <p className="profile-meta">Referral: {prof.pt.referral_source==='Other'?(prof.pt.referral_source_other||'Other'):(prof.pt.referral_source||'not recorded')}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''} · Default fee {money(prof.pt.default_session_fee)} · Patient since {fmtDay(prof.pt.created_at)}{prof.pt.date_of_birth?` · Born ${new Date(prof.pt.date_of_birth).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`:''}</p>
-          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
+          {visitScheduleByPatient.get(prof.pt.id)&&<p className="profile-meta monthly-profile-meta">Monthly visits: {WeekdaySummary({weekdays:visitScheduleByPatient.get(prof.pt.id).weekdays})} · {String(visitScheduleByPatient.get(prof.pt.id).visit_time).slice(0,5)} · {visitScheduleByPatient.get(prof.pt.id).duration_minutes} min</p>}
+          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
         </div>
         {profileCalendar&&<section className="patient-calendar-card" aria-label="Monthly visit calendar">
           <div className="patient-calendar-heading">
@@ -1218,8 +1222,55 @@ export default function AdminDashboard() {
         <label>Default session fee (₹)<input required type="number" min="0" step="1" inputMode="numeric" value={pForm.default_session_fee} onChange={e=>setF('default_session_fee',e.target.value)} placeholder="e.g. 800"/></label>
         <label>Date of birth (optional)<input type="date" max={todayStr()} value={pForm.date_of_birth} onChange={e=>setF('date_of_birth',e.target.value)}/></label>
       </div>
+      {!pForm.id&&<section className="monthly-setup-panel">
+        <label className="monthly-setup-toggle">
+          <input type="checkbox" checked={!!pForm.scheduleEnabled} onChange={e=>setF('scheduleEnabled',e.target.checked)}/>
+          <span><strong>Create appointments for the rest of this month</strong><small>Choose the regular weekdays and time once. MoveUp will add visits through {monthLabel(currentMonthValue())}.</small></span>
+        </label>
+        {pForm.scheduleEnabled&&<div className="monthly-setup-fields">
+          <div className="monthly-field wide"><span>Repeat every week on</span><WeekdayPicker value={pForm.scheduleWeekdays} onChange={value=>setF('scheduleWeekdays',value)}/></div>
+          <label>First appointment date<input type="date" min={todayStr()} value={pForm.scheduleStartDate} onChange={e=>setF('scheduleStartDate',e.target.value)}/></label>
+          <label>Appointment time<input type="time" value={pForm.scheduleTime} onChange={e=>setF('scheduleTime',e.target.value)}/></label>
+          <label>Visit duration<select value={pForm.scheduleDuration} onChange={e=>setF('scheduleDuration',e.target.value)}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
+          <label>Physiotherapist<select value={pForm.scheduleTherapistId} onChange={e=>setF('scheduleTherapistId',e.target.value)}>{teamOptions.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+          <label className="wide">Service<select value={pForm.scheduleServiceType} onChange={e=>setF('scheduleServiceType',e.target.value)}>{serviceOptions.map(o=><option key={o}>{o}</option>)}</select></label>
+          <p className="monthly-setup-note">Appointments begin on the chosen date and run through the last day of this month. Dates before today, existing appointments and patient leave days are skipped.</p>
+        </div>}
+      </section>}
       {pError&&<div className="admin-error"><AlertCircle size={16}/>{pError}</div>}
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={closeForm}>Cancel</button><button className="admin-primary" disabled={pBusy}>{pBusy?'Saving…':'Save patient'}</button></div>
+    </form></div>}
+
+    {monthlyForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!monthlyBusy)setMonthlyForm(null)}}><form className="pf-modal" onSubmit={submitMonthlySchedule}>
+      <button type="button" className="pf-close" onClick={()=>!monthlyBusy&&setMonthlyForm(null)} aria-label="Close"><X size={18}/></button>
+      <h2>Set monthly visit schedule</h2>
+      <p className="pf-sub">Choose a patient’s regular weekly pattern. MoveUp will fill the selected month and save the pattern for future months.</p>
+      <div className="pf-grid">
+        <div className="pf-wide pf-search-field"><span>Patient</span><PatientSearchSelect patients={patients} value={monthlyForm.patient_id} onChange={value=>{
+          const pt=patientById.get(value), saved=visitScheduleByPatient.get(value)
+          setMonthlyForm(current=>({...current,
+            patient_id:value,
+            weekdays:saved?.weekdays?.map(Number)||current.weekdays,
+            visit_time:saved?.visit_time?String(saved.visit_time).slice(0,5):current.visit_time,
+            duration_minutes:String(saved?.duration_minutes||current.duration_minutes),
+            therapist_id:saved?.therapist_id||current.therapist_id,
+            service_type:saved?.service_type||current.service_type,
+            visit_address:saved?.visit_address||pt?.address||'',
+            starts_on:saved?.starts_on||(pt?.created_at?String(pt.created_at).slice(0,10):todayStr())
+          }))
+        }}/></div>
+        <div className="monthly-field pf-wide"><span>Repeat every week on</span><WeekdayPicker value={monthlyForm.weekdays} onChange={value=>setMonthlyForm(current=>({...current,weekdays:value}))}/></div>
+        <label>Generate month<input type="month" min={currentMonthValue()} value={monthlyForm.month} onChange={e=>setMonthlyForm(current=>({...current,month:e.target.value}))}/></label>
+        <label>First appointment date<input required type="date" min={todayStr()} value={monthlyForm.starts_on} onChange={e=>setMonthlyForm(current=>({...current,starts_on:e.target.value}))}/></label>
+        <label>Appointment time<input required type="time" value={monthlyForm.visit_time} onChange={e=>setMonthlyForm(current=>({...current,visit_time:e.target.value}))}/></label>
+        <label>Visit duration<select value={monthlyForm.duration_minutes} onChange={e=>setMonthlyForm(current=>({...current,duration_minutes:e.target.value}))}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
+        <label>Physiotherapist<select value={monthlyForm.therapist_id} onChange={e=>setMonthlyForm(current=>({...current,therapist_id:e.target.value}))}>{teamOptions.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+        <label className="pf-wide">Service<select value={monthlyForm.service_type} onChange={e=>setMonthlyForm(current=>({...current,service_type:e.target.value}))}>{serviceOptions.map(o=><option key={o}>{o}</option>)}</select></label>
+        <label className="pf-wide">Visit address<input required value={monthlyForm.visit_address} onChange={e=>setMonthlyForm(current=>({...current,visit_address:e.target.value}))}/></label>
+      </div>
+      <p className="monthly-setup-note">Appointments are generated only from today or the selected start date, through the last day of {monthLabel(monthlyForm.month)}. Existing appointments and marked leave days are skipped. You can generate the next month for all saved schedules from Bookings.</p>
+      {monthlyError&&<div className="admin-error"><AlertCircle size={16}/>{monthlyError}</div>}
+      <div className="pf-actions"><button type="button" className="pf-cancel" disabled={monthlyBusy} onClick={()=>setMonthlyForm(null)}>Cancel</button><button className="admin-primary" disabled={monthlyBusy}>{monthlyBusy?'Creating appointments…':'Save schedule & create appointments'}</button></div>
     </form></div>}
 
     {aForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeAppt()}}><form className="pf-modal" onSubmit={saveAppt}>
