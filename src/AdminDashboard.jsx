@@ -199,7 +199,7 @@ export default function AdminDashboard() {
   const [calendarMonth, setCalendarMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [leaveBusy, setLeaveBusy] = useState(false)
   const [staff, setStaff] = useState([])
-  const [apptFilter, setApptFilter] = useState('open')
+  const [apptFilter, setApptFilter] = useState('all')
   const [aForm, setAForm] = useState(null)
   const [aBusy, setABusy] = useState(false)
   const [aError, setAError] = useState('')
