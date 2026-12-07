@@ -248,3 +248,6 @@
     flex-basis:34px;
   }
 }
+
+.pf-grid .pf-search-field{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+.rep-filters .report-patient-filter{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;min-width:180px}
