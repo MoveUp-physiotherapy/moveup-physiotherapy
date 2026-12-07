@@ -23,10 +23,10 @@ const fmtDay = v => new Date(v).toLocaleDateString('en-IN', { weekday: 'short', 
 const fmtClock = v => new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 const isOpenStatus = st => st === 'requested' || st === 'confirmed'
 const waTemplates = {
-  firstVisit: { label: 'First appointment confirmation',
-    en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy. As per your convenience, we have scheduled your first physiotherapy session.\n\nDate: {date}\nTime: {time}\nPhysiotherapist: {therapist}\n\nPlease let us know if you need to make any changes. We look forward to supporting your recovery.\n\n– Team MoveUp Physiotherapy',
-    hi: 'नमस्ते {name} जी, MoveUp Physiotherapy को चुनने के लिए धन्यवाद। आपकी सुविधा के अनुसार आपका पहला फिजियोथेरेपी सेशन निर्धारित किया गया है।\n\nतारीख: {date}\nसमय: {time}\nफिजियोथेरेपिस्ट: {therapist}\n\nसमय में बदलाव की आवश्यकता हो तो कृपया हमें बताएं। हम आपकी रिकवरी में सहयोग करने के लिए तत्पर हैं।\n\n– Team MoveUp Physiotherapy',
-    gu: 'નમસ્તે {name}, MoveUp Physiotherapy પસંદ કરવા બદલ આભાર. તમારી અનુકૂળતા મુજબ તમારું પ્રથમ ફિઝિયોથેરાપી સેશન નક્કી કરવામાં આવ્યું છે.\n\nતારીખ: {date}\nસમય: {time}\nફિઝિયોથેરાપિસ્ટ: {therapist}\n\nસમયમાં ફેરફાર કરવો હોય તો કૃપા કરીને અમને જણાવશો. તમારી રિકવરીમાં સહાય કરવા અમને આનંદ થશે.\n\n– Team MoveUp Physiotherapy' },
+  firstDay: { label: 'First day welcome',
+    en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy. We are delighted to welcome you. Your first day with us is scheduled for:\n\nDate: {date}\nTime: {time}\nPhysiotherapist: {therapist}\n\nPlease let us know if you need to make any changes. We look forward to supporting your recovery journey.\n\n– Team MoveUp Physiotherapy',
+    hi: 'नमस्ते {name} जी, MoveUp Physiotherapy को चुनने के लिए धन्यवाद। हमें आपका स्वागत करते हुए खुशी हो रही है। आपका हमारे साथ पहला सेशन इस समय निर्धारित किया गया है:\n\nतारीख: {date}\nसमय: {time}\nफिजियोथेरेपिस्ट: {therapist}\n\nसमय में बदलाव की आवश्यकता हो तो कृपया हमें बताएं। हम आपकी रिकवरी की यात्रा में सहयोग करने के लिए तत्पर हैं।\n\n– Team MoveUp Physiotherapy',
+    gu: 'નમસ્તે {name}, MoveUp Physiotherapy પસંદ કરવા બદલ આભાર. તમારું સ્વાગત કરતાં અમને આનંદ થાય છે. અમારી સાથે તમારું પ્રથમ સેશન આ મુજબ નક્કી કરવામાં આવ્યું છે:\n\nતારીખ: {date}\nસમય: {time}\nફિઝિયોથેરાપિસ્ટ: {therapist}\n\nસમયમાં ફેરફાર કરવો હોય તો કૃપા કરીને અમને જણાવશો. તમારી રિકવરીની સફરમાં સહાય કરવા અમને આનંદ થશે.\n\n– Team MoveUp Physiotherapy' },
   thanks: { label: 'Thank you after a visit',
     en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy for your treatment. Your recovery matters to us. Please call us anytime for any health-related concern. 🙏',
     hi: 'नमस्ते {name} जी, आपके उपचार के लिए MoveUp Physiotherapy को चुनने के लिए धन्यवाद। आपकी रिकवरी हमारे लिए महत्वपूर्ण है। स्वास्थ्य से जुड़ी किसी भी समस्या के लिए आप कभी भी हमें कॉल कर सकते हैं। 🙏',
@@ -559,6 +559,9 @@ export default function AdminDashboard() {
     if (clash && !aAck) { setAError(`This therapist already has a visit then (${patientById.get(clash.patient_id)?.full_name || 'patient'}, ${fmtClock(clash.scheduled_start)}). Press Save visit again to book anyway.`); setAAck(true); return }
     setABusy(true)
     try {
+      const isFirstWelcome = !f.id && f.keep
+        && !sessions.some(item => item.patient_id === f.patient_id)
+        && !appts.some(item => item.patient_id === f.patient_id && isOpenStatus(item.status))
       const row = { patient_id: f.patient_id, therapist_id: f.therapist_id, scheduled_start: start.toISOString(), scheduled_end: end.toISOString(), visit_address: f.visit_address.trim(), service_type: f.service_type }
       const { error } = f.id
         ? await supabase.from('appointments').update({ ...row, updated_at: new Date().toISOString() }).eq('id', f.id)
@@ -567,6 +570,10 @@ export default function AdminDashboard() {
       setAForm(null); if (!f.keep) { setActiveTab('appointments'); setSearch(''); setApptFilter('open') }
       await loadData()
       setNotice(f.id ? '✓ Visit updated.' : '✓ Visit scheduled.')
+      if (isFirstWelcome) {
+        const patient = patientById.get(f.patient_id)
+        if (patient) openMsg(patient, 'firstDay', { ...row, status: 'confirmed' })
+      }
     } catch (error) { setAError(error.message || 'Could not save the visit.') }
     finally { setABusy(false) }
   }
@@ -578,9 +585,18 @@ export default function AdminDashboard() {
     setNotice('')
     const patch = { status, updated_at: new Date().toISOString() }
     if (status === 'cancelled') patch.cancellation_reason = (reason || '').trim() || null
+    const shouldSendFirstDayWelcome = status === 'confirmed'
+      && a.status !== 'confirmed'
+      && !sessions.some(item => item.patient_id === a.patient_id)
+      && !appts.some(item => item.id !== a.id && item.patient_id === a.patient_id && item.status === 'confirmed')
     const { error } = await supabase.from('appointments').update(patch).eq('id', a.id)
     if (error) { setNotice(`Could not update the visit: ${error.message}`); return }
     setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...patch } : x))
+    setNotice(status === 'confirmed' ? '✓ Visit confirmed.' : `✓ Visit marked ${statusLabels[status] || status.toLowerCase()}.`)
+    if (shouldSendFirstDayWelcome) {
+      const patient = patientById.get(a.patient_id)
+      if (patient) openMsg(patient, 'firstDay', { ...a, ...patch })
+    }
   }
 
   function openComplete(a) {
@@ -695,7 +711,7 @@ export default function AdminDashboard() {
           <div className="profile-id"><h2>{prof.pt.full_name}</h2><span className={`admin-status s-${prof.stage}`}>{stageLabels[prof.stage]}</span></div>
           <p className="profile-meta">{prof.pt.phone}{prof.pt.address?` · ${prof.pt.address}`:''}</p>
           <p className="profile-meta">Referral: {prof.pt.referral_source==='Other'?(prof.pt.referral_source_other||'Other'):(prof.pt.referral_source||'not recorded')}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''} · Default fee {money(prof.pt.default_session_fee)} · Patient since {fmtDay(prof.pt.created_at)}{prof.pt.date_of_birth?` · Born ${new Date(prof.pt.date_of_birth).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`:''}</p>
-          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openAppt(prof.pt.id)}>Schedule visit</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
+          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openAppt(prof.pt.id)}>Schedule visit</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstDay':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
         </div>
         {profileCalendar&&<section className="patient-calendar-card" aria-label="Monthly visit calendar">
           <div className="patient-calendar-heading">
@@ -778,7 +794,7 @@ export default function AdminDashboard() {
             <td>{x.last?fmtDay(x.last):'—'}</td>
             <td>{x.done}</td>
             <td>{x.due>0?<strong className="due">{money(x.due)}</strong>:x.due<0?`${money(-x.due)} advance`:'—'}</td>
-            <td><div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openAppt(x.id)}>Schedule visit</button><button type="button" className="admin-mini" onClick={()=>openEdit(x)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openMsg(x,x.stage==='scheduled'&&x.next?'firstVisit':x.stage==='inactive'?'followup':'thanks',x.next)}>WhatsApp</button></div></td>
+            <td><div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openAppt(x.id)}>Schedule visit</button><button type="button" className="admin-mini" onClick={()=>openEdit(x)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openMsg(x,x.stage==='scheduled'&&x.next?'firstDay':x.stage==='inactive'?'followup':'thanks',x.next)}>WhatsApp</button></div></td>
           </tr>)}{!stageRows.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading patients…':'No patients in this stage. New patients are registered from the Bookings tab.'}</td></tr>}</tbody>
         </table></div>
       </>}
@@ -914,7 +930,7 @@ export default function AdminDashboard() {
       <button type="button" className="pf-close" onClick={()=>setMsg(null)} aria-label="Close"><X size={18}/></button>
       <h2>WhatsApp message</h2><p className="pf-sub">To {msg.pt.full_name} · {msg.pt.phone}</p>
       <div className="pf-grid">
-        <label>Message<select value={msg.kind} onChange={e=>setMsgField('kind',e.target.value)}>{Object.entries(waTemplates).filter(([k])=>k!=='firstVisit'||msg.appointment).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label>
+        <label>Message<select value={msg.kind} onChange={e=>setMsgField('kind',e.target.value)}>{Object.entries(waTemplates).filter(([k])=>k!=='firstDay'||msg.appointment).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label>
         <label>Language<select value={msg.lang} onChange={e=>setMsgField('lang',e.target.value)}>{Object.entries(langLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label className="pf-wide">Text (you can edit it)<textarea rows={6} value={msg.text} onChange={e=>setMsgField('text',e.target.value)}/></label>
       </div>
