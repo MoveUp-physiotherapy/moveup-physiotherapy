@@ -51,7 +51,6 @@ function buildScheduledOccurrences(schedule, month, existingAppointments = [], l
   const [hours, minutes] = String(schedule.visit_time || '09:00').slice(0,5).split(':').map(Number)
   const allowedDays = new Set(schedule.weekdays.map(Number))
   const occupiedDates = new Set(existingAppointments
-    .filter(item => !['cancelled','no_show'].includes(item.status))
     .map(item => toDateInput(new Date(item.scheduled_start))))
   const leaveDates = new Set(leaveRows.map(item=>String(item.leave_date).slice(0,10)))
   const rows = []
@@ -61,6 +60,7 @@ function buildScheduledOccurrences(schedule, month, existingAppointments = [], l
     if (!allowedDays.has(date.getDay()) || dateKey < startsOn || dateKey < today) continue
     if (occupiedDates.has(dateKey) || leaveDates.has(dateKey)) continue
     const start = new Date(year,monthNumber-1,day,hours,minutes,0,0)
+    if (start.getTime() < Date.now()) continue
     const end = new Date(start.getTime()+Number(schedule.duration_minutes||60)*60000)
     rows.push({
       visit_schedule_id:schedule.id, patient_id:schedule.patient_id,
