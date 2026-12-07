@@ -136,7 +136,7 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.provision_physio_workspace() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION app_private.provision_physio_workspace() FROM PUBLIC, anon, authenticated;
 DROP TRIGGER IF EXISTS provision_physio_workspace_on_profile_insert ON public.profiles;
 CREATE TRIGGER provision_physio_workspace_on_profile_insert
 BEFORE INSERT ON public.profiles
@@ -328,5 +328,13 @@ CREATE POLICY patient_leave_days_workspace_all
 ON public.patient_leave_days FOR ALL TO authenticated
 USING (workspace_id = (SELECT app_private.current_workspace_id()))
 WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
+
+
+-- Remove the old public-schema helper after all tenant policies have moved
+-- to the non-exposed app_private schema.
+REVOKE ALL ON FUNCTION public.current_profile_role() FROM PUBLIC, anon, authenticated;
+DROP FUNCTION IF EXISTS public.current_profile_role();
+DROP FUNCTION IF EXISTS public.current_workspace_id();
+DROP FUNCTION IF EXISTS public.provision_physio_workspace();
 
 COMMIT;
