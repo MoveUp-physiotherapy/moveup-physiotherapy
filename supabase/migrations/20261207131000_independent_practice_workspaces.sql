@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS public.workspaces (
 );
 ALTER TABLE public.workspaces ENABLE ROW LEVEL SECURITY;
 GRANT SELECT ON public.workspaces TO authenticated;
+GRANT SELECT ON public.workspaces TO authenticated;
 
 -- The existing MoveUp data stays together in its original workspace.
 INSERT INTO public.workspaces
@@ -28,6 +29,10 @@ SET name = EXCLUDED.name,
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS workspace_id uuid
   REFERENCES public.workspaces(id) ON DELETE RESTRICT;
+
+CREATE SCHEMA IF NOT EXISTS app_private;
+REVOKE ALL ON SCHEMA app_private FROM PUBLIC, anon;
+GRANT USAGE ON SCHEMA app_private TO authenticated;
 
 -- Create a separate free workspace for the first independent trial account.
 INSERT INTO public.workspaces
@@ -69,7 +74,7 @@ ALTER TABLE public.profiles
   ADD CONSTRAINT profiles_workspace_required
   CHECK (role = 'patient' OR workspace_id IS NOT NULL);
 
-CREATE OR REPLACE FUNCTION public.current_workspace_id()
+CREATE OR REPLACE FUNCTION app_private.current_workspace_id()
 RETURNS uuid
 LANGUAGE sql
 STABLE
@@ -84,7 +89,7 @@ AS $function$
   LIMIT 1;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.current_profile_role()
+CREATE OR REPLACE FUNCTION app_private.current_profile_role()
 RETURNS text
 LANGUAGE sql
 STABLE
@@ -98,13 +103,13 @@ AS $function$
   LIMIT 1;
 $function$;
 
-REVOKE ALL ON FUNCTION public.current_workspace_id() FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.current_profile_role() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.current_workspace_id() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.current_profile_role() TO authenticated;
+REVOKE ALL ON FUNCTION app_private.current_workspace_id() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION app_private.current_profile_role() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION app_private.current_workspace_id() TO authenticated;
+GRANT EXECUTE ON FUNCTION app_private.current_profile_role() TO authenticated;
 
 -- Future free physiotherapist accounts receive a private workspace on profile creation.
-CREATE OR REPLACE FUNCTION public.provision_physio_workspace()
+CREATE OR REPLACE FUNCTION app_private.provision_physio_workspace()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -136,7 +141,7 @@ DROP TRIGGER IF EXISTS provision_physio_workspace_on_profile_insert ON public.pr
 CREATE TRIGGER provision_physio_workspace_on_profile_insert
 BEFORE INSERT ON public.profiles
 FOR EACH ROW
-EXECUTE FUNCTION public.provision_physio_workspace();
+EXECUTE FUNCTION app_private.provision_physio_workspace();
 
 -- Add workspace ownership to all patient and practice records.
 ALTER TABLE public.patients ADD COLUMN IF NOT EXISTS workspace_id uuid REFERENCES public.workspaces(id);
@@ -165,16 +170,16 @@ UPDATE public.notifications SET workspace_id = 'b1e6cfc2-41d9-4e51-8aa0-6848c79f
 UPDATE public.patient_leave_days SET workspace_id = 'b1e6cfc2-41d9-4e51-8aa0-6848c79f0001'::uuid WHERE workspace_id IS NULL;
 
 -- New records are automatically assigned to the signed-in user's workspace.
-ALTER TABLE public.patients ALTER COLUMN workspace_id SET DEFAULT public.current_workspace_id();
-ALTER TABLE public.appointments ALTER COLUMN workspace_id SET DEFAULT public.current_workspace_id();
-ALTER TABLE public.clinical_assessments ALTER COLUMN workspace_id SET DEFAULT public.current_workspace_id();
-ALTER TABLE public.treatment_plans ALTER COLUMN workspace_id SET DEFAULT public.current_workspace_id();
-ALTER TABLE public.session_records ALTER COLUMN workspace_id SET DEFAULT public.current_workspace_id();
-ALTER TABLE public.patient_packages ALTER COLUMN workspace_id SET DEFAULT public.current_workspace_id();
-ALTER TABLE public.payments ALTER COLUMN workspace_id SET DEFAULT public.current_workspace_id();
-ALTER TABLE public.payment_allocations ALTER COLUMN workspace_id SET DEFAULT public.current_workspace_id();
-ALTER TABLE public.notifications ALTER COLUMN workspace_id SET DEFAULT public.current_workspace_id();
-ALTER TABLE public.patient_leave_days ALTER COLUMN workspace_id SET DEFAULT public.current_workspace_id();
+ALTER TABLE public.patients ALTER COLUMN workspace_id SET DEFAULT app_private.current_workspace_id();
+ALTER TABLE public.appointments ALTER COLUMN workspace_id SET DEFAULT app_private.current_workspace_id();
+ALTER TABLE public.clinical_assessments ALTER COLUMN workspace_id SET DEFAULT app_private.current_workspace_id();
+ALTER TABLE public.treatment_plans ALTER COLUMN workspace_id SET DEFAULT app_private.current_workspace_id();
+ALTER TABLE public.session_records ALTER COLUMN workspace_id SET DEFAULT app_private.current_workspace_id();
+ALTER TABLE public.patient_packages ALTER COLUMN workspace_id SET DEFAULT app_private.current_workspace_id();
+ALTER TABLE public.payments ALTER COLUMN workspace_id SET DEFAULT app_private.current_workspace_id();
+ALTER TABLE public.payment_allocations ALTER COLUMN workspace_id SET DEFAULT app_private.current_workspace_id();
+ALTER TABLE public.notifications ALTER COLUMN workspace_id SET DEFAULT app_private.current_workspace_id();
+ALTER TABLE public.patient_leave_days ALTER COLUMN workspace_id SET DEFAULT app_private.current_workspace_id();
 
 -- Anonymous website booking requests are routed only to the public MoveUp workspace.
 ALTER TABLE public.booking_requests
@@ -227,37 +232,51 @@ $policies$;
 
 CREATE POLICY workspaces_read_own
 ON public.workspaces FOR SELECT TO authenticated
-USING (id = (SELECT public.current_workspace_id()));
+USING (id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY profiles_read_workspace
 ON public.profiles FOR SELECT TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()));
 
-CREATE POLICY profiles_admin_manage_workspace
-ON public.profiles FOR ALL TO authenticated
+CREATE POLICY profiles_admin_insert_workspace
+ON public.profiles FOR INSERT TO authenticated
+WITH CHECK (
+  (SELECT app_private.current_profile_role()) = 'admin'
+  AND workspace_id = (SELECT app_private.current_workspace_id())
+);
+
+CREATE POLICY profiles_admin_update_workspace
+ON public.profiles FOR UPDATE TO authenticated
 USING (
-  (SELECT public.current_profile_role()) = 'admin'
-  AND workspace_id = (SELECT public.current_workspace_id())
+  (SELECT app_private.current_profile_role()) = 'admin'
+  AND workspace_id = (SELECT app_private.current_workspace_id())
 )
 WITH CHECK (
-  (SELECT public.current_profile_role()) = 'admin'
-  AND workspace_id = (SELECT public.current_workspace_id())
+  (SELECT app_private.current_profile_role()) = 'admin'
+  AND workspace_id = (SELECT app_private.current_workspace_id())
+);
+
+CREATE POLICY profiles_admin_delete_workspace
+ON public.profiles FOR DELETE TO authenticated
+USING (
+  (SELECT app_private.current_profile_role()) = 'admin'
+  AND workspace_id = (SELECT app_private.current_workspace_id())
 );
 
 CREATE POLICY patients_workspace_all
 ON public.patients FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY appointments_workspace_all
 ON public.appointments FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY booking_requests_workspace_all
 ON public.booking_requests FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY booking_requests_public_insert_moveup
 ON public.booking_requests FOR INSERT TO anon
@@ -272,42 +291,42 @@ WITH CHECK (
 
 CREATE POLICY assessments_workspace_all
 ON public.clinical_assessments FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY plans_workspace_all
 ON public.treatment_plans FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY sessions_workspace_all
 ON public.session_records FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY packages_workspace_all
 ON public.patient_packages FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY payments_workspace_all
 ON public.payments FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY allocations_workspace_all
 ON public.payment_allocations FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY notifications_workspace_all
 ON public.notifications FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 CREATE POLICY patient_leave_days_workspace_all
 ON public.patient_leave_days FOR ALL TO authenticated
-USING (workspace_id = (SELECT public.current_workspace_id()))
-WITH CHECK (workspace_id = (SELECT public.current_workspace_id()));
+USING (workspace_id = (SELECT app_private.current_workspace_id()))
+WITH CHECK (workspace_id = (SELECT app_private.current_workspace_id()));
 
 COMMIT;
