@@ -202,7 +202,7 @@
 .patient-picker{position:relative;width:100%;min-width:0}
 .patient-picker-control{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 11px;border:1px solid #dce5df;border-radius:10px;background:#fff;color:#82918a}
 .patient-picker-control:focus-within{border-color:#43aa91;box-shadow:0 0 0 3px rgba(67,170,145,.12)}
-.patient-picker-control input{width:100%;min-width:0;min-height:44px;padding:9px 0;border:0!important;outline:0!important;box-shadow:none!important;background:transparent;color:#18322e;font:inherit;font-size:14px}
+.patient-picker-control input{width:100%;min-width:0;min-height:44px!important;padding:9px 0!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;color:#18322e;font:inherit;font-size:14px}
 .patient-picker-control input:disabled{opacity:1;color:#53685e;cursor:not-allowed}
 .patient-picker-clear{display:grid;place-items:center;flex:none;width:30px;height:30px;min-height:0!important;padding:0;border:0;border-radius:50%;background:#eef4ef;color:#60756b}
 .patient-picker-results{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:80;max-height:min(280px,42vh);overflow-y:auto;border:1px solid #dfe8e1;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(24,50,46,.16)}
