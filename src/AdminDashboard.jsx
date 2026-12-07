@@ -23,10 +23,10 @@ const fmtDay = v => new Date(v).toLocaleDateString('en-IN', { weekday: 'short', 
 const fmtClock = v => new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 const isOpenStatus = st => st === 'requested' || st === 'confirmed'
 const waTemplates = {
-  firstVisit: { label: 'First appointment confirmation',
-    en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy. As per your convenience, we have scheduled your first physiotherapy session.\n\nDate: {date}\nTime: {time}\nPhysiotherapist: {therapist}\n\nPlease let us know if you need to make any changes. We look forward to supporting your recovery.\n\n– Team MoveUp Physiotherapy',
-    hi: 'नमस्ते {name} जी, MoveUp Physiotherapy को चुनने के लिए धन्यवाद। आपकी सुविधा के अनुसार आपका पहला फिजियोथेरेपी सेशन निर्धारित किया गया है।\n\nतारीख: {date}\nसमय: {time}\nफिजियोथेरेपिस्ट: {therapist}\n\nसमय में बदलाव की आवश्यकता हो तो कृपया हमें बताएं। हम आपकी रिकवरी में सहयोग करने के लिए तत्पर हैं।\n\n– Team MoveUp Physiotherapy',
-    gu: 'નમસ્તે {name}, MoveUp Physiotherapy પસંદ કરવા બદલ આભાર. તમારી અનુકૂળતા મુજબ તમારું પ્રથમ ફિઝિયોથેરાપી સેશન નક્કી કરવામાં આવ્યું છે.\n\nતારીખ: {date}\nસમય: {time}\nફિઝિયોથેરાપિસ્ટ: {therapist}\n\nસમયમાં ફેરફાર કરવો હોય તો કૃપા કરીને અમને જણાવશો. તમારી રિકવરીમાં સહાય કરવા અમને આનંદ થશે.\n\n– Team MoveUp Physiotherapy' },
+  firstVisit: { label: 'First day welcome',
+    en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy. We are delighted to welcome you for your first physiotherapy session. Your first day with us is scheduled for:\n\nDate: {date}\nTime: {time}\nPhysiotherapist: {therapist}\n\nPlease let us know if you need to make any changes. We look forward to supporting your recovery journey.\n\n– Team MoveUp Physiotherapy',
+    hi: 'नमस्ते {name} जी, MoveUp Physiotherapy को चुनने के लिए धन्यवाद। हमें आपका स्वागत करते हुए खुशी हो रही है। आपका पहला फिजियोथेरेपी सेशन इस समय निर्धारित किया गया है:\n\nतारीख: {date}\nसमय: {time}\nफिजियोथेरेपिस्ट: {therapist}\n\nसमय में बदलाव की आवश्यकता हो तो कृपया हमें बताएं। हम आपकी रिकवरी की यात्रा में सहयोग करने के लिए तत्पर हैं।\n\n– Team MoveUp Physiotherapy',
+    gu: 'નમસ્તે {name}, MoveUp Physiotherapy પસંદ કરવા બદલ આભાર. તમારા પ્રથમ ફિઝિયોથેરાપી સેશન માટે તમારું સ્વાગત કરતાં અમને આનંદ થાય છે. તમારી પહેલી મુલાકાત આ મુજબ નક્કી કરવામાં આવી છે:\n\nતારીખ: {date}\nસમય: {time}\nફિઝિયોથેરાપિસ્ટ: {therapist}\n\nસમયમાં ફેરફાર કરવો હોય તો કૃપા કરીને અમને જણાવશો. તમારી રિકવરીની સફરમાં સહાય કરવા અમને આનંદ થશે.\n\n– Team MoveUp Physiotherapy' },
   thanks: { label: 'Thank you after a visit',
     en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy for your treatment. Your recovery matters to us. Please call us anytime for any health-related concern. 🙏',
     hi: 'नमस्ते {name} जी, आपके उपचार के लिए MoveUp Physiotherapy को चुनने के लिए धन्यवाद। आपकी रिकवरी हमारे लिए महत्वपूर्ण है। स्वास्थ्य से जुड़ी किसी भी समस्या के लिए आप कभी भी हमें कॉल कर सकते हैं। 🙏',
@@ -542,10 +542,10 @@ export default function AdminDashboard() {
     setAError(''); setAAck(false)
     if (appt) {
       const d = new Date(appt.scheduled_start), e = new Date(appt.scheduled_end)
-      setAForm({ keep: activeTab === 'patients' && !!profileId, id: appt.id, patient_id: appt.patient_id, date: toDateInput(d), time: toTimeInput(d), duration: String(Math.round((e - d) / 60000)), therapist_id: appt.therapist_id || session.user.id, service_type: appt.service_type, visit_address: appt.visit_address })
+      setAForm({ keep: activeTab === 'patients', id: appt.id, patient_id: appt.patient_id, date: toDateInput(d), time: toTimeInput(d), duration: String(Math.round((e - d) / 60000)), therapist_id: appt.therapist_id || session.user.id, service_type: appt.service_type, visit_address: appt.visit_address })
     } else {
       const pt = patientById.get(patientId)
-      setAForm({ keep: activeTab === 'patients' && !!profileId, id: null, patient_id: patientId || '', date: '', time: '', duration: '60', therapist_id: session.user.id, service_type: '', visit_address: pt?.address || '' })
+      setAForm({ keep: activeTab === 'patients', id: null, patient_id: patientId || '', date: '', time: '', duration: '60', therapist_id: session.user.id, service_type: '', visit_address: pt?.address || '' })
     }
   }
   function closeAppt() { if (!aBusy) setAForm(null) }
@@ -572,6 +572,9 @@ export default function AdminDashboard() {
     if (clash && !aAck) { setAError(`This therapist already has a visit then (${patientById.get(clash.patient_id)?.full_name || 'patient'}, ${fmtClock(clash.scheduled_start)}). Press Save visit again to book anyway.`); setAAck(true); return }
     setABusy(true)
     try {
+      const isFirstWelcome = !f.id && f.keep
+        && !sessions.some(item => item.patient_id === f.patient_id)
+        && !appts.some(item => item.patient_id === f.patient_id && isOpenStatus(item.status))
       const row = { patient_id: f.patient_id, therapist_id: f.therapist_id, scheduled_start: start.toISOString(), scheduled_end: end.toISOString(), visit_address: f.visit_address.trim(), service_type: f.service_type }
       const { error } = f.id
         ? await supabase.from('appointments').update({ ...row, updated_at: new Date().toISOString() }).eq('id', f.id)
@@ -580,6 +583,10 @@ export default function AdminDashboard() {
       setAForm(null); if (!f.keep) { setActiveTab('appointments'); setSearch(''); setApptFilter('open') }
       await loadData()
       setNotice(f.id ? '✓ Visit updated.' : '✓ Visit scheduled.')
+      if (isFirstWelcome) {
+        const patient = patientById.get(f.patient_id)
+        if (patient) openMsg(patient, 'firstVisit', { ...row, status: 'confirmed' })
+      }
     } catch (error) { setAError(error.message || 'Could not save the visit.') }
     finally { setABusy(false) }
   }
@@ -591,9 +598,20 @@ export default function AdminDashboard() {
     setNotice('')
     const patch = { status, updated_at: new Date().toISOString() }
     if (status === 'cancelled') patch.cancellation_reason = (reason || '').trim() || null
+    const shouldWelcomeFirstVisit = status === 'confirmed'
+      && a.status !== 'confirmed'
+      && !sessions.some(item => item.patient_id === a.patient_id)
+      && !appts.some(item => item.id !== a.id && item.patient_id === a.patient_id && item.status === 'confirmed')
     const { error } = await supabase.from('appointments').update(patch).eq('id', a.id)
     if (error) { setNotice(`Could not update the visit: ${error.message}`); return }
     setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...patch } : x))
+    if (status === 'confirmed') {
+      setNotice('✓ Visit confirmed.')
+      if (shouldWelcomeFirstVisit) {
+        const patient = patientById.get(a.patient_id)
+        if (patient) openMsg(patient, 'firstVisit', { ...a, ...patch })
+      }
+    }
   }
 
   function openComplete(a) {
