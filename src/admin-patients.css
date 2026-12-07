@@ -196,3 +196,55 @@
   .patient-calendar-day,.patient-calendar-blank{width:34px;height:34px}
   .patient-calendar-day{font-size:12px}
 }
+
+
+/* Searchable patient picker used in appointment, payment and report filters */
+.patient-picker{position:relative;width:100%;min-width:0}
+.patient-picker-control{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 11px;border:1px solid #dce5df;border-radius:10px;background:#fff;color:#82918a}
+.patient-picker-control:focus-within{border-color:#43aa91;box-shadow:0 0 0 3px rgba(67,170,145,.12)}
+.patient-picker-control input{width:100%;min-width:0;min-height:44px;padding:9px 0;border:0!important;outline:0!important;box-shadow:none!important;background:transparent;color:#18322e;font:inherit;font-size:14px}
+.patient-picker-control input:disabled{opacity:1;color:#53685e;cursor:not-allowed}
+.patient-picker-clear{display:grid;place-items:center;flex:none;width:30px;height:30px;min-height:0!important;padding:0;border:0;border-radius:50%;background:#eef4ef;color:#60756b}
+.patient-picker-results{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:80;max-height:min(280px,42vh);overflow-y:auto;border:1px solid #dfe8e1;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(24,50,46,.16)}
+.patient-picker-option{display:flex;width:100%;min-height:0!important;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 14px;border:0;border-bottom:1px solid #edf1ed;background:#fff;color:#18322e;text-align:left;cursor:pointer}
+.patient-picker-option:last-child{border-bottom:0}
+.patient-picker-option:hover,.patient-picker-option:focus-visible{background:#edf5ef}
+.patient-picker-option strong{font-size:14px;font-weight:700}
+.patient-picker-option small{font-size:12px;color:#718078;line-height:1.4}
+.patient-picker-empty,.patient-picker-hint{padding:12px 14px;color:#7b8980;font-size:12px;line-height:1.5}
+.patient-picker-hint{border-top:1px solid #edf1ed;background:#fafbf9}
+@media(max-width:560px){
+  .admin-toolbar{flex-wrap:wrap;justify-content:flex-start}
+  .admin-toolbar>span{margin-left:auto}
+  .admin-toolbar .admin-add{margin-left:0}
+  .patient-picker-control{min-height:48px}
+  .patient-picker-control input{min-height:46px;font-size:16px}
+  .patient-picker-option{padding:14px 13px}
+}
+
+/* Fixed-size calendar markers: never stretch into ovals on narrow screens. */
+.patient-calendar-days{grid-auto-rows:40px;align-items:center}
+.patient-calendar-day,.patient-calendar-blank{
+  box-sizing:border-box!important;
+  width:40px!important;
+  min-width:40px!important;
+  max-width:40px!important;
+  height:40px!important;
+  min-height:40px!important;
+  max-height:40px!important;
+  aspect-ratio:1 / 1;
+  flex:0 0 40px;
+}
+.patient-calendar-day{border-radius:50%!important;padding:0!important;line-height:1}
+@media(max-width:560px){
+  .patient-calendar-days{grid-auto-rows:34px}
+  .patient-calendar-day,.patient-calendar-blank{
+    width:34px!important;
+    min-width:34px!important;
+    max-width:34px!important;
+    height:34px!important;
+    min-height:34px!important;
+    max-height:34px!important;
+    flex-basis:34px;
+  }
+}
