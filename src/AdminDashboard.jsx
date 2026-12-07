@@ -1307,7 +1307,7 @@ export default function AdminDashboard() {
       </div>
       <p className="monthly-setup-note">Changing the time updates every future appointment generated from this patient’s saved schedule. Completed, cancelled and no-show visits are left unchanged. New appointments are generated from the selected start date through month-end; existing visits and marked leave days are skipped.</p>
       {monthlyError&&<div className="admin-error"><AlertCircle size={16}/>{monthlyError}</div>}
-      <div className="pf-actions"><button type="button" className="pf-cancel" disabled={monthlyBusy} onClick={()=>setMonthlyForm(null)}>Cancel</button><button className="admin-primary" disabled={monthlyBusy}>{monthlyBusy?'Creating appointments…':'Save schedule & create appointments'}</button></div>
+      <div className="pf-actions"><button type="button" className="pf-cancel" disabled={monthlyBusy} onClick={()=>setMonthlyForm(null)}>Cancel</button><button className="admin-primary" disabled={monthlyBusy}>{monthlyBusy?'Creating appointments…':'Save schedule & update appointments'}</button></div>
     </form></div>}
 
     {aForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeAppt()}}><form className="pf-modal" onSubmit={saveAppt}>
