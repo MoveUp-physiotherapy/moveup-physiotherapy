@@ -150,7 +150,7 @@ function PatientSearchSelect({ patients, value, onChange, disabled = false, plac
               aria-selected={patient.id === value}
               className="patient-picker-option"
               key={patient.id}
-              onPointerDown={event => event.preventDefault()}
+              onMouseDown={event => event.preventDefault()}
               onClick={() => choose(patient)}
             >
               <strong>{patient.full_name}</strong>
@@ -1003,7 +1003,7 @@ export default function AdminDashboard() {
       </section>}
 
       {activeTab==='reports'&&<>
-        <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><label>Patient<PatientSearchSelect patients={patients} value={rPatient} onChange={setRPatient} placeholder="All patients · search name or phone"/></label><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
+        <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><div className="report-patient-filter"><span>Patient</span><PatientSearchSelect patients={patients} value={rPatient} onChange={setRPatient} placeholder="All patients · search name or phone"/></div><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
         <div className="report-sheet"><h2>MoveUp Physiotherapy — visit statement</h2><p>{rFrom===rTo?fmtDay(`${rFrom}T00:00`):`${fmtDay(`${rFrom}T00:00`)} to ${fmtDay(`${rTo}T00:00`)}`}{rPatient&&` · ${patientById.get(rPatient)?.full_name}`}{rDoctor&&` · Referred by ${rDoctor}`}</p>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Charge</th></tr></thead><tbody>{reportRows.map(x=><tr key={x.id}><td>{fmtDay(x.session_date)}<small>{fmtClock(x.session_date)}</small></td><td><strong>{x.pt?.full_name||'—'}</strong></td><td>{x.ap?.service_type||'—'}</td><td>{staffById.get(x.therapist_id)?.full_name||'—'}</td><td>{x.billing_status==='waived'?'Waived':money(x.session_charge)}</td></tr>)}{!reportRows.length&&<tr><td colSpan="5" className="admin-empty">No completed visits in this range.</td></tr>}</tbody></table></div>
         <p className="rep-total"><strong>{reportRows.length}</strong> visits · Total charged <strong>{money(reportTotal)}</strong></p></div>
@@ -1035,7 +1035,7 @@ export default function AdminDashboard() {
       <h2>{aForm.id?'Edit visit':'Schedule visit'}</h2>
       <p className="pf-sub">A scheduled visit counts as a session only after you mark it completed.</p>
       <div className="pf-grid">
-        <label className="pf-wide">Patient<PatientSearchSelect patients={patients} value={aForm.patient_id} onChange={value=>setA('patient_id',value)} disabled={!!aForm.id}/></label>
+        <div className="pf-wide pf-search-field"><span>Patient</span><PatientSearchSelect patients={patients} value={aForm.patient_id} onChange={value=>setA('patient_id',value)} disabled={!!aForm.id}/></div>
         <label>Date<input required type="date" value={aForm.date} onChange={e=>setA('date',e.target.value)}/></label>
         <label>Start time<input required type="time" value={aForm.time} onChange={e=>setA('time',e.target.value)}/></label>
         <label>Length<select value={aForm.duration} onChange={e=>setA('duration',e.target.value)}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
@@ -1062,7 +1062,7 @@ export default function AdminDashboard() {
       <button type="button" className="pf-close" onClick={()=>!payBusy&&setPayForm(null)} aria-label="Close"><X size={18}/></button>
       <h2>Record payment</h2><p className="pf-sub">Advance, part or full payment. The patient’s balance updates automatically.</p>
       <div className="pf-grid">
-        <label className="pf-wide">Patient<PatientSearchSelect patients={patients} value={payForm.patient_id} onChange={value=>setPayForm(p=>({...p,patient_id:value}))} placeholder="Search patient name or phone"/></label>
+        <div className="pf-wide pf-search-field"><span>Patient</span><PatientSearchSelect patients={patients} value={payForm.patient_id} onChange={value=>setPayForm(p=>({...p,patient_id:value}))} placeholder="Search patient name or phone"/></div>
         <label>Amount (₹)<input required type="number" min="1" step="1" inputMode="numeric" value={payForm.amount} onChange={e=>setPayForm(p=>({...p,amount:e.target.value}))}/></label>
         <label>Method<select value={payForm.payment_method} onChange={e=>setPayForm(p=>({...p,payment_method:e.target.value}))}>{Object.entries(methodLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label>Date received<input required type="date" value={payForm.date} onChange={e=>setPayForm(p=>({...p,date:e.target.value}))}/></label>
