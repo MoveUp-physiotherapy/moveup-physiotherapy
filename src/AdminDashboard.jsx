@@ -1055,7 +1055,7 @@ export default function AdminDashboard() {
     const {data,error}=await supabase.rpc('set_appointment_visit_progress',{p_appointment_id:a.id,p_progress:progress})
     if(error){setNotice(`Could not update visit progress: ${error.message}`);return}
     setAppts(rows=>rows.map(row=>row.id===a.id?{...row,...data}:row))
-    setNotice(progress==='on_the_way'?'✓ Patient notified in your workflow: you are on the way.':'✓ Visit marked as started.')
+    setNotice(progress==='on_the_way'?'✓ Visit progress updated: On the way.':'✓ Visit marked as started.')
   }
 
   async function changeStatus(a, status) {
