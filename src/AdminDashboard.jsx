@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildScheduledOccurrences, clinicPeriodRange, dateKeyInTimezone, reportDateRange, sumChargedSessions, zonedDateTimeToUtc } from './lib/preSaleReconciliation.js'
-import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download } from 'lucide-react'
+import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download, MapPin, Phone, Navigation, Route, CarFront, Play, Check, MessageCircle } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
 import './admin-patients.css'
@@ -17,6 +17,9 @@ const titleCaseName = value => String(value || '').trim().replace(/\s+/g, ' ').r
 const normalizeIndianPhone = value => { let digits=String(value||'').replace(/\D/g,''); if(digits.startsWith('91')&&digits.length===12) digits=digits.slice(2); if(digits.startsWith('0')&&digits.length===11) digits=digits.slice(1); return /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : '' }
 const displayPhone = value => { const digits=String(value||'').replace(/\D/g,''); return digits.length===12&&digits.startsWith('91') ? `+91 ${digits.slice(2,7)} ${digits.slice(7)}` : value || '' }
 const isCharged = st => st === 'unbilled' || st === 'billed'
+const progressLabels = { scheduled: 'Scheduled', on_the_way: 'On the way', started: 'Started', done: 'Done' }
+const mapsDestination = address => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address || '')}&travelmode=driving`
+const mapsRoute = visits => { const addresses=visits.map(x=>String(x.visit_address||'').trim()).filter(Boolean); if(!addresses.length)return ''; const params=new URLSearchParams({api:'1',destination:addresses.at(-1),travelmode:'driving'}); if(addresses.length>1)params.set('waypoints',addresses.slice(0,-1).join('|')); return `https://www.google.com/maps/dir/?${params.toString()}` }
 
 const todayStr = () => toDateInput(new Date())
 const currentMonthValue = () => todayStr().slice(0, 7)
@@ -222,6 +225,7 @@ export default function AdminDashboard() {
   const [monthlyBusy, setMonthlyBusy] = useState(false)
   const [monthlyError, setMonthlyError] = useState('')
   const [activeTab, setActiveTab] = useState('dashboard')
+  const [todayTherapistId, setTodayTherapistId] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
@@ -357,6 +361,7 @@ export default function AdminDashboard() {
           setGreetingName(data.greeting_name || data.full_name || 'MoveUp Team')
           setWorkspaceId(data.workspace_id || '')
           setCurrentRole(data.role)
+          if (data.role === 'physiotherapist') setActiveTab('today')
           setAdminVerified(true)
           setAuthError('')
         } else {
@@ -684,6 +689,16 @@ export default function AdminDashboard() {
   const todayOpenAppts = appts.filter(a => isOpenStatus(a.status) && dateKeyInTimezone(a.scheduled_start, clinicSettings?.timezone || 'Asia/Kolkata') === dateKeyInTimezone(new Date(), clinicSettings?.timezone || 'Asia/Kolkata')).length
   const activeMonthlySchedules = visitSchedules.length
   const teamOptions = staff.length ? staff : (session ? [{ id: session.user.id, full_name: 'Me' }] : [])
+  const todayVisits = useMemo(() => {
+    const tz = clinicSettings?.timezone || 'Asia/Kolkata'
+    const key = dateKeyInTimezone(new Date(), tz)
+    return appts.filter(a => isOpenStatus(a.status)
+      && dateKeyInTimezone(a.scheduled_start, tz) === key
+      && (currentRole !== 'physiotherapist' || a.therapist_id === session?.user?.id)
+      && (currentRole !== 'admin' || !todayTherapistId || a.therapist_id === todayTherapistId))
+      .sort((a,b) => new Date(a.scheduled_start)-new Date(b.scheduled_start))
+  }, [appts,clinicSettings?.timezone,currentRole,session?.user?.id,todayTherapistId])
+
   const filteredAppts = useMemo(() => {
     const q = search.toLowerCase()
     const now = new Date()
@@ -1016,6 +1031,14 @@ export default function AdminDashboard() {
     return !!a?.scheduled_start && new Date(a.scheduled_start).getTime() <= Date.now()
   }
 
+  async function updateVisitProgress(a, progress) {
+    setNotice('')
+    const {data,error}=await supabase.rpc('set_appointment_visit_progress',{p_appointment_id:a.id,p_progress:progress})
+    if(error){setNotice(`Could not update visit progress: ${error.message}`);return}
+    setAppts(rows=>rows.map(row=>row.id===a.id?{...row,...data}:row))
+    setNotice(progress==='on_the_way'?'✓ Patient notified in your workflow: you are on the way.':'✓ Visit marked as started.')
+  }
+
   async function changeStatus(a, status) {
     if (status === 'confirmed') {
       const patientName = patientById.get(a.patient_id)?.full_name || 'this patient'
@@ -1139,7 +1162,7 @@ export default function AdminDashboard() {
     const pipe = pipeline.find(x => x.id === inProfile.id)
     prof = { pt: inProfile, stage: pipe?.stage || 'new', next: pipe?.next || null, myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(a => a.status === 'cancelled' || a.status === 'no_show').length }
   }
-  const titles = { dashboard: 'Dashboard', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports', settings: 'Clinic settings' }
+  const titles = { dashboard: 'Dashboard', today: 'Today’s visits', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports', settings: 'Clinic settings' }
   const recordCount = activeTab === 'requests' ? reqRows.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
   const placeholders = { requests: 'Search booking name, phone, area or service', patients: 'Search patient name, phone or address', appointments: 'Search patient name, phone, service or therapist', payments: 'Search patient name or phone' }
   const noticeOk = notice.startsWith('✓')
@@ -1156,6 +1179,7 @@ export default function AdminDashboard() {
     <aside id="moveup-admin-navigation" className={sidebarOpen ? 'admin-sidebar is-open' : 'admin-sidebar'} aria-label="Admin navigation">
       <img src={moveupLogo} alt="MoveUp Physiotherapy"/>
       <span className="admin-eyebrow">MANAGEMENT</span>
+      <button className={activeTab==='today'?'selected':''} onClick={()=>goTab('today')}><Route size={18}/> Today <b>{todayVisits.length}</b></button>
       <button className={activeTab==='dashboard'?'selected':''} onClick={()=>goTab('dashboard')}><LayoutDashboard size={18}/> Dashboard</button>
       <button className={activeTab==='patients'&&stageFilter==='new_requests'?'selected':''} onClick={()=>{setStageFilter('new_requests');goTab('patients')}}><ClipboardList size={18}/> New requests {pendingCount>0&&<b>{pendingCount}</b>}</button>
       <button className={activeTab==='appointments'?'selected':''} onClick={()=>goTab('appointments')}><CalendarDays size={18}/> Appointments {todayOpenAppts>0&&<b aria-label={`${todayOpenAppts} open visits today`}>{todayOpenAppts}</b>}</button>
@@ -1210,6 +1234,21 @@ export default function AdminDashboard() {
       {activeTab==='payments'&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option><option value="daily">Daily collections</option></select>{payView==='daily'&&<><label className="daily-date-filter">Date<input type="date" value={dailyDate} onChange={e=>setDailyDate(e.target.value)}/></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print closing</button><button type="button" className="admin-mini" onClick={exportDailyCsv} disabled={!dailyPaymentRows.length}><Download size={14}/> CSV</button></>}<button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
 
 
+
+      {activeTab==='today'&&<section className="today-visits-screen">
+        <div className="today-visits-heading"><div><span className="admin-eyebrow">HOME VISIT ROUTE</span><h2>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',timeZone:clinicSettings?.timezone||'Asia/Kolkata'})}</h2><p>{todayVisits.length} open visit{todayVisits.length===1?'':'s'} · ordered by scheduled time</p></div>
+          {currentRole==='admin'&&<label className="today-therapist-filter">Therapist<select value={todayTherapistId} onChange={e=>setTodayTherapistId(e.target.value)}><option value="">All therapists</option>{staff.map(person=><option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>}
+        </div>
+        {todayVisits.length>1&&mapsRoute(todayVisits)&&<a className="admin-mini primary today-route-link" href={mapsRoute(todayVisits)} target="_blank" rel="noreferrer"><Route size={16}/> Open today’s route in Google Maps <Navigation size={15}/></a>}
+        <div className="today-visit-list">{todayVisits.map((a,index)=>{const pt=patientById.get(a.patient_id);const progress=a.visit_progress||'scheduled';const phone=String(pt?.phone||'').replace(/\\D/g,'');return <article className="today-visit-card" key={a.id}>
+          <div className="today-visit-top"><span className="today-stop-number">{index+1}</span><div className="today-visit-time"><strong>{fmtClock(a.scheduled_start)}–{fmtClock(a.scheduled_end)}</strong><small>{a.service_type}</small></div><span className={`today-progress progress-${progress}`}>{progressLabels[progress]||'Scheduled'}</span></div>
+          <div className="today-visit-patient"><h3>{pt?.full_name||'Patient'}</h3><span>{displayPhone(pt?.phone)}</span></div>
+          <p className="today-visit-address"><MapPin size={16}/>{a.visit_address||'Visit address not available'}</p>
+          {currentRole==='admin'&&<p className="today-visit-therapist">{staffById.get(a.therapist_id)?.full_name||'Therapist not assigned'}</p>}
+          <div className="today-visit-actions">{phone.length>=10&&<a className="admin-mini" href={`tel:+${phone}`}><Phone size={15}/> Call</a>}{pt?.phone&&<a className="admin-mini" href={waLink(pt.phone,`Hello ${pt.full_name||'there'}, this is your MoveUp physiotherapist. I am coordinating your home visit today.`)} target="_blank" rel="noreferrer"><MessageCircle size={15}/> WhatsApp</a>}{a.visit_address&&<a className="admin-mini" href={mapsDestination(a.visit_address)} target="_blank" rel="noreferrer"><Navigation size={15}/> Navigate</a>}</div>
+          <div className="today-visit-step-actions">{progress==='scheduled'&&<button type="button" className="admin-mini primary" onClick={()=>updateVisitProgress(a,'on_the_way')}><CarFront size={15}/> On the way</button>}{progress==='on_the_way'&&<button type="button" className="admin-mini primary" onClick={()=>updateVisitProgress(a,'started')}><Play size={15}/> Start visit</button>}{progress==='started'&&<button type="button" className="admin-mini primary" disabled={!canCloseVisit(a)&&currentRole!=='admin'} onClick={()=>openComplete(a)}><Check size={15}/> Done · Complete & bill</button>}{progress==='done'&&<span className="today-completed-label"><CheckCircle2 size={15}/> Completed</span>}</div>
+        </article>})}{!todayVisits.length&&<div className="admin-card today-empty"><CalendarDays size={28}/><h3>No open home visits today</h3><p>Your assigned visits will appear here in scheduled-time order.</p><button type="button" className="admin-mini" onClick={()=>goTab('appointments')}>View all appointments</button></div>}</div>
+      </section>}
 
       {activeTab==='appointments'&&<div className="admin-table-wrap"><table className="admin-table">
         <thead><tr><th>When</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
