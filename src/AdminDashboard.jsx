@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { buildScheduledOccurrences, clinicPeriodRange, dateKeyInTimezone, reportDateRange, sumChargedSessions, zonedDateTimeToUtc } from './lib/preSaleReconciliation.js'
 import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download, MapPin, Phone, Navigation, Route, CarFront, Play, Check, MessageCircle } from 'lucide-react'
 import { supabase } from './lib/supabase'
+import ClinicalRecords from './ClinicalRecords'
 import moveupLogo from './moveup-logo.png'
 import './admin-patients.css'
 
@@ -1350,6 +1351,7 @@ export default function AdminDashboard() {
           </div>
           <p className="patient-calendar-help">Tap an unmarked date to shade it as leave. Tap a red date to remove the mark. Green dates indicate completed visits. This does not cancel scheduled appointments.</p>
         </section>}
+        <ClinicalRecords patient={prof.pt} workspaceId={workspaceId} userId={session?.user?.id} role={currentRole}/>
         <div className="kpi-grid">{[['Visits completed',prof.done],['Upcoming visits',prof.upcoming],['Cancelled / no-show',prof.missed],['Total charged',money(prof.charged)],['Total paid',money(prof.paid)],[prof.due<0?'Advance paid':'Balance due',money(Math.abs(prof.due))]].map(([l,v])=><article key={l} className={`kpi${l==='Balance due'&&prof.due>0?' kpi-due':''}`}><small>{l}</small><strong>{v}</strong></article>)}</div>
         <h2 className="rep-h">Account statement</h2>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Details</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{prof.events.map(e=><tr key={e.key}>
