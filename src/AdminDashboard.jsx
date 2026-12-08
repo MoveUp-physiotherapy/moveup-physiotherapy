@@ -1256,7 +1256,9 @@ export default function AdminDashboard() {
 
       {activeTab==='today'&&<section className="today-visits-screen">
         <div className="today-visits-heading"><div><span className="admin-eyebrow">HOME VISIT ROUTE</span><h2>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',timeZone:clinicSettings?.timezone||'Asia/Kolkata'})}</h2><p>{todayVisits.length} open visit{todayVisits.length===1?'':'s'} · ordered by scheduled time</p></div>
-          {currentRole==='admin'&&<label className="today-therapist-filter">Therapist<select value={todayTherapistId} onChange={e=>setTodayTherapistId(e.target.value)}><option value="">All therapists</option>{staff.map(person=><option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>}
+          <div className="today-header-actions">{installPrompt&&<button type="button" className="admin-mini primary" onClick={installMoveUp}>Install MoveUp</button>}
+            {currentRole==='admin'&&<label className="today-therapist-filter">Therapist<select value={todayTherapistId} onChange={e=>setTodayTherapistId(e.target.value)}><option value="">All therapists</option>{staff.map(person=><option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>}
+          </div>
         </div>
         {todayVisits.length>1&&mapsRoute(todayVisits)&&<a className="admin-mini primary today-route-link" href={mapsRoute(todayVisits)} target="_blank" rel="noreferrer"><Route size={16}/> Open today’s route in Google Maps <Navigation size={15}/></a>}
         <div className="today-visit-list">{todayVisits.map((a,index)=>{const pt=patientById.get(a.patient_id);const progress=a.visit_progress||'scheduled';const phone=String(pt?.phone||'').replace(/\\D/g,'');return <article className="today-visit-card" key={a.id}>
