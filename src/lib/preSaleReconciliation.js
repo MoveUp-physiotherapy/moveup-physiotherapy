@@ -18,7 +18,7 @@ export function zonedDateTimeToUtc(date, time = '00:00', timeZone = 'Asia/Kolkat
       hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
     }).formatToParts(new Date(instant))
     const part = type => Number(parts.find(item => item.type === type)?.value)
-    return Date.UTC(part('year'), part('month') - 1, part('day), part('hour'), part('minute'), part('second')) - instant
+    return Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second')) - instant
   }
   let instant = wallAsUtc - offsetAt(wallAsUtc)
   instant = wallAsUtc - offsetAt(instant)

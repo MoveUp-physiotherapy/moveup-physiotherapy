@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { buildScheduledOccurrences, clinicPeriodRange, dateKeyInTimezone, reportDateRange, sumChargedSessions, zonedDateTimeToUtc } from './lib/preSaleReconciliation.js'
 import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
@@ -42,38 +43,6 @@ function WeekdaySummary({ weekdays }) {
   return weekdayOptions.filter(day => (weekdays || []).map(Number).includes(day.value)).map(day=>day.short).join(', ')
 }
 
-function buildScheduledOccurrences(schedule, month, existingAppointments = [], leaveRows = []) {
-  if (!month || !Array.isArray(schedule.weekdays) || !schedule.weekdays.length) return []
-  const [year, monthNumber] = month.split('-').map(Number)
-  const lastDay = new Date(year, monthNumber, 0).getDate()
-  const today = todayStr()
-  const startsOn = String(schedule.starts_on || today).slice(0,10)
-  const [hours, minutes] = String(schedule.visit_time || '').slice(0,5).split(':').map(Number)
-  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) throw new Error('Choose an appointment time before generating visits.')
-  const allowedDays = new Set(schedule.weekdays.map(Number))
-  const occupiedDates = new Set(existingAppointments
-    .map(item => toDateInput(new Date(item.scheduled_start))))
-  const leaveDates = new Set(leaveRows.map(item=>String(item.leave_date).slice(0,10)))
-  const rows = []
-  for (let day=1; day<=lastDay; day++) {
-    const date = new Date(year,monthNumber-1,day)
-    const dateKey = toDateInput(date)
-    if (!allowedDays.has(date.getDay()) || dateKey < startsOn || dateKey < today) continue
-    if (occupiedDates.has(dateKey) || leaveDates.has(dateKey)) continue
-    const start = new Date(year,monthNumber-1,day,hours,minutes,0,0)
-    if (start.getTime() < Date.now()) continue
-    const end = new Date(start.getTime()+Number(schedule.duration_minutes||60)*60000)
-    rows.push({
-      visit_schedule_id:schedule.id, patient_id:schedule.patient_id,
-      therapist_id:schedule.therapist_id||null,
-      scheduled_start:start.toISOString(), scheduled_end:end.toISOString(),
-      visit_address:schedule.visit_address, service_type:schedule.service_type, status:'confirmed'
-    })
-  }
-  return rows
-}
-
-const periodRange = p => { const n = new Date(), y = n.getFullYear(), m = n.getMonth(); if (p === 'month') return [new Date(y, m, 1), new Date(y, m + 1, 1)]; if (p === 'last') return [new Date(y, m - 1, 1), new Date(y, m, 1)]; if (p === 'year') return [new Date(y, 0, 1), new Date(y + 1, 0, 1)]; return [new Date(0), new Date(8.64e15)] }
 const statusLabels = { requested: 'Requested', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const pad = n => String(n).padStart(2, '0')
 const toDateInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -254,6 +223,7 @@ export default function AdminDashboard() {
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
   const [undoStatus, setUndoStatus] = useState(null)
+  const undoTimerRef = useRef(null)
   const [pForm, setPForm] = useState(null)
   const [pBusy, setPBusy] = useState(false)
   const [pError, setPError] = useState('')
@@ -295,6 +265,8 @@ export default function AdminDashboard() {
   const [rTo, setRTo] = useState(todayStr())
   const [rPatient, setRPatient] = useState('')
   const [rDoctor, setRDoctor] = useState('')
+
+  useEffect(() => () => { if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current) }, [])
 
   useEffect(() => {
     if (!sidebarOpen) return
@@ -482,14 +454,18 @@ export default function AdminDashboard() {
   async function generateScheduleAppointments(schedule, month) {
     if (!schedule?.id) throw new Error('Save the patient’s monthly schedule first.')
     if (!month || month < currentMonthValue()) throw new Error('Choose the current month or a future month.')
-    const monthStart = new Date(`${month}-01T00:00:00`)
-    const nextMonthStart = new Date(monthStart.getFullYear(),monthStart.getMonth()+1,1)
+    const timeZone = clinicSettings?.timezone || 'Asia/Kolkata'
+    const monthStart = zonedDateTimeToUtc(`${month}-01`, '00:00', timeZone)
+    const [year,monthNumber] = month.split('-').map(Number)
+    const nextMonthDate = new Date(Date.UTC(year,monthNumber,1))
+    const nextMonthKey = `${nextMonthDate.getUTCFullYear()}-${String(nextMonthDate.getUTCMonth()+1).padStart(2,'0')}-01`
+    const nextMonthStart = zonedDateTimeToUtc(nextMonthKey, '00:00', timeZone)
     const {data:existing,error:existingError}=await supabase.from('appointments')
       .select('scheduled_start,status').eq('patient_id',schedule.patient_id)
       .gte('scheduled_start',monthStart.toISOString()).lt('scheduled_start',nextMonthStart.toISOString())
     if(existingError) throw existingError
     const leaveRows=leaveDays.filter(row=>row.patient_id===schedule.patient_id&&String(row.leave_date).slice(0,7)===month)
-    const rows=buildScheduledOccurrences(schedule,month,existing||[],leaveRows)
+    const rows=buildScheduledOccurrences(schedule,month,existing||[],leaveRows,{timeZone})
     if(!rows.length) return {created:0,matched:0}
     let created=0
     const conflicts=[]
@@ -524,7 +500,7 @@ export default function AdminDashboard() {
 
     for(const appointment of linked||[]) {
       const oldStart=new Date(appointment.scheduled_start)
-      const start=new Date(oldStart.getFullYear(),oldStart.getMonth(),oldStart.getDate(),hours,minutes,0,0)
+      const start=zonedDateTimeToUtc(dateKeyInTimezone(oldStart,clinicSettings?.timezone||'Asia/Kolkata'),String(schedule.visit_time||'').slice(0,5),clinicSettings?.timezone||'Asia/Kolkata')
       if(start.getTime()<=now) {
         skippedPastToday++
         continue
@@ -725,7 +701,7 @@ export default function AdminDashboard() {
   const balanceRows = useMemo(() => patients.map(x => { const l = ledger.get(x.id) || { charged: 0, paid: 0 }; return { ...x, ...l, due: l.charged - l.paid } }).filter(x => x.charged || x.paid).filter(x => matchesSearch(search, x.full_name, x.phone)).sort((a, b) => b.due - a.due), [patients, ledger, search])
   const paymentRows = useMemo(() => payments.filter(x => matchesSearch(search, patientById.get(x.patient_id)?.full_name, patientById.get(x.patient_id)?.phone)), [payments, patientById, search])
   const dailyPaymentRows = useMemo(() => payments
-    .filter(x => x.payment_date && toDateInput(new Date(x.payment_date)) === dailyDate)
+    .filter(x => x.payment_date && dateKeyInTimezone(x.payment_date, clinicSettings?.timezone || 'Asia/Kolkata') === dailyDate)
     .sort((a, b) => new Date(a.payment_date) - new Date(b.payment_date)), [payments, dailyDate])
   const dailyCompletedRows = useMemo(() => dailyPaymentRows.filter(x => x.status === 'completed'), [dailyPaymentRows])
   const dailyCollected = useMemo(() => dailyCompletedRows.reduce((sum, x) => sum + Number(x.amount || 0), 0), [dailyCompletedRows])
@@ -734,35 +710,35 @@ export default function AdminDashboard() {
     amount: dailyCompletedRows.filter(x => x.payment_method === method).reduce((sum, x) => sum + Number(x.amount || 0), 0),
     count: dailyCompletedRows.filter(x => x.payment_method === method).length
   })), [dailyCompletedRows])
-  const dailyRefundedRows = useMemo(() => payments.filter(x => x.status === 'refunded' && x.refunded_at && toDateInput(new Date(x.refunded_at)) === dailyDate), [payments, dailyDate])
+  const dailyRefundedRows = useMemo(() => payments.filter(x => x.status === 'refunded' && x.refunded_at && dateKeyInTimezone(x.refunded_at, clinicSettings?.timezone || 'Asia/Kolkata') === dailyDate), [payments, dailyDate])
   const dailyVoidedRows = useMemo(() => dailyPaymentRows.filter(x => x.status === 'void'), [dailyPaymentRows])
   const dailyRefundedAmount = useMemo(() => dailyRefundedRows.reduce((sum, x) => sum + Number(x.amount || 0), 0), [dailyRefundedRows])
   const dailyVoidedAmount = useMemo(() => dailyVoidedRows.reduce((sum, x) => sum + Number(x.amount || 0), 0), [dailyVoidedRows])
-  const dailySessionRows = useMemo(() => sessions.filter(x => x.session_date && toDateInput(new Date(x.session_date)) === dailyDate), [sessions, dailyDate])
-  const dailySessionCharges = useMemo(() => dailySessionRows.filter(x => isCharged(x.billing_status)).reduce((sum, x) => sum + Number(x.session_charge || 0), 0), [dailySessionRows])
+  const dailySessionRows = useMemo(() => sessions.filter(x => x.session_date && dateKeyInTimezone(x.session_date, clinicSettings?.timezone || 'Asia/Kolkata') === dailyDate), [sessions, dailyDate])
+  const dailySessionCharges = useMemo(() => sumChargedSessions(dailySessionRows), [dailySessionRows])
   const totalDue = useMemo(() => [...ledger.values()].reduce((a, l) => a + Math.max(0, l.charged - l.paid), 0), [ledger])
 
   const dash = useMemo(() => {
-    const [from, to] = periodRange(dashPeriod); const inR = v => { const d = new Date(v); return d >= from && d < to }
+    const [from, to] = clinicPeriodRange(dashPeriod, clinicSettings?.timezone || 'Asia/Kolkata'); const inR = v => { const d = new Date(v); return d >= from && d < to }
     const ss = sessions.filter(x => inR(x.session_date)), pays = payments.filter(x => x.status === 'completed' && inR(x.payment_date))
     const seen = new Set(ss.map(x => x.patient_id)), collected = pays.reduce((a, x) => a + Number(x.amount), 0)
-    const charged = ss.filter(x => isCharged(x.billing_status)).reduce((a, x) => a + Number(x.session_charge || 0), 0)
+    const charged = sumChargedSessions(ss)
     const src = id => { const pt = patientById.get(id); return pt ? (pt.referral_source === 'Other' ? `Other: ${pt.referral_source_other || '—'}` : pt.referral_source || 'Not recorded') : '—' }
     const ref = new Map(); const rg = k => { if (!ref.has(k)) ref.set(k, { k, newP: 0, visits: 0, collected: 0 }); return ref.get(k) }
     patients.filter(x => inR(x.created_at)).forEach(x => rg(src(x.id)).newP++)
     ss.forEach(x => rg(src(x.patient_id)).visits++); pays.forEach(x => { rg(src(x.patient_id)).collected += Number(x.amount) })
     const th = new Map(); ss.forEach(x => { const k = staffById.get(x.therapist_id)?.full_name || '—'; const r = th.get(k) || { k, visits: 0, charged: 0 }; r.visits++; if (isCharged(x.billing_status)) r.charged += Number(x.session_charge || 0); th.set(k, r) })
     return { newPts: patients.filter(x => inR(x.created_at)).length, seen: seen.size, visits: ss.length, collected, charged, avg: seen.size ? Math.round(collected / seen.size) : 0, missed: appts.filter(a => (a.status === 'cancelled' || a.status === 'no_show') && inR(a.scheduled_start)).length, ref: [...ref.values()].sort((a, b) => b.visits - a.visits), th: [...th.values()] }
-  }, [dashPeriod, sessions, payments, patients, appts, patientById, staffById])
+  }, [dashPeriod, sessions, payments, patients, appts, patientById, staffById, clinicSettings?.timezone])
 
   const doctors = useMemo(() => [...new Set(patients.map(x => (x.referring_doctor || '').trim()).filter(Boolean))].sort(), [patients])
   const reportRows = useMemo(() => {
-    const from = new Date(`${rFrom}T00:00`), to = new Date(`${rTo}T23:59:59`)
-    return sessions.filter(x => { const d = new Date(x.session_date); return d >= from && d <= to }).map(x => ({ ...x, pt: patientById.get(x.patient_id), ap: appts.find(a => a.id === x.appointment_id) }))
+    const [from, to] = reportDateRange(rFrom, rTo, clinicSettings?.timezone || 'Asia/Kolkata')
+    return sessions.filter(x => { const d = new Date(x.session_date); return d >= from && d < to }).map(x => ({ ...x, pt: patientById.get(x.patient_id), ap: appts.find(a => a.id === x.appointment_id) }))
       .filter(x => (!rPatient || x.patient_id === rPatient) && (!rDoctor || (x.pt?.referring_doctor || '').trim() === rDoctor))
       .sort((a, b) => new Date(a.session_date) - new Date(b.session_date))
-  }, [sessions, appts, patientById, rFrom, rTo, rPatient, rDoctor])
-  const reportTotal = reportRows.filter(x => isCharged(x.billing_status)).reduce((a, x) => a + Number(x.session_charge || 0), 0)
+  }, [sessions, appts, patientById, rFrom, rTo, rPatient, rDoctor, clinicSettings?.timezone])
+  const reportTotal = sumChargedSessions(reportRows)
 
   function applyReportRange(range) {
     const now=new Date()
@@ -817,9 +793,9 @@ export default function AdminDashboard() {
     if (!Number.isFinite(amt) || amt <= 0) { setPayError('Enter an amount above 0.'); return }
     setPayBusy(true)
     try {
-      const { error } = await supabase.from('payments').insert({ patient_id: f.patient_id, amount: amt, payment_method: f.payment_method, payment_date: new Date(`${f.date}T12:00`).toISOString(), transaction_reference: f.transaction_reference.trim() || null, notes: f.notes.trim() || null, received_by: session.user.id, status: 'completed' })
+      const { error } = await supabase.from('payments').insert({ patient_id: f.patient_id, appointment_id: f.appointment_id || null, amount: amt, payment_method: f.payment_method, payment_date: new Date(`${f.date}T12:00`).toISOString(), transaction_reference: f.transaction_reference.trim() || null, notes: f.notes.trim() || null, received_by: session.user.id, status: 'completed' })
       if (error) throw error
-      setPayForm(null); if (!f.keep) { setActiveTab('payments'); setPayView('payments'); setSearch('') } await loadData(); setNotice('✓ Payment recorded.')
+      setPayForm(null); if (f.afterCompletion) { setUndoStatus(null); if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current) }; if (!f.keep) { setActiveTab('payments'); setPayView('payments'); setSearch('') } await loadData(); setNotice('✓ Payment recorded.')
     } catch (error) { setPayError(error.message || 'Could not save the payment.') }
     finally { setPayBusy(false) }
   }
@@ -834,10 +810,12 @@ export default function AdminDashboard() {
       setNotice('✓ Refund recorded with its payout date and reason.')
       return
     }
-    if (!window.confirm('Void this payment (entered by mistake)?')) return
-    const { error } = await supabase.from('payments').update({ status }).eq('id', x.id)
-    if (error) { setNotice(`Could not update the payment: ${error.message}`); return }
-    setPayments(cur => cur.map(y => y.id === x.id ? { ...y, status } : y))
+    const reason = window.prompt('Reason for voiding this payment (required):')
+    if (reason === null) return
+    if (reason.trim().length < 5) { setNotice('Enter a void reason of at least 5 characters.'); return }
+    const { error } = await supabase.rpc('set_payment_void', {p_payment_id:x.id,p_void_reason:reason.trim()})
+    if (error) { setNotice(`Could not void the payment: ${error.message}`); return }
+    await loadData(); setNotice('✓ Payment voided with reason recorded.')
   }
 
   const pipeline = useMemo(() => {
@@ -1060,8 +1038,9 @@ export default function AdminDashboard() {
     if (error) { setNotice(`Could not update the visit: ${error.message}`); return }
     const updated = data || { ...a, status, cancellation_reason: reason, status_reason: reason }
     setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...updated } : x))
-    setUndoStatus({id:a.id,previousStatus:a.status,previousReason:a.cancellation_reason||null})
-    window.setTimeout(()=>setUndoStatus(current=>current?.id===a.id?null:current),10000)
+    setUndoStatus({kind:'status',id:a.id,previousStatus:a.status,previousReason:a.cancellation_reason||a.status_reason||null})
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    undoTimerRef.current=window.setTimeout(()=>setUndoStatus(current=>current?.id===a.id?null:current),10000)
     if (status === 'confirmed') {
       setNotice('✓ Visit confirmed.')
       const shouldWelcomeFirstVisit = a.status !== 'confirmed'
@@ -1075,12 +1054,14 @@ export default function AdminDashboard() {
     if (!undoStatus) return
     const snapshot=undoStatus
     const restoreReason=['cancelled','no_show'].includes(snapshot.previousStatus)?snapshot.previousReason:null
-    const {data,error}=await supabase.rpc('set_appointment_status',{
-      p_appointment_id:snapshot.id,p_status:snapshot.previousStatus,p_reason:restoreReason,p_override_reason:null
-    })
+    const result = snapshot.kind === 'completed'
+      ? await supabase.rpc('undo_appointment_completion',{p_appointment_id:snapshot.id,p_session_record_id:snapshot.sessionRecordId,p_previous_status:snapshot.previousStatus})
+      : await supabase.rpc('set_appointment_status',{p_appointment_id:snapshot.id,p_status:snapshot.previousStatus,p_reason:restoreReason,p_override_reason:null})
+    const {data,error}=result
     if(error){setNotice(`Could not undo the status change: ${error.message}`);return}
     setAppts(rows=>rows.map(row=>row.id===snapshot.id?{...row,...(data||{}),status:snapshot.previousStatus,cancellation_reason:restoreReason,status_reason:restoreReason}:row))
-    setUndoStatus(null)
+    setUndoStatus(null); if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    await loadData()
     setNotice('✓ Appointment status restored.')
   }
 
@@ -1101,6 +1082,7 @@ export default function AdminDashboard() {
     if (!canCloseVisit(appt) && !(currentRole === 'admin' && cForm.overrideReason)) { setCError('This visit has not started yet. Completion is locked until the scheduled start time.'); return }
     const fee = charge === '' ? null : Number(charge)
     if (fee !== null && (!Number.isFinite(fee) || fee < 0)) { setCError('Charge must be a number, 0 or more.'); return }
+    if (!window.confirm(`Confirm completion?\\n\\nPatient: ${patientById.get(appt.patient_id)?.full_name || 'Patient'}\\nDate: ${fmtDay(appt.scheduled_start)}\\nTime: ${fmtClock(appt.scheduled_start)}\\nCharge: ${fee === null ? 'Not set' : money(fee)}\\nBilling: ${billingLabels[billing_status]}\\n\\nThis will create a completed visit record.`)) return
     setCBusy(true)
     try {
       const { error: statusError } = await supabase.rpc('set_appointment_status', {
@@ -1108,10 +1090,10 @@ export default function AdminDashboard() {
         p_override_reason: cForm.overrideReason || null
       })
       if (statusError) throw statusError
-      const { error } = await supabase.from('session_records').insert({
+      const { data: sessionRecord, error } = await supabase.from('session_records').insert({
         appointment_id: appt.id, patient_id: appt.patient_id, therapist_id: appt.therapist_id || session.user.id,
         session_date: appt.scheduled_start, session_charge: fee, billing_status
-      })
+      }).select('id,created_at').single()
       if (error) {
         await supabase.rpc('set_appointment_status', {
           p_appointment_id: appt.id, p_status: appt.status, p_reason: null, p_override_reason: null
@@ -1119,10 +1101,13 @@ export default function AdminDashboard() {
         throw new Error(error.code === '23505' ? 'This visit is already marked completed.' : error.message)
       }
       setCForm(null)
+      setUndoStatus({kind:'completed',id:appt.id,sessionRecordId:sessionRecord.id,previousStatus:appt.status,previousReason:appt.cancellation_reason||null})
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+      undoTimerRef.current=window.setTimeout(()=>setUndoStatus(current=>current?.id===appt.id?null:current),10000)
       await loadData()
       if (billing_status !== 'waived' && fee > 0) {
         setPayError('')
-        setPayForm({keep: activeTab === 'patients' && !!profileId, patient_id: appt.patient_id, amount: String(fee), payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: `Payment for visit on ${fmtDay(appt.scheduled_start)}`, afterCompletion: true})
+        setPayForm({keep: activeTab === 'patients' && !!profileId, patient_id: appt.patient_id, appointment_id: appt.id, amount: String(fee), payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: `Payment for visit on ${fmtDay(appt.scheduled_start)}`, afterCompletion: true})
         setNotice('✓ Visit completed. Record the payment now or choose Pay later.')
       } else {
         setNotice('✓ Visit marked completed.')
@@ -1416,7 +1401,7 @@ export default function AdminDashboard() {
 
       {activeTab==='reports'&&<>
         <div className="admin-toolbar no-print"><span>Quick range</span>{[['today','Today'],['week','This week'],['month','This month'],['last','Last month'],['custom','Custom']].map(([value,label])=><button key={value} type="button" className="admin-mini" onClick={()=>applyReportRange(value)}>{label}</button>)}</div>
-        {auditRows.length>0&&<><h2 className="rep-h">Recent audit history</h2><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>When</th><th>Record</th><th>Action</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>{auditRows.slice(0,30).map(row=><tr key={row.id}><td>{new Date(row.created_at).toLocaleString('en-IN')}</td><td>{row.entity_type} · {String(row.entity_id||'').slice(0,8)}</td><td>{row.action}</td><td>{row.reason||'—'}</td><td>{staffById.get(row.actor_user_id)?.full_name||'—'}</td></tr>)}</tbody></table></div></>}
+        {auditRows.length>0&&<><h2 className="rep-h">Recent audit history</h2><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>When</th><th>Record</th><th>Action</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>{auditRows.slice(0,30).map(row=><tr key={row.id}><td>{new Date(row.created_at).toLocaleString('en-IN')}</td><td>{row.entity_type} · {String(row.entity_id||'').slice(0,8)}</td><td>{row.action}<small>Before: {row.before_data?JSON.stringify(row.before_data):'—'}</small><small>After: {row.after_data?JSON.stringify(row.after_data):'—'}</small></td><td>{row.reason||'—'}</td><td>{staffById.get(row.actor_user_id)?.full_name||'System / unavailable'}</td></tr>)}</tbody></table></div></>}
         <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><div className="report-patient-filter"><span>Patient</span><PatientSearchSelect patients={patients} value={rPatient} onChange={setRPatient} placeholder="All patients · search name or phone"/></div><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
         <div className="report-sheet">{clinicSettings?.logo_url&&<img className="report-clinic-logo" src={clinicSettings.logo_url} alt={`${clinicSettings.clinic_name} logo`}/>}<h2>{clinicSettings?.clinic_name || 'Clinic'} — visit statement</h2>{clinicSettings?.address&&<p>{clinicSettings.address}{clinicSettings?.phone?` · ${clinicSettings.phone}`:''}{clinicSettings?.registration_number?` · Reg. ${clinicSettings.registration_number}`:''}</p>}<p>{rFrom===rTo?fmtDay(`${rFrom}T00:00`):`${fmtDay(`${rFrom}T00:00`)} to ${fmtDay(`${rTo}T00:00`)}`}{rPatient&&` · ${patientById.get(rPatient)?.full_name}`}{rDoctor&&` · Referred by ${rDoctor}`}</p>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Charge</th></tr></thead><tbody>{reportRows.map(x=><tr key={x.id}><td>{fmtDay(x.session_date)}<small>{fmtClock(x.session_date)}</small></td><td><strong>{x.pt?.full_name||'—'}</strong></td><td>{x.ap?.service_type||'—'}</td><td>{staffById.get(x.therapist_id)?.full_name||'—'}</td><td>{x.billing_status==='waived'?'Waived':money(x.session_charge)}</td></tr>)}{!reportRows.length&&<tr><td colSpan="5" className="admin-empty">No completed visits in this range.</td></tr>}</tbody></table></div>

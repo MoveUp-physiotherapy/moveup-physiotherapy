@@ -135,3 +135,31 @@ begin
   return new;
 end;
 $function$;
+
+create or replace function public.set_payment_void(p_payment_id uuid, p_void_reason text)
+returns public.payments
+language plpgsql
+set search_path = pg_catalog, public, app_private
+as $function$
+declare
+  v_user uuid := auth.uid();
+  v_workspace uuid := app_private.current_workspace_id();
+  v_row public.payments%rowtype;
+begin
+  if not exists (
+    select 1 from public.profiles p
+    where p.id=v_user and p.workspace_id=v_workspace and p.role='admin' and p.is_active
+  ) then raise exception 'Only an active workspace admin can void a payment' using errcode='42501'; end if;
+  if length(trim(coalesce(p_void_reason,''))) < 5 then
+    raise exception 'Enter a void reason of at least 5 characters' using errcode='22023';
+  end if;
+  perform set_config('app.audit_reason',trim(p_void_reason),true);
+  update public.payments set status='void',notes=concat_ws(E'\\n',nullif(notes,''),'Void reason: '||trim(p_void_reason))
+  where id=p_payment_id and workspace_id=v_workspace and status='completed'
+  returning * into v_row;
+  if not found then raise exception 'Payment not found or is not voidable' using errcode='P0002'; end if;
+  return v_row;
+end;
+$function$;
+revoke all on function public.set_payment_void(uuid,text) from public;
+grant execute on function public.set_payment_void(uuid,text) to authenticated;
