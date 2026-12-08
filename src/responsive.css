@@ -264,3 +264,7 @@ input,select,textarea,button{max-width:100%}
 @media(prefers-reduced-motion:reduce){
   .admin-sidebar,.admin-sidebar-backdrop,.patient-calendar-day{transition:none!important}
 }
+
+/* B3: appointments toolbar uses a search row and a separate action row. */
+@media(min-width:761px){.admin-toolbar:has(.monthly-toolbar-month){display:grid;grid-template-columns:minmax(280px,1fr) auto auto auto auto;align-items:center;gap:10px}.admin-toolbar:has(.monthly-toolbar-month) .admin-search{grid-column:1/-1;width:100%;max-width:none}.admin-toolbar:has(.monthly-toolbar-month)>button{min-height:42px;white-space:nowrap}.admin-toolbar:has(.monthly-toolbar-month) .monthly-toolbar-month{white-space:nowrap}}
+@media(max-width:760px){.admin-toolbar:has(.monthly-toolbar-month){display:flex;flex-wrap:wrap;align-items:stretch}.admin-toolbar:has(.monthly-toolbar-month) .admin-search{flex:1 1 100%;width:100%;max-width:none}.admin-toolbar:has(.monthly-toolbar-month) .appt-filter{flex:1 1 145px}.admin-toolbar:has(.monthly-toolbar-month)>button{flex:1 1 180px;min-height:44px;white-space:normal;line-height:1.25}.admin-toolbar:has(.monthly-toolbar-month) .monthly-toolbar-month{flex:1 1 120px;min-width:0}}
