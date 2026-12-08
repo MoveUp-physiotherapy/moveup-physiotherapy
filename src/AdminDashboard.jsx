@@ -1153,7 +1153,7 @@ export default function AdminDashboard() {
       <img src={moveupLogo} alt="MoveUp Physiotherapy"/>
       <span className="admin-eyebrow">MANAGEMENT</span>
       <button className={activeTab==='dashboard'?'selected':''} onClick={()=>goTab('dashboard')}><LayoutDashboard size={18}/> Dashboard</button>
-      <button className={activeTab==='requests'?'selected':''} onClick={()=>goTab('requests')}><ClipboardList size={18}/> Bookings <b>{pendingCount}</b></button>
+      <button className={activeTab==='patients'&&stageFilter==='new_requests'?'selected':''} onClick={()=>{setStageFilter('new_requests');goTab('patients')}}><ClipboardList size={18}/> New requests {pendingCount>0&&<b>{pendingCount}</b>}</button>
       <button className={activeTab==='appointments'?'selected':''} onClick={()=>goTab('appointments')}><CalendarDays size={18}/> Appointments <b>{openAppts}</b></button>
       <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients</button>
       <button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>
@@ -1311,20 +1311,10 @@ export default function AdminDashboard() {
         <div className="admin-toolbar"><button type="button" className="admin-primary admin-add" onClick={()=>openForm(null)}><Plus size={16}/> Add patient</button></div>
         <div className="stage-bar" role="tablist" aria-label="Patient stage">
           <button type="button" className={stageFilter==='all'?'stage-chip on':'stage-chip'} onClick={()=>setStageFilter('all')}>All patients <b>{stageCounts.all}</b></button>
+          <button type="button" className={stageFilter==='new_requests'?'stage-chip on':'stage-chip'} onClick={()=>setStageFilter('new_requests')}>New requests <b>{pendingCount}</b></button>
           {stageOrder.map(k=><button key={k} type="button" className={stageFilter===k?'stage-chip on':'stage-chip'} onClick={()=>setStageFilter(k)}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}
         </div>
-        <div className="admin-table-wrap"><table className="admin-table">
-          <thead><tr><th>Patient</th><th>Stage</th><th>Next visit</th><th>Last visit</th><th>Visits done</th><th>Balance</th><th>Action</th></tr></thead>
-          <tbody>{stageRows.map(x=><tr key={x.id}>
-            <td><button type="button" className="linklike" onClick={()=>openProfile(x.id)}>{x.full_name||'—'}</button><small>{x.phone}</small>{x.overdue>0&&<small className="due">{x.overdue} past visit not closed. Mark completed or no-show.</small>}</td>
-            <td><span className={`admin-status s-${x.stage}`}>{stageLabels[x.stage]}</span></td>
-            <td>{x.next?<>{fmtDay(x.next.scheduled_start)}<small>{fmtClock(x.next.scheduled_start)}</small></>:'—'}</td>
-            <td>{x.last?fmtDay(x.last):'—'}</td>
-            <td>{x.done}</td>
-            <td>{x.due>0?<strong className="due">{money(x.due)}</strong>:x.due<0?`${money(-x.due)} advance`:'—'}</td>
-            <td><div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openEdit(x)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openMsg(x,x.stage==='scheduled'&&x.next?'firstVisit':x.stage==='inactive'?'followup':'thanks',x.next)}>WhatsApp</button></div></td>
-          </tr>)}{!stageRows.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading patients…':'No patients in this stage. Register new patients here or review website requests in New requests.'}</td></tr>}</tbody>
-        </table></div>
+        {stageFilter==='new_requests'?<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Name / phone</th><th>Area</th><th>Service</th><th>Preferred date</th><th>Received</th><th>Status</th><th>Action</th></tr></thead><tbody>{reqRows.map(row=><tr key={row.id}><td><strong>{row.patient_name}</strong><small className="nowrap">{row.phone}{row.whatsapp_consent?' · WhatsApp OK':''}</small></td><td>{row.area||'—'}</td><td>{row.service||'—'}</td><td>{row.preferred_date||'—'}</td><td>{dateLabel(row.created_at)}</td><td><span className={`admin-status ${row.status==='pending'?'requested':row.status==='contacted'?'s-scheduled':row.status==='confirmed'?'completed':'cancelled'}`}>{reqLabels[row.status]||row.status}</span></td><td>{row.status==='pending'||row.status==='contacted'?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openForm(row)}>Register patient</button>{row.status==='pending'&&<button type="button" className="admin-mini" onClick={()=>updateStatus(row,'contacted')}>Mark contacted</button>}<button type="button" className="admin-mini danger" onClick={()=>{if(window.confirm('Dismiss this request?'))updateStatus(row,'cancelled')}}>Dismiss</button></div>:row.status==='confirmed'?'✓ In Patients':'—'}</td></tr>)}{!reqRows.length&&<tr><td colSpan="7" className="admin-empty">No new website requests.</td></tr>}</tbody></table></div>:TABLE}
       </>}
 
 
@@ -1343,7 +1333,7 @@ export default function AdminDashboard() {
       </div>{settingsError&&<div className="admin-error">{settingsError}</div>}<div className="pf-actions"><button className="admin-primary" disabled={settingsBusy}>{settingsBusy?'Saving…':'Save clinic settings'}</button></div></form><p className="monthly-setup-note">Custom domains require a domain you control, DNS access and Cloudflare domain setup; this form does not connect a domain.</p></section>}
 
       {activeTab==='dashboard'&&<>
-        <div className="stage-bar"><button type="button" className="stage-chip" onClick={()=>{setReqFilter('open');goTab('requests')}}>New requests <b>{pendingCount}</b></button>{stageOrder.map(k=><button key={k} type="button" className="stage-chip" onClick={()=>{setStageFilter(k);goTab('patients')}}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}</div>
+        <div className="stage-bar"><button type="button" className="stage-chip" onClick={()=>{setStageFilter('new_requests');goTab('patients')}}>New requests <b>{pendingCount}</b></button>{stageOrder.map(k=><button key={k} type="button" className="stage-chip" onClick={()=>{setStageFilter(k);goTab('patients')}}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}</div>
         {birthdaysToday.length>0&&<div className="bday"><strong>🎂 Birthdays today</strong>{birthdaysToday.map(x=><span key={x.id}>{x.full_name} <button type="button" className="admin-mini primary" onClick={()=>openMsg(x,'birthday')}>Send wishes</button></span>)}</div>}
         <div className="admin-toolbar"><select className="appt-filter first" value={dashPeriod} onChange={e=>setDashPeriod(e.target.value)} aria-label="Period">{Object.entries(periodOptions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
         <div className="kpi-grid">{[['New patients',dash.newPts],['Patients seen',dash.seen],['Visits completed',dash.visits],['Collected',money(dash.collected)],['Charged for visits',money(dash.charged)],['Outstanding (all time)',money(totalDue)],['Collected per patient seen',money(dash.avg)],['Cancelled / no-show',dash.missed]].map(([l,v])=><article key={l} className="kpi"><small>{l}</small><strong>{v}</strong></article>)}</div>
