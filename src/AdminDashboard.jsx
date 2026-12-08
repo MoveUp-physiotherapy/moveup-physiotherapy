@@ -1106,7 +1106,7 @@ export default function AdminDashboard() {
           <td>{a.service_type}</td>
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
           <td>{a.visit_address}</td>
-          <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='completed'&&sr&&<small>₹{sr.session_charge??'—'} · {billingLabels[sr.billing_status]||sr.billing_status}</small>}{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
+          <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='completed'&&sr&&<small>₹{sr.session_charge??'—'} · {billingLabels[sr.billing_status]||sr.billing_status}</small>}{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}{a.status==='no_show'&&a.status_reason&&<small>{a.status_reason}</small>}</td>
           <td>{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" disabled={notStarted&&currentRole!=='admin'} title={notStarted?'Visit has not started yet. Admin override requires a reason.':''} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'cancelled')}>Cancel</button><button type="button" className="admin-mini danger" disabled={new Date(a.scheduled_start)>new Date()&&currentRole!=='admin'} title={new Date(a.scheduled_start)>new Date()?'Visit has not started yet. Admin override requires a reason.':''} onClick={()=>changeStatus(a,'no_show')}>No-show</button></div>:'—'}</td>
         </tr>})}{!filteredAppts.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading visits…':'No visits here yet. Add new appointments from the Bookings tab.'}</td></tr>}</tbody>
       </table></div>}
@@ -1191,7 +1191,7 @@ export default function AdminDashboard() {
           <td>{fmtDay(a.scheduled_start)}<small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
           <td>{a.service_type}<small>{a.visit_address}</small></td>
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
-          <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
+          <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}{a.status==='no_show'&&a.status_reason&&<small>{a.status_reason}</small>}</td>
           <td>{sr?(sr.billing_status==='waived'?'Waived':money(sr.session_charge)):'—'}</td>
           <td className="no-print">{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" disabled={notStarted&&currentRole!=='admin'} title={notStarted?'Visit has not started yet. Admin override requires a reason.':''} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button></div>:'—'}</td>
         </tr>})}{!prof.myAppts.length&&<tr><td colSpan="6" className="admin-empty">No visits yet. Add the appointment from the Bookings tab.</td></tr>}</tbody></table></div>
