@@ -297,6 +297,8 @@ input,select,textarea,button{max-width:100%}
   .today-visits-screen{gap:10px}
   .today-visits-heading{align-items:stretch;flex-direction:column;padding:14px;gap:12px}
   .today-visits-heading h2{font-size:20px}
+  .today-header-actions{width:100%;display:grid;grid-template-columns:1fr;justify-content:stretch}
+  .today-header-actions .admin-mini{width:100%;min-height:46px}
   .today-therapist-filter{min-width:0;width:100%}
   .today-route-link{width:100%;min-height:46px}
   .today-visit-card{padding:14px;border-radius:12px}
