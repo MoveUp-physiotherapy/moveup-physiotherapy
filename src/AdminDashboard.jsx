@@ -273,6 +273,8 @@ export default function AdminDashboard() {
   const [cBusy, setCBusy] = useState(false)
   const [cError, setCError] = useState('')
   const [payments, setPayments] = useState([])
+  const [auditRows, setAuditRows] = useState([])
+  const [clinicSettings, setClinicSettings] = useState(null)
   const [msg, setMsg] = useState(null)
   const [reqFilter, setReqFilter] = useState('open')
   const [profileId, setProfileId] = useState(null)
@@ -319,7 +321,7 @@ export default function AdminDashboard() {
     if (!supabase || !session) return
     setDataBusy(true); setNotice('')
     try {
-      const [bk, pt, ap, se, st, pm, ld, vs] = await Promise.all([
+      const [bk, pt, ap, se, st, pm, ld, vs, cs, au] = await Promise.all([
         supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200),
         supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500),
         supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000),
@@ -327,7 +329,9 @@ export default function AdminDashboard() {
         supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true),
         supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000),
         supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000),
-        supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000)
+        supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000),
+        supabase.from('clinic_settings').select('*').maybeSingle(),
+        supabase.from('workspace_audit_log').select('*').order('created_at', { ascending: false }).limit(100)
       ])
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
@@ -339,6 +343,8 @@ export default function AdminDashboard() {
       if (pm.error) { setPayments([]); problems.push(`payments (${pm.error.message})`) } else setPayments(pm.data || [])
       if (ld.error) { setLeaveDays([]); problems.push(`patient leave days (${ld.error.message})`) } else setLeaveDays(ld.data || [])
       if (vs.error) { setVisitSchedules([]); problems.push(`monthly schedules (${vs.error.message})`) } else setVisitSchedules(vs.data || [])
+      if (!cs.error) setClinicSettings(cs.data || null)
+      if (!au.error) setAuditRows(au.data || [])
       if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
     } catch (error) {
       setNotice(error.message || 'Could not load dashboard data.')
@@ -1074,7 +1080,7 @@ export default function AdminDashboard() {
             {sidebarOpen ? <X size={21}/> : <Menu size={21}/>}
           </button>
           <div>
-            <span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY</span>
+            <span className="admin-eyebrow">{clinicSettings?.clinic_name || 'MOVEUP PHYSIOTHERAPY'}</span>
             <h1>{prof?prof.pt.full_name:titles[activeTab]}</h1>
             <p>Hello {greetingName || 'MoveUp Team'}!</p>
           </div>
@@ -1278,12 +1284,14 @@ export default function AdminDashboard() {
           </table></div>
         </div>
 
+        {dailyRefundedRows.length>0&&<div className="daily-transactions"><div className="daily-section-title"><h3>Refunds paid out on this date</h3><span>{dailyRefundedRows.length} refunds · {money(dailyRefundedAmount)}</span></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Refund time</th><th>Patient</th><th>Amount</th><th>Reason</th><th>Recorded by</th></tr></thead><tbody>{dailyRefundedRows.map(x=><tr key={x.id}><td>{fmtClock(x.refunded_at)}</td><td>{patientById.get(x.patient_id)?.full_name||'—'}</td><td>{money(x.amount)}</td><td>{x.refund_reason||'—'}</td><td>{staffById.get(x.refunded_by)?.full_name||'—'}</td></tr>)}</tbody></table></div></div>}
         <div className="daily-close-total"><span>Successful receipts recorded on this date</span><strong>{money(dailyCollected)}</strong></div>
         <div className="daily-accounting-note"><strong>Accounting note:</strong> Payments received are based on payment date and include only entries currently marked “completed”. Session charges are based on completed visit date and include billed + unbilled visits; waived and package-covered visits are excluded from charges. These figures can differ when patients pay later or pay an advance. Refunded and void entries are shown separately. The current database stores the original payment date but not the date a refund was issued, so this report cannot yet show the actual cash-out date of refunds.</div>
         <div className="daily-print-footer"><span>Generated {new Date().toLocaleString('en-IN')}</span><span>MoveUp Physiotherapy · Ahmedabad</span></div>
       </section>}
 
       {activeTab==='reports'&&<>
+        {auditRows.length>0&&<><h2 className="rep-h">Recent audit history</h2><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>When</th><th>Record</th><th>Action</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>{auditRows.slice(0,30).map(row=><tr key={row.id}><td>{new Date(row.created_at).toLocaleString('en-IN')}</td><td>{row.entity_type} · {String(row.entity_id||'').slice(0,8)}</td><td>{row.action}</td><td>{row.reason||'—'}</td><td>{staffById.get(row.actor_user_id)?.full_name||'—'}</td></tr>)}</tbody></table></div></>}
         <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><div className="report-patient-filter"><span>Patient</span><PatientSearchSelect patients={patients} value={rPatient} onChange={setRPatient} placeholder="All patients · search name or phone"/></div><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
         <div className="report-sheet"><h2>MoveUp Physiotherapy — visit statement</h2><p>{rFrom===rTo?fmtDay(`${rFrom}T00:00`):`${fmtDay(`${rFrom}T00:00`)} to ${fmtDay(`${rTo}T00:00`)}`}{rPatient&&` · ${patientById.get(rPatient)?.full_name}`}{rDoctor&&` · Referred by ${rDoctor}`}</p>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Charge</th></tr></thead><tbody>{reportRows.map(x=><tr key={x.id}><td>{fmtDay(x.session_date)}<small>{fmtClock(x.session_date)}</small></td><td><strong>{x.pt?.full_name||'—'}</strong></td><td>{x.ap?.service_type||'—'}</td><td>{staffById.get(x.therapist_id)?.full_name||'—'}</td><td>{x.billing_status==='waived'?'Waived':money(x.session_charge)}</td></tr>)}{!reportRows.length&&<tr><td colSpan="5" className="admin-empty">No completed visits in this range.</td></tr>}</tbody></table></div>
