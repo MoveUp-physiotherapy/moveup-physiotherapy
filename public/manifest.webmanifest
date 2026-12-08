@@ -1,0 +1,25 @@
+{
+  "name": "MoveUp Physiotherapy",
+  "short_name": "MoveUp",
+  "description": "MoveUp home-visit physiotherapy team workspace",
+  "start_url": "/#admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f6f2",
+  "theme_color": "#123d35",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/moveup-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/moveup-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
