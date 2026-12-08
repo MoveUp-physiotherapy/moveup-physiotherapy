@@ -71,3 +71,42 @@
 @media(max-width:520px){.admin-stats{grid-template-columns:1fr}.admin-top h1{font-size:26px}.admin-card{padding:26px}.admin-shell{padding:16px}}
 
 .admin-success{background:#eaf6ef;color:#286b4b;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.5;margin:14px 0}.admin-text-button{display:block;width:100%;border:0;background:transparent;color:#287b6a;font:inherit;font-size:13px;font-weight:700;cursor:pointer;margin:16px 0 0;padding:8px}
+
+
+/* Pre-sale dashboard legibility and persistent desktop navigation */
+.admin-app {
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+.admin-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  align-self: start;
+  overscroll-behavior: contain;
+}
+.admin-app .admin-table td small,
+.admin-app .admin-footnote,
+.admin-app .admin-toolbar,
+.admin-app .admin-top p,
+.admin-app .admin-stats small {
+  color: #586a61;
+}
+.admin-app .admin-search input::placeholder {
+  color: #65776e;
+  opacity: 1;
+}
+.admin-app .admin-mini:focus-visible,
+.admin-app .admin-primary:focus-visible,
+.admin-app .admin-table button:focus-visible {
+  outline: 3px solid #267d6b;
+  outline-offset: 2px;
+}
+@media (max-width: 850px) {
+  .admin-sidebar {
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+}
