@@ -277,6 +277,10 @@ export default function AdminDashboard() {
   const [payments, setPayments] = useState([])
   const [auditRows, setAuditRows] = useState([])
   const [clinicSettings, setClinicSettings] = useState(null)
+  const [workspaceId, setWorkspaceId] = useState('')
+  const [settingsForm, setSettingsForm] = useState(null)
+  const [settingsBusy, setSettingsBusy] = useState(false)
+  const [settingsError, setSettingsError] = useState('')
   const [msg, setMsg] = useState(null)
   const [reqFilter, setReqFilter] = useState('open')
   const [profileId, setProfileId] = useState(null)
@@ -319,6 +323,20 @@ export default function AdminDashboard() {
     return () => { alive = false; listener?.subscription?.unsubscribe() }
   }, [])
 
+  async function saveClinicSettings(e) {
+    e.preventDefault()
+    if (!workspaceId) { setSettingsError('Workspace could not be identified. Sign out and sign in again.'); return }
+    const f = settingsForm || {}
+    if (!String(f.clinic_name || '').trim()) { setSettingsError('Enter the clinic name.'); return }
+    const fee = Number(f.default_session_fee || 0), buffer = Number(f.travel_buffer_minutes ?? 30), slot = Number(f.slot_length_minutes || 60)
+    if (![fee,buffer,slot].every(Number.isFinite) || fee < 0 || buffer < 0 || buffer > 240 || slot < 10 || slot > 240) { setSettingsError('Check the fee, travel buffer (0–240 min), and slot length (10–240 min).'); return }
+    setSettingsBusy(true); setSettingsError('')
+    const payload = { workspace_id:workspaceId, clinic_name:String(f.clinic_name).trim(), logo_url:String(f.logo_url||'').trim()||null, primary_colour:f.primary_colour||'#173f38', address:String(f.address||'').trim()||null, phone:String(f.phone||'').trim()||null, registration_number:String(f.registration_number||'').trim()||null, currency_code:f.currency_code||'INR', timezone:f.timezone||'Asia/Kolkata', slot_length_minutes:slot, default_session_fee:fee, travel_buffer_minutes:buffer, working_hours:f.working_hours||{} }
+    try { const {data,error}=await supabase.from('clinic_settings').upsert(payload,{onConflict:'workspace_id'}).select('*').single(); if(error) throw error; setClinicSettings(data); setSettingsForm(data); setNotice('✓ Clinic settings saved.') }
+    catch(error) { setSettingsError(error.message||'Could not save clinic settings.') }
+    finally { setSettingsBusy(false) }
+  }
+
   const loadData = useCallback(async () => {
     if (!supabase || !session) return
     setDataBusy(true); setNotice('')
@@ -356,12 +374,13 @@ export default function AdminDashboard() {
   useEffect(() => {
     if (!session || !supabase) return
     let alive = true
-    supabase.from('profiles').select('role, full_name, greeting_name, is_active').eq('id', session.user.id).maybeSingle()
+    supabase.from('profiles').select('role, full_name, greeting_name, is_active, workspace_id').eq('id', session.user.id).maybeSingle()
       .then(({ data, error }) => {
         if (!alive) return
         if (error) { setGreetingName(''); setAuthError(error.message); setAdminVerified(false); return }
         if (data?.is_active === true && ['admin', 'physiotherapist'].includes(data.role)) {
           setGreetingName(data.greeting_name || data.full_name || 'MoveUp Team')
+          setWorkspaceId(data.workspace_id || '')
           setCurrentRole(data.role)
           setAdminVerified(true)
           setAuthError('')
@@ -1131,7 +1150,7 @@ export default function AdminDashboard() {
     const pipe = pipeline.find(x => x.id === inProfile.id)
     prof = { pt: inProfile, stage: pipe?.stage || 'new', next: pipe?.next || null, myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(a => a.status === 'cancelled' || a.status === 'no_show').length }
   }
-  const titles = { dashboard: 'Dashboard', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports' }
+  const titles = { dashboard: 'Dashboard', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports', settings: 'Clinic settings' }
   const recordCount = activeTab === 'requests' ? reqRows.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
   const placeholders = { requests: 'Search booking name, phone, area or service', patients: 'Search patient name, phone or address', appointments: 'Search patient name, phone, service or therapist', payments: 'Search patient name or phone' }
   const noticeOk = notice.startsWith('✓')
@@ -1154,6 +1173,7 @@ export default function AdminDashboard() {
       <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients</button>
       <button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>
       <button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>
+      {currentRole==='admin'&&<button className={activeTab==='settings'?'selected':''} onClick={()=>{setSettingsForm(clinicSettings||{clinic_name:'',primary_colour:'#173f38',currency_code:'INR',timezone:'Asia/Kolkata',slot_length_minutes:60,default_session_fee:0,travel_buffer_minutes:30,working_hours:{}});setSettingsError('');goTab('settings')}}>Clinic settings</button>}
       <a href="/">View public website ↗</a>
       <button className="admin-logout" onClick={signOut}><LogOut size={17}/> Sign out</button>
     </aside>
@@ -1323,6 +1343,20 @@ export default function AdminDashboard() {
       </>}
 
 
+      {activeTab==='settings'&&currentRole==='admin'&&<section className="admin-card clinic-settings-card"><h2>Clinic identity and defaults</h2><p>These details belong to the signed-in workspace and are used in the dashboard and printable reports.</p><form onSubmit={saveClinicSettings}><div className="pf-grid">
+        <label>Clinic / practice name<input required maxLength="120" value={settingsForm?.clinic_name||''} onChange={e=>setSettingsForm(v=>({...v,clinic_name:e.target.value}))}/></label>
+        <label>Logo URL<input type="url" placeholder="https://…" value={settingsForm?.logo_url||''} onChange={e=>setSettingsForm(v=>({...v,logo_url:e.target.value}))}/></label>
+        <label>Primary colour<input type="color" value={settingsForm?.primary_colour||'#173f38'} onChange={e=>setSettingsForm(v=>({...v,primary_colour:e.target.value}))}/></label>
+        <label>Phone<input type="tel" value={settingsForm?.phone||''} onChange={e=>setSettingsForm(v=>({...v,phone:e.target.value}))}/></label>
+        <label className="pf-wide">Clinic address<input value={settingsForm?.address||''} onChange={e=>setSettingsForm(v=>({...v,address:e.target.value}))}/></label>
+        <label>Registration number<input value={settingsForm?.registration_number||''} onChange={e=>setSettingsForm(v=>({...v,registration_number:e.target.value}))}/></label>
+        <label>Currency<select value={settingsForm?.currency_code||'INR'} onChange={e=>setSettingsForm(v=>({...v,currency_code:e.target.value}))}><option value="INR">INR — Indian Rupee</option><option value="USD">USD — US Dollar</option><option value="GBP">GBP — Pound Sterling</option><option value="AED">AED — UAE Dirham</option></select></label>
+        <label>Timezone<select value={settingsForm?.timezone||'Asia/Kolkata'} onChange={e=>setSettingsForm(v=>({...v,timezone:e.target.value}))}><option value="Asia/Kolkata">India — Asia/Kolkata</option><option value="Asia/Dubai">UAE — Asia/Dubai</option><option value="Europe/London">UK — Europe/London</option><option value="America/New_York">US Eastern — America/New_York</option></select></label>
+        <label>Default session fee<input type="number" min="0" step="0.01" value={settingsForm?.default_session_fee??0} onChange={e=>setSettingsForm(v=>({...v,default_session_fee:e.target.value}))}/></label>
+        <label>Appointment slot length (minutes)<input type="number" min="10" max="240" step="5" value={settingsForm?.slot_length_minutes??60} onChange={e=>setSettingsForm(v=>({...v,slot_length_minutes:e.target.value}))}/></label>
+        <label>Travel buffer (minutes)<input type="number" min="0" max="240" step="5" value={settingsForm?.travel_buffer_minutes??30} onChange={e=>setSettingsForm(v=>({...v,travel_buffer_minutes:e.target.value}))}/></label>
+      </div>{settingsError&&<div className="admin-error">{settingsError}</div>}<div className="pf-actions"><button className="admin-primary" disabled={settingsBusy}>{settingsBusy?'Saving…':'Save clinic settings'}</button></div></form><p className="monthly-setup-note">Custom domains require a domain you control, DNS access and Cloudflare domain setup; this form does not connect a domain.</p></section>}
+
       {activeTab==='dashboard'&&<>
         <div className="stage-bar"><button type="button" className="stage-chip" onClick={()=>{setReqFilter('open');goTab('requests')}}>New requests <b>{pendingCount}</b></button>{stageOrder.map(k=><button key={k} type="button" className="stage-chip" onClick={()=>{setStageFilter(k);goTab('patients')}}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}</div>
         {birthdaysToday.length>0&&<div className="bday"><strong>🎂 Birthdays today</strong>{birthdaysToday.map(x=><span key={x.id}>{x.full_name} <button type="button" className="admin-mini primary" onClick={()=>openMsg(x,'birthday')}>Send wishes</button></span>)}</div>}
@@ -1340,8 +1374,8 @@ export default function AdminDashboard() {
 
       {activeTab==='payments'&&payView==='daily'&&<section className="daily-close-sheet">
         <div className="daily-close-heading">
-          <div><span className="admin-eyebrow">MOVEUP PHYSIOTHERAPY · CASHBOOK</span><h2>Daily collections</h2><p>{new Date(`${dailyDate}T00:00:00`).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p></div>
-          <div className="daily-close-brand">MOVEUP <small>PHYSIOTHERAPY</small></div>
+          <div><span className="admin-eyebrow">{clinicSettings?.clinic_name || 'Clinic'} · CASHBOOK</span><h2>Daily collections</h2><p>{new Date(`${dailyDate}T00:00:00`).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p></div>
+          <div className="daily-close-brand">{clinicSettings?.clinic_name || 'Clinic'}</div>
         </div>
         <div className="daily-kpi-grid">
           <article className="daily-kpi daily-kpi-primary"><small>Payments received</small><strong>{money(dailyCollected)}</strong><span>{dailyCompletedRows.length} successful {dailyCompletedRows.length===1?'receipt':'receipts'}</span></article>
@@ -1376,15 +1410,15 @@ export default function AdminDashboard() {
 
         {dailyRefundedRows.length>0&&<div className="daily-transactions"><div className="daily-section-title"><h3>Refunds paid out on this date</h3><span>{dailyRefundedRows.length} refunds · {money(dailyRefundedAmount)}</span></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Refund time</th><th>Patient</th><th>Amount</th><th>Reason</th><th>Recorded by</th></tr></thead><tbody>{dailyRefundedRows.map(x=><tr key={x.id}><td>{fmtClock(x.refunded_at)}</td><td>{patientById.get(x.patient_id)?.full_name||'—'}</td><td>{money(x.amount)}</td><td>{x.refund_reason||'—'}</td><td>{staffById.get(x.refunded_by)?.full_name||'—'}</td></tr>)}</tbody></table></div></div>}
         <div className="daily-close-total"><span>Successful receipts recorded on this date</span><strong>{money(dailyCollected)}</strong></div>
-        <div className="daily-accounting-note"><strong>Accounting note:</strong> Payments received are based on payment date and include only entries currently marked “completed”. Session charges are based on completed visit date and include billed + unbilled visits; waived and package-covered visits are excluded from charges. These figures can differ when patients pay later or pay an advance. Refunded and void entries are shown separately. The current database stores the original payment date but not the date a refund was issued, so this report cannot yet show the actual cash-out date of refunds.</div>
-        <div className="daily-print-footer"><span>Generated {new Date().toLocaleString('en-IN')}</span><span>MoveUp Physiotherapy · Ahmedabad</span></div>
+        <div className="daily-accounting-note"><strong>Accounting note:</strong> Payments received are based on payment date and include only entries currently marked “completed”. Session charges are based on completed visit date and include billed + unbilled visits; waived and package-covered visits are excluded from charges. These figures can differ when patients pay later or pay an advance. Refunded and void entries are shown separately. Refunds are listed by their recorded refund timestamp, not by the original payment date.</div>
+        <div className="daily-print-footer"><span>Generated {new Date().toLocaleString('en-IN')}</span><span>{clinicSettings?.clinic_name || 'Clinic'}{clinicSettings?.address?` · ${clinicSettings.address}`:''}{clinicSettings?.phone?` · ${clinicSettings.phone}`:''}</span></div>
       </section>}
 
       {activeTab==='reports'&&<>
         <div className="admin-toolbar no-print"><span>Quick range</span>{[['today','Today'],['week','This week'],['month','This month'],['last','Last month'],['custom','Custom']].map(([value,label])=><button key={value} type="button" className="admin-mini" onClick={()=>applyReportRange(value)}>{label}</button>)}</div>
         {auditRows.length>0&&<><h2 className="rep-h">Recent audit history</h2><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>When</th><th>Record</th><th>Action</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>{auditRows.slice(0,30).map(row=><tr key={row.id}><td>{new Date(row.created_at).toLocaleString('en-IN')}</td><td>{row.entity_type} · {String(row.entity_id||'').slice(0,8)}</td><td>{row.action}</td><td>{row.reason||'—'}</td><td>{staffById.get(row.actor_user_id)?.full_name||'—'}</td></tr>)}</tbody></table></div></>}
         <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><div className="report-patient-filter"><span>Patient</span><PatientSearchSelect patients={patients} value={rPatient} onChange={setRPatient} placeholder="All patients · search name or phone"/></div><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
-        <div className="report-sheet"><h2>MoveUp Physiotherapy — visit statement</h2><p>{rFrom===rTo?fmtDay(`${rFrom}T00:00`):`${fmtDay(`${rFrom}T00:00`)} to ${fmtDay(`${rTo}T00:00`)}`}{rPatient&&` · ${patientById.get(rPatient)?.full_name}`}{rDoctor&&` · Referred by ${rDoctor}`}</p>
+        <div className="report-sheet">{clinicSettings?.logo_url&&<img className="report-clinic-logo" src={clinicSettings.logo_url} alt={`${clinicSettings.clinic_name} logo`}/>}<h2>{clinicSettings?.clinic_name || 'Clinic'} — visit statement</h2>{clinicSettings?.address&&<p>{clinicSettings.address}{clinicSettings?.phone?` · ${clinicSettings.phone}`:''}{clinicSettings?.registration_number?` · Reg. ${clinicSettings.registration_number}`:''}</p>}<p>{rFrom===rTo?fmtDay(`${rFrom}T00:00`):`${fmtDay(`${rFrom}T00:00`)} to ${fmtDay(`${rTo}T00:00`)}`}{rPatient&&` · ${patientById.get(rPatient)?.full_name}`}{rDoctor&&` · Referred by ${rDoctor}`}</p>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Charge</th></tr></thead><tbody>{reportRows.map(x=><tr key={x.id}><td>{fmtDay(x.session_date)}<small>{fmtClock(x.session_date)}</small></td><td><strong>{x.pt?.full_name||'—'}</strong></td><td>{x.ap?.service_type||'—'}</td><td>{staffById.get(x.therapist_id)?.full_name||'—'}</td><td>{x.billing_status==='waived'?'Waived':money(x.session_charge)}</td></tr>)}{!reportRows.length&&<tr><td colSpan="5" className="admin-empty">No completed visits in this range.</td></tr>}</tbody></table></div>
         <p className="rep-total"><strong>{reportRows.length}</strong> visits · Total charged <strong>{money(reportTotal)}</strong></p></div>
       </>}
