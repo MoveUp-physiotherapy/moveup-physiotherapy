@@ -110,3 +110,48 @@
     overflow: visible;
   }
 }
+
+
+/* Compact, keyboard-accessible appointment action menu and stable date/phone columns */
+.admin-table .appt-when,
+.admin-table .appt-when strong,
+.admin-table .nowrap {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.appt-more {
+  position: relative;
+  display: inline-block;
+}
+.appt-more > summary {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 36px;
+  border: 1px solid #dce5df;
+  border-radius: 9px;
+  background: #fff;
+  color: #24483e;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  list-style: none;
+}
+.appt-more > summary::-webkit-details-marker { display: none; }
+.appt-more > div {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 5px);
+  right: 0;
+  min-width: 132px;
+  padding: 7px;
+  display: grid;
+  gap: 5px;
+  background: #fff;
+  border: 1px solid #dce5df;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(19,47,39,.14);
+}
+.appt-more > div .admin-mini { justify-content: flex-start; width: 100%; }
+.appt-more > summary:focus-visible { outline: 3px solid #267d6b; outline-offset: 2px; }
