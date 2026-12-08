@@ -19,5 +19,5 @@ export function ordinalDay(value) {
   const day = Math.max(1, Math.floor(Number(value) || 1))
   const lastTwo = day % 100
   const suffix = lastTwo >= 11 && lastTwo <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[day % 10] || 'th')
-  return \`\${day}\${suffix}\`
+  return String(day) + suffix
 }
