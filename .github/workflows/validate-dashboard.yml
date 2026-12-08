@@ -1,0 +1,19 @@
+name: Validate MoveUp dashboard
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [pre-sale-hardening-2026-12-08]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
