@@ -252,6 +252,7 @@ export default function AdminDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
+  const [undoStatus, setUndoStatus] = useState(null)
   const [pForm, setPForm] = useState(null)
   const [pBusy, setPBusy] = useState(false)
   const [pError, setPError] = useState('')
@@ -987,6 +988,8 @@ export default function AdminDashboard() {
     const { error } = await supabase.from('appointments').update(patch).eq('id', a.id)
     if (error) { setNotice(`Could not update the visit: ${error.message}`); return }
     setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...patch } : x))
+    setUndoStatus({id:a.id,previousStatus:a.status,previousReason:a.cancellation_reason||null})
+    window.setTimeout(()=>setUndoStatus(current=>current?.id===a.id?null:current),10000)
     if (status === 'confirmed') {
       setNotice('✓ Visit confirmed.')
       if (shouldWelcomeFirstVisit) {
@@ -994,6 +997,20 @@ export default function AdminDashboard() {
         if (patient) openMsg(patient, 'firstVisit', { ...a, ...patch })
       }
     }
+  }
+
+  async function undoAppointmentStatus() {
+    if (!undoStatus) return
+    const snapshot=undoStatus
+    const {error}=await supabase.from('appointments').update({
+      status:snapshot.previousStatus,
+      cancellation_reason:snapshot.previousReason,
+      updated_at:new Date().toISOString()
+    }).eq('id',snapshot.id)
+    if(error){setNotice(`Could not undo the status change: ${error.message}`);return}
+    setAppts(rows=>rows.map(row=>row.id===snapshot.id?{...row,status:snapshot.previousStatus,cancellation_reason:snapshot.previousReason}:row))
+    setUndoStatus(null)
+    setNotice('✓ Appointment status restored.')
   }
 
   function openComplete(a) {
@@ -1110,7 +1127,7 @@ export default function AdminDashboard() {
           <article><span><Users/></span><div><small>Registered patients</small><strong>{patients.length}</strong></div></article>
         </>}
       </section>}
-      {notice&&<div className={noticeOk?'admin-notice ok':'admin-notice'}>{noticeOk?<CheckCircle2 size={16}/>:<AlertCircle size={16}/>}{notice.replace(/^✓ /,'')}</div>}
+      {notice&&<div className={noticeOk?'admin-notice ok':'admin-notice'}>{noticeOk?<CheckCircle2 size={16}/>:<AlertCircle size={16}/>}{notice.replace(/^✓ /,'')}{undoStatus&&<button type="button" className="admin-mini" onClick={undoAppointmentStatus}>Undo · 10 sec</button>}</div>}
       {['requests','appointments','patients','payments'].includes(activeTab)&&!prof&&<div className="admin-toolbar">
         {!(activeTab==='payments'&&payView==='daily')&&<div className="admin-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={placeholders[activeTab]}/></div>}
         {activeTab==='requests'&&<select className="appt-filter" value={reqFilter} onChange={e=>setReqFilter(e.target.value)} aria-label="Filter bookings"><option value="open">Needs action</option><option value="registered">Registered</option><option value="dismissed">Dismissed</option><option value="all">All bookings</option></select>}{activeTab==='appointments'&&<><select className="appt-filter" value={apptFilter} onChange={e=>setApptFilter(e.target.value)} aria-label="Filter visit status"><option value="open">Upcoming / open</option><option value="completed">Completed</option><option value="closed">Cancelled / no-show</option><option value="all">All statuses</option></select><select className="appt-filter" value={apptRange} onChange={e=>setApptRange(e.target.value)} aria-label="Filter visit date"><option value="today">Today</option><option value="week">This week</option><option value="all">All dates</option></select><button type="button" className="admin-primary admin-add" onClick={()=>openAppt('')}><Plus size={16}/> Add appointment</button><button type="button" className="admin-mini" onClick={()=>openMonthlySchedule('')}>Set monthly schedule</button><label className="monthly-toolbar-month">Month<input type="month" min={currentMonthValue()} value={scheduleMonth} onChange={e=>setScheduleMonth(e.target.value)}/></label><button type="button" className="admin-mini primary" disabled={monthlyBusy||!activeMonthlySchedules} onClick={generateForAllScheduledPatients}>{monthlyBusy?'Generating…':`Generate for all (${activeMonthlySchedules})`}</button></>}
