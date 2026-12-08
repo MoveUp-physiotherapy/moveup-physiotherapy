@@ -240,6 +240,7 @@ export default function AdminDashboard() {
   const [recoveryError, setRecoveryError] = useState('')
   const [adminVerified, setAdminVerified] = useState(false)
   const [greetingName, setGreetingName] = useState('')
+  const [currentRole, setCurrentRole] = useState('')
   const [dataBusy, setDataBusy] = useState(false)
   const [requests, setRequests] = useState([])
   const [patients, setPatients] = useState([])
@@ -309,7 +310,7 @@ export default function AdminDashboard() {
         setRecoveryMode(true)
         setRecoveryError('')
       }
-      setSession(next); setAdminVerified(false)
+      setSession(next); setAdminVerified(false); setCurrentRole('')
     }) || { data: { subscription: null } }
     return () => { alive = false; listener?.subscription?.unsubscribe() }
   }, [])
@@ -353,10 +354,12 @@ export default function AdminDashboard() {
         if (error) { setGreetingName(''); setAuthError(error.message); setAdminVerified(false); return }
         if (data?.is_active === true && ['admin', 'physiotherapist'].includes(data.role)) {
           setGreetingName(data.greeting_name || data.full_name || 'MoveUp Team')
+          setCurrentRole(data.role)
           setAdminVerified(true)
           setAuthError('')
         } else {
           setGreetingName('')
+          setCurrentRole('')
           setAdminVerified(false)
           setAuthError('This account does not have active MoveUp staff access. Contact the system owner.')
         }
@@ -410,7 +413,7 @@ export default function AdminDashboard() {
 
   async function signOut() {
     await supabase?.auth.signOut()
-    setSession(null); setAdminVerified(false); setGreetingName(''); setRequests([]); setPatients([]); setAppts([]); setSessions([]); setLeaveDays([]); setPayments([])
+    setSession(null); setAdminVerified(false); setCurrentRole(''); setGreetingName(''); setRequests([]); setPatients([]); setAppts([]); setSessions([]); setLeaveDays([]); setPayments([])
   }
 
   async function updateStatus(row, status) {
@@ -900,10 +903,21 @@ export default function AdminDashboard() {
         && !sessions.some(item => item.patient_id === f.patient_id)
         && !appts.some(item => item.patient_id === f.patient_id && isOpenStatus(item.status))
       const row = { patient_id: f.patient_id, therapist_id: f.therapist_id, scheduled_start: start.toISOString(), scheduled_end: end.toISOString(), visit_address: f.visit_address.trim(), service_type: f.service_type }
-      const { error } = f.id
-        ? await supabase.from('appointments').update({ ...row, updated_at: new Date().toISOString() }).eq('id', f.id)
-        : await supabase.from('appointments').insert({ ...row, status: 'confirmed' })
-      if (error) throw error
+      const saveVisit = overrideReason => supabase.rpc('save_appointment', {
+        p_appointment_id: f.id || null, p_patient_id: f.patient_id, p_therapist_id: f.therapist_id || null,
+        p_scheduled_start: start.toISOString(), p_scheduled_end: end.toISOString(),
+        p_visit_address: f.visit_address.trim(), p_service_type: f.service_type,
+        p_status: 'confirmed', p_override_reason: overrideReason || null
+      })
+      let saveResult = await saveVisit(null)
+      if (saveResult.error?.code === '23P01') {
+        if (currentRole !== 'admin') throw new Error('This time conflicts with another visit or the clinic travel buffer. Only an administrator can override a conflict.')
+        const reason = window.prompt('This visit conflicts with another appointment or travel buffer. Enter an administrative override reason (at least 5 characters):')
+        if (reason === null) return
+        if (reason.trim().length < 5) throw new Error('The override reason must contain at least 5 characters.')
+        saveResult = await saveVisit(reason.trim())
+      }
+      if (saveResult.error) throw saveResult.error
       setAForm(null); if (!f.keep) { setActiveTab('appointments'); setSearch(''); setApptFilter('open') }
       await loadData()
       setNotice(f.id ? '✓ Visit updated.' : '✓ Visit scheduled.')
@@ -917,45 +931,69 @@ export default function AdminDashboard() {
 
   async function changeStatus(a, status) {
     let reason = null
-    if (status === 'cancelled') { reason = window.prompt('Reason for cancelling (optional):'); if (reason === null) return }
-    if (status === 'no_show' && !window.confirm('Mark this visit as a no-show?')) return
+    if (status === 'cancelled' || status === 'no_show') {
+      reason = window.prompt(status === 'cancelled' ? 'Reason for cancelling this visit (required):' : 'Reason for marking this visit as a no-show (required):')
+      if (reason === null) return
+      if (reason.trim().length < 3) { setNotice('Please enter a reason of at least 3 characters.'); return }
+    }
+    let overrideReason = null
+    if ((status === 'completed' || status === 'no_show') && new Date(a.scheduled_start) > new Date()) {
+      if (currentRole !== 'admin') { setNotice('This visit has not started yet. It can only be completed or marked no-show at or after its scheduled start time.'); return }
+      overrideReason = window.prompt('This visit has not started yet. Enter an administrative override reason (at least 5 characters):')
+      if (overrideReason === null) return
+      if (overrideReason.trim().length < 5) { setNotice('The override reason must contain at least 5 characters.'); return }
+    }
     setNotice('')
-    const patch = { status, updated_at: new Date().toISOString() }
-    if (status === 'cancelled') patch.cancellation_reason = (reason || '').trim() || null
-    const shouldWelcomeFirstVisit = status === 'confirmed'
-      && a.status !== 'confirmed'
-      && !sessions.some(item => item.patient_id === a.patient_id)
-      && !appts.some(item => item.id !== a.id && item.patient_id === a.patient_id && item.status === 'confirmed')
-    const { error } = await supabase.from('appointments').update(patch).eq('id', a.id)
+    const { data, error } = await supabase.rpc('set_appointment_status', {
+      p_appointment_id: a.id, p_status: status, p_reason: reason?.trim() || null,
+      p_override_reason: overrideReason?.trim() || null
+    })
     if (error) { setNotice(`Could not update the visit: ${error.message}`); return }
-    setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...patch } : x))
+    const updated = data || { ...a, status, status_reason: reason, cancellation_reason: status === 'cancelled' ? reason : a.cancellation_reason }
+    setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...updated } : x))
     if (status === 'confirmed') {
       setNotice('✓ Visit confirmed.')
-      if (shouldWelcomeFirstVisit) {
-        const patient = patientById.get(a.patient_id)
-        if (patient) openMsg(patient, 'firstVisit', { ...a, ...patch })
-      }
-    }
+      const shouldWelcomeFirstVisit = a.status !== 'confirmed' && !sessions.some(item => item.patient_id === a.patient_id)
+        && !appts.some(item => item.id !== a.id && item.patient_id === a.patient_id && item.status === 'confirmed')
+      if (shouldWelcomeFirstVisit) { const patient = patientById.get(a.patient_id); if (patient) openMsg(patient, 'firstVisit', { ...a, ...updated }) }
+    } else setNotice(status === 'cancelled' ? '✓ Visit cancelled.' : status === 'no_show' ? '✓ Visit marked as no-show.' : '✓ Visit updated.')
   }
 
   function openComplete(a) {
     setCError('')
-    setCForm({ appt: a, charge: patientById.get(a.patient_id)?.default_session_fee ?? '', billing_status: 'billed' })
+    let overrideReason = null
+    if (new Date(a.scheduled_start) > new Date()) {
+      if (currentRole !== 'admin') { setNotice('This visit has not started yet. It can only be completed at or after its scheduled start time.'); return }
+      overrideReason = window.prompt('This visit has not started yet. Enter an administrative override reason (at least 5 characters):')
+      if (overrideReason === null) return
+      if (overrideReason.trim().length < 5) { setNotice('The override reason must contain at least 5 characters.'); return }
+    }
+    setCForm({ appt: a, charge: patientById.get(a.patient_id)?.default_session_fee ?? '', billing_status: 'billed', overrideReason: overrideReason?.trim() || null })
   }
   async function saveComplete(e) {
     e.preventDefault(); setCError('')
     const { appt, charge, billing_status } = cForm
     const fee = charge === '' ? null : Number(charge)
     if (fee !== null && (!Number.isFinite(fee) || fee < 0)) { setCError('Charge must be a number, 0 or more.'); return }
+    if (sessionByAppt.has(appt.id)) { setCError('This visit already has a completed session record.'); return }
     setCBusy(true)
     try {
+      const { error: statusError } = await supabase.rpc('set_appointment_status', {
+        p_appointment_id: appt.id, p_status: 'completed', p_reason: null,
+        p_override_reason: cForm.overrideReason || null
+      })
+      if (statusError) throw statusError
       const { error } = await supabase.from('session_records').insert({
         appointment_id: appt.id, patient_id: appt.patient_id, therapist_id: appt.therapist_id || session.user.id,
         session_date: appt.scheduled_start, session_charge: fee, billing_status
       })
-      if (error) throw new Error(error.code === '23505' ? 'This visit is already marked completed.' : error.message)
-      const { error: upErr } = await supabase.from('appointments').update({ status: 'completed', updated_at: new Date().toISOString() }).eq('id', appt.id)
-      if (upErr) throw upErr
+      if (error) {
+        await supabase.rpc('set_appointment_status', {
+          p_appointment_id: appt.id, p_status: 'confirmed',
+          p_reason: 'Reverted because the session record could not be saved', p_override_reason: null
+        })
+        throw new Error(error.code === '23505' ? 'This visit already has a completed session record.' : error.message)
+      }
       setCForm(null)
       await loadData()
       setNotice('✓ Visit marked completed.')
@@ -1062,14 +1100,14 @@ export default function AdminDashboard() {
 
       {activeTab==='appointments'&&<div className="admin-table-wrap"><table className="admin-table">
         <thead><tr><th>When</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
-        <tbody>{filteredAppts.map(a=>{ const pt=patientById.get(a.patient_id); const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
+        <tbody>{filteredAppts.map(a=>{ const pt=patientById.get(a.patient_id); const sr=sessionByAppt.get(a.id); const notStarted=new Date(a.scheduled_start)>new Date(); return <tr key={a.id}>
           <td><strong>{fmtDay(a.scheduled_start)}</strong><small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
           <td>{pt?<button type="button" className="linklike" onClick={()=>openProfile(pt.id)}>{pt.full_name}</button>:'—'}<small>{pt?.phone||''}</small></td>
           <td>{a.service_type}</td>
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
           <td>{a.visit_address}</td>
           <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='completed'&&sr&&<small>₹{sr.session_charge??'—'} · {billingLabels[sr.billing_status]||sr.billing_status}</small>}{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
-          <td>{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'cancelled')}>Cancel</button><button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'no_show')}>No-show</button></div>:'—'}</td>
+          <td>{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" disabled={notStarted&&currentRole!=='admin'} title={notStarted?'Visit has not started yet. Admin override requires a reason.':''} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'cancelled')}>Cancel</button><button type="button" className="admin-mini danger" disabled={new Date(a.scheduled_start)>new Date()&&currentRole!=='admin'} title={new Date(a.scheduled_start)>new Date()?'Visit has not started yet. Admin override requires a reason.':''} onClick={()=>changeStatus(a,'no_show')}>No-show</button></div>:'—'}</td>
         </tr>})}{!filteredAppts.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading visits…':'No visits here yet. Add new appointments from the Bookings tab.'}</td></tr>}</tbody>
       </table></div>}
 
@@ -1149,13 +1187,13 @@ export default function AdminDashboard() {
           <td><strong className={e.bal>0?'due':''}>{e.bal>0?money(e.bal):e.bal<0?`${money(-e.bal)} adv.`:'Settled'}</strong></td>
         </tr>)}{!prof.events.length&&<tr><td colSpan="5" className="admin-empty">No charges or payments yet.</td></tr>}</tbody></table></div>
         <h2 className="rep-h">All visits</h2>
-        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date / time</th><th>Service</th><th>Therapist</th><th>Status</th><th>Charge</th><th className="no-print">Action</th></tr></thead><tbody>{prof.myAppts.map(a=>{ const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date / time</th><th>Service</th><th>Therapist</th><th>Status</th><th>Charge</th><th className="no-print">Action</th></tr></thead><tbody>{prof.myAppts.map(a=>{ const sr=sessionByAppt.get(a.id); const notStarted=new Date(a.scheduled_start)>new Date(); return <tr key={a.id}>
           <td>{fmtDay(a.scheduled_start)}<small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
           <td>{a.service_type}<small>{a.visit_address}</small></td>
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
           <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
           <td>{sr?(sr.billing_status==='waived'?'Waived':money(sr.session_charge)):'—'}</td>
-          <td className="no-print">{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button></div>:'—'}</td>
+          <td className="no-print">{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" disabled={notStarted&&currentRole!=='admin'} title={notStarted?'Visit has not started yet. Admin override requires a reason.':''} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button></div>:'—'}</td>
         </tr>})}{!prof.myAppts.length&&<tr><td colSpan="6" className="admin-empty">No visits yet. Add the appointment from the Bookings tab.</td></tr>}</tbody></table></div>
       </div>}
 
