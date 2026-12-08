@@ -182,3 +182,38 @@
 .admin-app input::placeholder{color:#586a61;opacity:1}
 .admin-app .admin-profile-menu>div small{color:#586a61}
 .admin-app .admin-table td small.nowrap{white-space:nowrap}
+
+
+/* C1: therapist-first Today route and visit progression cards. */
+.today-visits-screen{display:grid;gap:16px}
+.today-visits-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:20px;background:#fff;border:1px solid #e5ebe5;border-radius:14px}
+.today-visits-heading h2{margin:0;color:#18322e;font-size:24px;letter-spacing:-.6px}
+.today-visits-heading p{margin:6px 0 0;color:#586a61;font-size:13px}
+.today-therapist-filter{display:grid;gap:6px;min-width:190px;color:#405b54;font-size:12px;font-weight:700}
+.today-therapist-filter select{min-height:42px;padding:8px 10px;border:1px solid #dce5df;border-radius:8px;background:#fff;color:#18322e}
+.today-route-link{width:max-content;max-width:100%;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:9px;text-decoration:none}
+.today-visit-list{display:grid;gap:12px}
+.today-visit-card{min-width:0;padding:18px;background:#fff;border:1px solid #e5ebe5;border-radius:14px;box-shadow:0 4px 15px rgba(24,50,46,.035)}
+.today-visit-top{display:flex;align-items:center;gap:12px}
+.today-stop-number{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:10px;background:#eaf4ef;color:#173f38;font-weight:800}
+.today-visit-time{display:grid;gap:3px;min-width:0}
+.today-visit-time strong{font-size:16px;color:#18322e;font-variant-numeric:tabular-nums}
+.today-visit-time small{font-size:11px;color:#586a61}
+.today-progress{margin-left:auto;padding:6px 9px;border-radius:20px;background:#f0f3ef;color:#586a61;font-size:11px;font-weight:750;white-space:nowrap}
+.today-progress.progress-on_the_way{background:#fff3dc;color:#805713}
+.today-progress.progress-started{background:#e7f1fb;color:#315d8a}
+.today-progress.progress-done{background:#e7f5ed;color:#286b4b}
+.today-visit-patient{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:15px}
+.today-visit-patient h3{margin:0;color:#18322e;font-size:18px}
+.today-visit-patient>span{color:#405b54;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.today-visit-address{display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;color:#405b54;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.today-visit-address svg{flex:none;color:#398e78;margin-top:1px}
+.today-visit-therapist{margin:8px 0 0;color:#586a61;font-size:12px}
+.today-visit-actions,.today-visit-step-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.today-visit-actions a,.today-visit-step-actions button{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none}
+.today-visit-step-actions{padding-top:12px;border-top:1px solid #edf1ed}
+.today-completed-label{display:inline-flex;align-items:center;gap:7px;color:#286b4b;font-size:13px;font-weight:750}
+.today-empty{width:100%;max-width:none;display:grid;justify-items:center;text-align:center;padding:32px}
+.today-empty>svg{color:#398e78}
+.today-empty h3{margin:10px 0 0;color:#18322e}
+.today-empty p{margin:6px 0 14px;color:#586a61;font-size:13px}
