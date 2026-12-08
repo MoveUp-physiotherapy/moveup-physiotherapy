@@ -22,8 +22,9 @@ declare
   v_role text;
   v_row public.appointments%rowtype;
 begin
-  select p.role into v_role from public.profiles p
-  where p.id=v_user and p.is_active=true and p.workspace_id=v_workspace;
+  select p.role into v_role
+  from public.profiles p
+  where p.id = v_user and p.is_active = true and p.workspace_id = v_workspace;
   if v_role is null or v_role not in ('admin','physiotherapist') then
     raise exception 'Not authorised to manage appointments' using errcode = '42501';
   end if;
@@ -69,9 +70,10 @@ declare
   v_workspace uuid := app_private.current_workspace_id();
   v_row public.payments%rowtype;
 begin
-  if not exists (select 1 from public.profiles p where p.id=v_user and p.workspace_id=v_workspace and p.role='admin' and p.is_active) then
-    raise exception 'Only an active workspace admin can issue a refund' using errcode = '42501';
-  end if;
+  if not exists (
+    select 1 from public.profiles p
+    where p.id=v_user and p.workspace_id=v_workspace and p.role='admin' and p.is_active
+  ) then raise exception 'Only an active workspace admin can issue a refund' using errcode = '42501'; end if;
   if length(trim(coalesce(p_refund_reason,''))) < 5 then raise exception 'Enter a refund reason (at least 5 characters)' using errcode = '22023'; end if;
   perform set_config('app.audit_reason',trim(p_refund_reason),true);
   update public.payments set status='refunded',refunded_at=now(),refunded_by=v_user,refund_reason=trim(p_refund_reason)
@@ -82,4 +84,5 @@ end;
 $$;
 revoke all on function public.set_payment_refund(uuid,text) from public, anon;
 grant execute on function public.set_payment_refund(uuid,text) to authenticated;
+
 drop extension if exists btree_gist;
