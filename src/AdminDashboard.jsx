@@ -961,6 +961,18 @@ export default function AdminDashboard() {
     const start = new Date(`${f.date}T${f.time}`)
     if (Number.isNaN(start.getTime())) { setAError('That date or time is not valid.'); return }
     const end = new Date(start.getTime() + Number(f.duration) * 60000)
+    const travelBuffer = Math.max(0, Number(clinicSettings?.travel_buffer_minutes ?? 30))
+    const bufferOnlyVisit = appts.find(existing => existing.id !== f.id
+      && existing.therapist_id === f.therapist_id
+      && existing.status !== 'cancelled'
+      && start.getTime() < new Date(existing.scheduled_end).getTime() + travelBuffer * 60000
+      && end.getTime() > new Date(existing.scheduled_start).getTime() - travelBuffer * 60000
+      && !(start.getTime() < new Date(existing.scheduled_end).getTime() && end.getTime() > new Date(existing.scheduled_start).getTime()))
+    if (bufferOnlyVisit) {
+      const otherPatient = patientById.get(bufferOnlyVisit.patient_id)?.full_name || 'another patient'
+      const otherTime = `${fmtClock(bufferOnlyVisit.scheduled_start)}–${fmtClock(bufferOnlyVisit.scheduled_end)}`
+      if (!window.confirm(`Travel buffer warning\n\nThis visit is close to ${otherPatient}'s appointment (${otherTime}). The recommended travel buffer is ${travelBuffer} minutes.\n\nDo you want to continue anyway?`)) return
+    }
     setABusy(true)
     try {
       const isFirstWelcome = !f.id && f.keep
