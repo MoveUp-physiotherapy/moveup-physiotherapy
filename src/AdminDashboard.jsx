@@ -226,6 +226,7 @@ export default function AdminDashboard() {
   const [monthlyError, setMonthlyError] = useState('')
   const [activeTab, setActiveTab] = useState('dashboard')
   const [todayTherapistId, setTodayTherapistId] = useState('')
+  const [installPrompt, setInstallPrompt] = useState(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
@@ -274,6 +275,24 @@ export default function AdminDashboard() {
   const [rDoctor, setRDoctor] = useState('')
 
   useEffect(() => () => { if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current) }, [])
+
+  useEffect(() => {
+    const captureInstall = event => { event.preventDefault(); setInstallPrompt(event) }
+    const installed = () => setInstallPrompt(null)
+    window.addEventListener('beforeinstallprompt', captureInstall)
+    window.addEventListener('appinstalled', installed)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', captureInstall)
+      window.removeEventListener('appinstalled', installed)
+    }
+  }, [])
+
+  async function installMoveUp() {
+    if (!installPrompt) return
+    await installPrompt.prompt()
+    const choice = await installPrompt.userChoice
+    if (choice?.outcome === 'accepted') setInstallPrompt(null)
+  }
 
   useEffect(() => {
     if (!sidebarOpen) return
