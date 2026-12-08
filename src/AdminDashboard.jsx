@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildScheduledOccurrences, clinicPeriodRange, dateKeyInTimezone, reportDateRange, sumChargedSessions, zonedDateTimeToUtc } from './lib/preSaleReconciliation.js'
+import { getTreatmentDayNumber, ordinalDay } from './lib/whatsappMessaging.js'
 import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download, MapPin, Phone, Navigation, Route, CarFront, Play, Check, MessageCircle } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import ClinicalRecords from './ClinicalRecords'
@@ -58,6 +59,14 @@ const fmtDay = v => new Date(v).toLocaleDateString('en-IN', { weekday: 'short', 
 const fmtClock = v => new Date(v).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const isOpenStatus = st => st === 'requested' || st === 'confirmed'
 const waTemplates = {
+  confirmedVisit: { label: 'Visit confirmation',
+    en: 'Hello {name}, your physiotherapy visit with MoveUp Physiotherapy is confirmed.\n\nDate: {date}\nTime: {time}\nPhysiotherapist: {therapist}\n\nWe look forward to seeing you. If you need any help or need to reschedule, please call us.\n\n– Team MoveUp Physiotherapy',
+    hi: 'नमस्ते {name} जी, MoveUp Physiotherapy के साथ आपकी फिजियोथेरेपी विज़िट की पुष्टि हो गई है।\n\nतारीख: {date}\nसमय: {time}\nफिजियोथेरेपिस्ट: {therapist}\n\nहम आपसे मिलने के लिए उत्सुक हैं। किसी सहायता या समय बदलने के लिए कृपया हमें कॉल करें।\n\n– Team MoveUp Physiotherapy',
+    gu: 'નમસ્તે {name}, MoveUp Physiotherapy સાથે તમારી ફિઝિયોથેરાપી મુલાકાતની પુષ્ટિ થઈ ગઈ છે.\n\nતારીખ: {date}\nસમય: {time}\nફિઝિયોથેરાપિસ્ટ: {therapist}\n\nતમને મળવા માટે અમે ઉત્સુક છીએ. કોઈ મદદ અથવા સમય બદલવા માટે કૃપા કરીને અમને કૉલ કરો.\n\n– Team MoveUp Physiotherapy' },
+  treatmentDay: { label: 'Treatment-day check-in',
+    en: 'Hello {name}, today is your {day} day with MoveUp Physiotherapy. We hope you are doing well. We are here for you. Kindly call us if you need any help.\n\n– Team MoveUp Physiotherapy',
+    hi: 'नमस्ते {name} जी, MoveUp Physiotherapy के साथ आज आपका {day} दिन है। हमें उम्मीद है कि आप अच्छे होंगे। हम आपकी सहायता के लिए यहाँ हैं। किसी भी मदद के लिए कृपया हमें कॉल करें।\n\n– Team MoveUp Physiotherapy',
+    gu: 'નમસ્તે {name}, MoveUp Physiotherapy સાથે આજે તમારો {day} દિવસ છે. આશા છે કે તમે સારા હશો. અમે તમારી મદદ માટે અહીં છીએ. કોઈપણ મદદ માટે કૃપા કરીને અમને કૉલ કરો.\n\n– Team MoveUp Physiotherapy' },
   firstVisit: { label: 'First day welcome',
     en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy. We are delighted to welcome you for your first physiotherapy session. Your first day with us is scheduled for:\n\nDate: {date}\nTime: {time}\nPhysiotherapist: {therapist}\n\nPlease let us know if you need to make any changes. We look forward to supporting your recovery journey.\n\n– Team MoveUp Physiotherapy',
     hi: 'नमस्ते {name} जी, MoveUp Physiotherapy को चुनने के लिए धन्यवाद। हमें आपका स्वागत करते हुए खुशी हो रही है। आपका पहला फिजियोथेरेपी सेशन इस समय निर्धारित किया गया है:\n\nतारीख: {date}\nसमय: {time}\nफिजियोथेरेपिस्ट: {therapist}\n\nसमय में बदलाव की आवश्यकता हो तो कृपया हमें बताएं। हम आपकी रिकवरी की यात्रा में सहयोग करने के लिए तत्पर हैं।\n\n– Team MoveUp Physiotherapy',
@@ -80,7 +89,7 @@ const waTemplates = {
     gu: 'પ્રિય {name}, તમને અને તમારા પરિવારને તહેવારની હાર્દિક શુભેચ્છાઓ. તમે હંમેશાં સ્વસ્થ અને ખુશ રહો. – ટીમ MoveUp Physiotherapy' }
 }
 const langLabels = { en: 'English', hi: 'हिन्दी', gu: 'ગુજરાતી' }
-const waText = (kind, lang, name, appointment = null, therapistName = '') => {
+const waText = (kind, lang, name, appointment = null, therapistName = '', context = {}) => {
   const locale = { en: 'en-IN', hi: 'hi-IN', gu: 'gu-IN' }[lang] || 'en-IN'
   const scheduledAt = appointment?.scheduled_start ? new Date(appointment.scheduled_start) : null
   const fallback = {
@@ -92,9 +101,10 @@ const waText = (kind, lang, name, appointment = null, therapistName = '') => {
     name: name || 'there',
     date: scheduledAt ? scheduledAt.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : fallback.date,
     time: scheduledAt ? scheduledAt.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : fallback.time,
-    therapist: therapistName || fallback.therapist
+    therapist: therapistName || fallback.therapist,
+    day: ordinalDay(context.treatmentDay || 1)
   }
-  return waTemplates[kind][lang].replace(/\{(name|date|time|therapist)\}/g, (_, key) => values[key])
+  return waTemplates[kind][lang].replace(/\{(name|date|time|therapist|day)\}/g, (_, key) => values[key])
 }
 const waLink = (phone, text) => { let d = String(phone || '').replace(/\D/g, ''); if (d.startsWith('0')) d = d.slice(1); if (d.length === 10) d = '91' + d; return `https://wa.me/${d}?text=${encodeURIComponent(text)}` }
 const STAGE_DAYS = 21
@@ -465,14 +475,14 @@ export default function AdminDashboard() {
     setPForm({ id: pt.id, full_name: pt.full_name || '', phone: pt.phone || '', address: pt.address || '', date_of_birth: pt.date_of_birth || '', referral_source: pt.referral_source || '', referral_source_other: pt.referral_source_other || '', referring_doctor: pt.referring_doctor || '', default_session_fee: pt.default_session_fee ?? '' })
     setFromRequest(null); setPError(''); setDupAck(false)
   }
-  function openMsg(pt, kind = 'thanks', appointment = null) {
+  function openMsg(pt, kind = 'thanks', appointment = null, context = {}) {
     const therapistName = appointment?.therapist_id ? (staffById.get(appointment.therapist_id)?.full_name || '') : ''
-    setMsg({ pt, kind, lang: 'en', appointment, therapistName, text: waText(kind, 'en', pt.full_name, appointment, therapistName) })
+    setMsg({ pt, kind, lang: 'en', appointment, therapistName, context, text: waText(kind, 'en', pt.full_name, appointment, therapistName, context) })
   }
   function setMsgField(key, value) {
     setMsg(m => {
       const n = { ...m, [key]: value }
-      if (key !== 'text') n.text = waText(n.kind, n.lang, m.pt.full_name, m.appointment, m.therapistName)
+      if (key !== 'text') n.text = waText(n.kind, n.lang, m.pt.full_name, m.appointment, m.therapistName, m.context)
       return n
     })
   }
@@ -1089,11 +1099,13 @@ export default function AdminDashboard() {
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
     undoTimerRef.current=window.setTimeout(()=>setUndoStatus(current=>current?.id===a.id?null:current),10000)
     if (status === 'confirmed') {
-      setNotice('✓ Visit confirmed.')
-      const shouldWelcomeFirstVisit = a.status !== 'confirmed'
-        && !sessions.some(item => item.patient_id === a.patient_id)
-        && !appts.some(item => item.id !== a.id && item.patient_id === a.patient_id && item.status === 'confirmed')
-      if (shouldWelcomeFirstVisit) { const patient = patientById.get(a.patient_id); if (patient) openMsg(patient, 'firstVisit', { ...a, ...updated }) }
+      const patient = patientById.get(a.patient_id)
+      if (patient && normalizeIndianPhone(patient.phone)) {
+        setNotice('✓ Visit confirmed. Review the prefilled WhatsApp message, then open WhatsApp to send it.')
+        openMsg(patient, 'confirmedVisit', { ...a, ...updated })
+      } else {
+        setNotice('✓ Visit confirmed. Add a valid patient mobile number to prepare a WhatsApp message.')
+      }
     } else setNotice(status === 'cancelled' ? '✓ Visit cancelled.' : status === 'no_show' ? '✓ Visit marked as no-show.' : '✓ Visit updated.')
   }
 
@@ -1158,6 +1170,18 @@ export default function AdminDashboard() {
         setNotice('✓ Visit completed. Record the payment now or choose Pay later.')
       } else {
         setNotice('✓ Visit marked completed.')
+      }
+      const patient = patientById.get(appt.patient_id)
+      if (patient && normalizeIndianPhone(patient.phone)) {
+        const timeZone = clinicSettings?.timezone || 'Asia/Kolkata'
+        const currentClinicDate = dateKeyInTimezone(appt.scheduled_start, timeZone)
+        const previousClinicDates = sessions
+          .filter(item => item.patient_id === appt.patient_id && item.session_date)
+          .map(item => dateKeyInTimezone(item.session_date, timeZone))
+        const treatmentDay = getTreatmentDayNumber(previousClinicDates, currentClinicDate)
+        openMsg(patient, 'treatmentDay', { ...appt, status: 'completed' }, { treatmentDay })
+      } else {
+        setNotice('✓ Visit completed. Add a valid patient mobile number to prepare a WhatsApp message.')
       }
     } catch (error) { setCError(error.message || 'Could not complete the visit.') }
     finally { setCBusy(false) }
