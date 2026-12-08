@@ -5,7 +5,7 @@
 .clinical-head p{margin:0;color:#586a61;font-size:13px}
 .clinical-head>svg{width:27px;height:27px;color:#25745e;flex:0 0 auto}
 .clinical-tabs{display:flex;gap:7px;overflow-x:auto;padding:14px 0 16px;border-bottom:1px solid #e7eeea;scrollbar-width:thin}
-.clinical-tabs button{border:1px solid #dbe6e0;background:#f8faf9;color:#425d53;padding:9px 13px;border-radius:999px;white-space:nowrap;font:600 13px inherit;cursor:pointer}
+.clinical-tabs button{border:1px solid #dbe6e0;background:#f8faf9;color:#425d53;padding:9px 13px;border-radius:999px;white-space:nowrap;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .clinical-tabs button.active{background:#173f38;border-color:#173f38;color:#fff}
 .clinical-error,.clinical-message{padding:11px 13px;border-radius:10px;font-size:13px}
 .clinical-error{background:#fff1ef;color:#9b2c20;border:1px solid #f2c9c3}
@@ -24,10 +24,10 @@
 .clinical-form h3{grid-column:1/-1;display:flex;align-items:center;gap:9px;margin:0;color:#173f38;font-size:16px}
 .clinical-form h3 svg{width:18px;height:18px}
 .clinical-field{display:flex;min-width:0;flex-direction:column;gap:6px;color:#354f46;font-size:12px;font-weight:650}
-.clinical-field input,.clinical-field textarea,.clinical-field select{width:100%;min-width:0;box-sizing:border-box;border:1px solid #cbd9d1;border-radius:9px;background:#fff;color:#203b35;padding:11px 12px;font:400 14px/1.4 inherit;outline:none}
+.clinical-field input,.clinical-field textarea,.clinical-field select{width:100%;min-width:0;box-sizing:border-box;border:1px solid #cbd9d1;border-radius:9px;background:#fff;color:#203b35;padding:11px 12px;font-family:inherit;font-size:14px;font-weight:400;line-height:1.4;outline:none}
 .clinical-field input:focus,.clinical-field textarea:focus,.clinical-field select:focus{border-color:#397d68;box-shadow:0 0 0 3px rgba(57,125,104,.12)}
 .clinical-field textarea{resize:vertical;min-height:76px}
-.clinical-form>button,.clinical-row button,.clinical-upload{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #cbd9d1;border-radius:9px;padding:10px 14px;background:#fff;color:#234b40;font:650 13px inherit;cursor:pointer}
+.clinical-form>button,.clinical-row button,.clinical-upload{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #cbd9d1;border-radius:9px;padding:10px 14px;background:#fff;color:#234b40;font-family:inherit;font-size:13px;font-weight:650;cursor:pointer}
 .clinical-form>button{justify-self:start;background:#173f38;border-color:#173f38;color:#fff}
 .clinical-form button:disabled,.clinical-row button:disabled{opacity:.5;cursor:not-allowed}
 .clinical-disclaimer{grid-column:1/-1;margin:0;color:#6b5c34;font-size:12px;line-height:1.5}
