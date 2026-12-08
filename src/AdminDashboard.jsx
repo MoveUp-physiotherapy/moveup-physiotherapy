@@ -1108,7 +1108,7 @@ export default function AdminDashboard() {
       <button className={activeTab==='dashboard'?'selected':''} onClick={()=>goTab('dashboard')}><LayoutDashboard size={18}/> Dashboard</button>
       <button className={activeTab==='requests'?'selected':''} onClick={()=>goTab('requests')}><ClipboardList size={18}/> Bookings <b>{pendingCount}</b></button>
       <button className={activeTab==='appointments'?'selected':''} onClick={()=>goTab('appointments')}><CalendarDays size={18}/> Appointments <b>{openAppts}</b></button>
-      <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients <b>{patients.length}</b></button>
+      <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients</button>
       <button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>
       <button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>
       <a href="/">View public website ↗</a>
@@ -1130,7 +1130,7 @@ export default function AdminDashboard() {
           <div>
             <span className="admin-eyebrow">{clinicSettings?.clinic_name || 'MOVEUP PHYSIOTHERAPY'}</span>
             <h1>{prof?prof.pt.full_name:titles[activeTab]}</h1>
-            <p>Hello {greetingName || 'MoveUp Team'}!</p>
+            {activeTab==='dashboard'&&!prof&&<p>Hello {greetingName || 'MoveUp Team'}!</p>}
           </div>
         </div>
         <button className="admin-refresh" onClick={loadData} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> <span>Refresh</span></button>
@@ -1165,8 +1165,8 @@ export default function AdminDashboard() {
       {activeTab==='appointments'&&<div className="admin-table-wrap"><table className="admin-table">
         <thead><tr><th>When</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{filteredAppts.map(a=>{ const pt=patientById.get(a.patient_id); const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
-          <td><strong>{fmtDay(a.scheduled_start)}</strong><small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
-          <td>{pt?<button type="button" className="linklike" onClick={()=>openProfile(pt.id)}>{pt.full_name}</button>:'—'}<small>{pt?.phone||''}</small></td>
+          <td className="appt-when"><strong>{new Date(a.scheduled_start).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})} · {fmtClock(a.scheduled_start)}–{fmtClock(a.scheduled_end)}</strong></td>
+          <td>{pt?<button type="button" className="linklike" onClick={()=>openProfile(pt.id)}>{pt.full_name}</button>:'—'}<small className="nowrap">{pt?.phone||''}</small></td>
           <td>{a.service_type}</td>
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
           <td>{a.visit_address}</td>
