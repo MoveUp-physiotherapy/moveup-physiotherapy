@@ -20,6 +20,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Run pre-sale reconciliation tests
+        run: npm run test:pre-sale
       - name: Build production bundle
         run: npm run build
       - name: Validate Cloudflare Worker configuration
