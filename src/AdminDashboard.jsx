@@ -1174,7 +1174,7 @@ export default function AdminDashboard() {
       const patient = patientById.get(appt.patient_id)
       if (patient && normalizeIndianPhone(patient.phone)) {
         const timeZone = clinicSettings?.timezone || 'Asia/Kolkata'
-        const currentClinicDate = dateKeyInTimezone(appt.scheduled_start, timeZone)
+        const currentClinicDate = dateKeyInTimezone(new Date(), timeZone)
         const previousClinicDates = sessions
           .filter(item => item.patient_id === appt.patient_id && item.session_date)
           .map(item => dateKeyInTimezone(item.session_date, timeZone))
