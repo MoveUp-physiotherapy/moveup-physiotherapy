@@ -461,10 +461,21 @@ export default function AdminDashboard() {
     const leaveRows=leaveDays.filter(row=>row.patient_id===schedule.patient_id&&String(row.leave_date).slice(0,7)===month)
     const rows=buildScheduledOccurrences(schedule,month,existing||[],leaveRows)
     if(!rows.length) return {created:0,matched:0}
-    const {data,error}=await supabase.from('appointments')
-      .upsert(rows,{onConflict:'visit_schedule_id,scheduled_start',ignoreDuplicates:true}).select('id')
-    if(error) throw error
-    return {created:data?.length||0,matched:rows.length}
+    let created=0
+    const conflicts=[]
+    for(const row of rows){
+      const {data,error}=await supabase.from('appointments').insert(row).select('id').single()
+      if(error){
+        if(error.code==='23P01'||String(error.message||'').includes('THERAPIST_TIME_CONFLICT')){
+          conflicts.push({date:String(row.scheduled_start).slice(0,10),time:new Date(row.scheduled_start).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})})
+          continue
+        }
+        if(error.code==='23505') continue
+        throw error
+      }
+      if(data?.id) created++
+    }
+    return {created,matched:rows.length,conflicts}
   }
 
   async function syncFutureScheduledAppointmentTimes(schedule) {
@@ -679,7 +690,7 @@ export default function AdminDashboard() {
     amount: dailyCompletedRows.filter(x => x.payment_method === method).reduce((sum, x) => sum + Number(x.amount || 0), 0),
     count: dailyCompletedRows.filter(x => x.payment_method === method).length
   })), [dailyCompletedRows])
-  const dailyRefundedRows = useMemo(() => dailyPaymentRows.filter(x => x.status === 'refunded'), [dailyPaymentRows])
+  const dailyRefundedRows = useMemo(() => payments.filter(x => x.status === 'refunded' && x.refunded_at && toDateInput(new Date(x.refunded_at)) === dailyDate), [payments, dailyDate])
   const dailyVoidedRows = useMemo(() => dailyPaymentRows.filter(x => x.status === 'void'), [dailyPaymentRows])
   const dailyRefundedAmount = useMemo(() => dailyRefundedRows.reduce((sum, x) => sum + Number(x.amount || 0), 0), [dailyRefundedRows])
   const dailyVoidedAmount = useMemo(() => dailyVoidedRows.reduce((sum, x) => sum + Number(x.amount || 0), 0), [dailyVoidedRows])
@@ -718,16 +729,11 @@ export default function AdminDashboard() {
 
   function exportDailyCsv() {
     const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const head = ['Payment date', 'Patient', 'Amount', 'Method', 'Reference', 'Status', 'Received by']
-    const rows = dailyPaymentRows.map(x => [
-      new Date(x.payment_date).toLocaleString('en-IN'),
-      patientById.get(x.patient_id)?.full_name || '—',
-      x.amount,
-      methodLabels[x.payment_method] || x.payment_method,
-      x.transaction_reference || '',
-      x.status,
-      staffById.get(x.received_by)?.full_name || (x.received_by === session.user.id ? 'You' : '—')
-    ])
+    const head = ['Entry type', 'Payment date', 'Refund payout date', 'Patient', 'Amount', 'Method', 'Reference', 'Status', 'Refund reason', 'Received by']
+    const rows = [
+      ...dailyPaymentRows.map(x => ['Payment', new Date(x.payment_date).toLocaleString('en-IN'), '', patientById.get(x.patient_id)?.full_name || '—', x.amount, methodLabels[x.payment_method] || x.payment_method, x.transaction_reference || '', x.status, '', staffById.get(x.received_by)?.full_name || (x.received_by === session.user.id ? 'You' : '—')]),
+      ...dailyRefundedRows.map(x => ['Refund', '', new Date(x.refunded_at).toLocaleString('en-IN'), patientById.get(x.patient_id)?.full_name || '—', x.amount, methodLabels[x.payment_method] || x.payment_method, x.transaction_reference || '', 'refunded', x.refund_reason || '', staffById.get(x.refunded_by)?.full_name || '—'])
+    ]
     const a = document.createElement('a')
     const url = URL.createObjectURL(new Blob([[head, ...rows].map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }))
     a.href = url
@@ -751,7 +757,17 @@ export default function AdminDashboard() {
     finally { setPayBusy(false) }
   }
   async function markPayment(x, status) {
-    if (!window.confirm(status === 'void' ? 'Void this payment (entered by mistake)?' : 'Mark this payment as refunded?')) return
+    if (status === 'refunded') {
+      const reason = window.prompt('Reason for refund (required):')
+      if (reason === null) return
+      if (reason.trim().length < 5) { setNotice('Enter a refund reason of at least 5 characters.'); return }
+      const { error } = await supabase.rpc('set_payment_refund', {p_payment_id:x.id,p_refund_reason:reason.trim()})
+      if (error) { setNotice(`Could not record the refund: ${error.message}`); return }
+      await loadData()
+      setNotice('✓ Refund recorded with its payout date and reason.')
+      return
+    }
+    if (!window.confirm('Void this payment (entered by mistake)?')) return
     const { error } = await supabase.from('payments').update({ status }).eq('id', x.id)
     if (error) { setNotice(`Could not update the payment: ${error.message}`); return }
     setPayments(cur => cur.map(y => y.id === x.id ? { ...y, status } : y))
@@ -892,17 +908,32 @@ export default function AdminDashboard() {
     const start = new Date(`${f.date}T${f.time}`)
     if (Number.isNaN(start.getTime())) { setAError('That date or time is not valid.'); return }
     const end = new Date(start.getTime() + Number(f.duration) * 60000)
-    const clash = appts.find(a => a.id !== f.id && isOpenStatus(a.status) && a.therapist_id === f.therapist_id && new Date(a.scheduled_start) < end && new Date(a.scheduled_end) > start)
-    if (clash && !aAck) { setAError(`This therapist already has a visit then (${patientById.get(clash.patient_id)?.full_name || 'patient'}, ${fmtClock(clash.scheduled_start)}). Press Save visit again to book anyway.`); setAAck(true); return }
     setABusy(true)
     try {
       const isFirstWelcome = !f.id && f.keep
         && !sessions.some(item => item.patient_id === f.patient_id)
         && !appts.some(item => item.patient_id === f.patient_id && isOpenStatus(item.status))
       const row = { patient_id: f.patient_id, therapist_id: f.therapist_id, scheduled_start: start.toISOString(), scheduled_end: end.toISOString(), visit_address: f.visit_address.trim(), service_type: f.service_type }
-      const { error } = f.id
-        ? await supabase.from('appointments').update({ ...row, updated_at: new Date().toISOString() }).eq('id', f.id)
-        : await supabase.from('appointments').insert({ ...row, status: 'confirmed' })
+      let { error } = await supabase.rpc('save_appointment', {
+        p_appointment_id: f.id || null, p_patient_id: f.patient_id,
+        p_therapist_id: f.therapist_id || null,
+        p_scheduled_start: start.toISOString(), p_scheduled_end: end.toISOString(),
+        p_visit_address: f.visit_address.trim(), p_service_type: f.service_type,
+        p_status: 'confirmed', p_override_reason: null
+      })
+      if (error && (error.code === '23P01' || String(error.message||'').includes('THERAPIST_TIME_CONFLICT'))) {
+        const reason = window.prompt('This therapist has another visit within the booking/travel buffer. Enter an admin reason to book anyway, or press Cancel to choose another time.')
+        if (reason === null) throw new Error('Booking cancelled. Choose another time or therapist.')
+        if (reason.trim().length < 5) throw new Error('Override reason must be at least 5 characters.')
+        const retry = await supabase.rpc('save_appointment', {
+          p_appointment_id: f.id || null, p_patient_id: f.patient_id,
+          p_therapist_id: f.therapist_id || null,
+          p_scheduled_start: start.toISOString(), p_scheduled_end: end.toISOString(),
+          p_visit_address: f.visit_address.trim(), p_service_type: f.service_type,
+          p_status: 'confirmed', p_override_reason: reason.trim()
+        })
+        error = retry.error
+      }
       if (error) throw error
       setAForm(null); if (!f.keep) { setActiveTab('appointments'); setSearch(''); setApptFilter('open') }
       await loadData()
@@ -915,13 +946,21 @@ export default function AdminDashboard() {
     finally { setABusy(false) }
   }
 
+  function canCloseVisit(a) {
+    return !!a?.scheduled_start && new Date(a.scheduled_start).getTime() <= Date.now()
+  }
+
   async function changeStatus(a, status) {
+    if (['completed','no_show'].includes(status) && !canCloseVisit(a)) {
+      setNotice('This visit cannot be closed before its scheduled start time.')
+      return
+    }
     let reason = null
-    if (status === 'cancelled') { reason = window.prompt('Reason for cancelling (optional):'); if (reason === null) return }
-    if (status === 'no_show' && !window.confirm('Mark this visit as a no-show?')) return
+    if (status === 'cancelled') { reason = window.prompt('Reason for cancelling this visit:'); if (reason === null) return; if (reason.trim().length < 3) { setNotice('Please enter a cancellation reason (at least 3 characters).'); return } }
+    if (status === 'no_show') { reason = window.prompt('Reason for marking this visit as no-show:'); if (reason === null) return; if (reason.trim().length < 3) { setNotice('Please enter a no-show reason (at least 3 characters).'); return }; if (!window.confirm('Confirm no-show for this visit?')) return }
     setNotice('')
     const patch = { status, updated_at: new Date().toISOString() }
-    if (status === 'cancelled') patch.cancellation_reason = (reason || '').trim() || null
+    if (status === 'cancelled' || status === 'no_show') patch.cancellation_reason = (reason || '').trim() || null
     const shouldWelcomeFirstVisit = status === 'confirmed'
       && a.status !== 'confirmed'
       && !sessions.some(item => item.patient_id === a.patient_id)
@@ -939,6 +978,7 @@ export default function AdminDashboard() {
   }
 
   function openComplete(a) {
+    if (!canCloseVisit(a)) { setNotice('Mark completed is available only after the scheduled visit start time.'); return }
     setCError('')
     setCForm({ appt: a, charge: patientById.get(a.patient_id)?.default_session_fee ?? '', billing_status: 'billed' })
   }
@@ -958,7 +998,13 @@ export default function AdminDashboard() {
       if (upErr) throw upErr
       setCForm(null)
       await loadData()
-      setNotice('✓ Visit marked completed.')
+      if (billing_status !== 'waived' && fee > 0) {
+        setPayError('')
+        setPayForm({keep: activeTab === 'patients' && !!profileId, patient_id: appt.patient_id, amount: String(fee), payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: `Payment for visit on ${fmtDay(appt.scheduled_start)}`, afterCompletion: true})
+        setNotice('✓ Visit completed. Record the payment now or choose Pay later.')
+      } else {
+        setNotice('✓ Visit marked completed.')
+      }
     } catch (error) { setCError(error.message || 'Could not complete the visit.') }
     finally { setCBusy(false) }
   }
@@ -1350,7 +1396,7 @@ export default function AdminDashboard() {
         <label className="pf-wide">Note (optional)<input value={payForm.notes} onChange={e=>setPayForm(p=>({...p,notes:e.target.value}))} placeholder="e.g. advance for 5 sessions"/></label>
       </div>
       {payError&&<div className="admin-error"><AlertCircle size={16}/>{payError}</div>}
-      <div className="pf-actions"><button type="button" className="pf-cancel" onClick={()=>!payBusy&&setPayForm(null)}>Cancel</button><button className="admin-primary" disabled={payBusy}>{payBusy?'Saving…':'Save payment'}</button></div>
+      <div className="pf-actions">{payForm.afterCompletion&&<button type="button" className="pf-cancel" disabled={payBusy} onClick={()=>{setPayForm(null);setNotice('Visit completed. Payment marked as Pay later; it remains in the patient balance.')}}>Pay later</button>}<button type="button" className="pf-cancel" onClick={()=>!payBusy&&setPayForm(null)}>Cancel</button><button className="admin-primary" disabled={payBusy}>{payBusy?'Saving…':'Save payment'}</button></div>
     </form></div>}
     {msg&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setMsg(null)}}><div className="pf-modal">
       <button type="button" className="pf-close" onClick={()=>setMsg(null)} aria-label="Close"><X size={18}/></button>
