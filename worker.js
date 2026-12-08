@@ -19,6 +19,16 @@ export default {
         return json({ error: "Method not allowed" }, 405);
       }
 
+      // Apply an edge rate limit before parsing or forwarding personal data.
+      // The limit is per client IP and enforced by Cloudflare's Worker Rate Limiting binding.
+      if (env.BOOKING_LIMITER) {
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const { success } = await env.BOOKING_LIMITER.limit({ key: clientIp });
+        if (!success) {
+          return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
+        }
+      }
+
       // Prevent cross-origin booking submissions
       const origin = request.headers.get("Origin");
 
