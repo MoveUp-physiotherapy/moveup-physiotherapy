@@ -740,6 +740,24 @@ export default function AdminDashboard() {
   }, [sessions, appts, patientById, rFrom, rTo, rPatient, rDoctor])
   const reportTotal = reportRows.filter(x => isCharged(x.billing_status)).reduce((a, x) => a + Number(x.session_charge || 0), 0)
 
+  function applyReportRange(range) {
+    const now=new Date()
+    const today=new Date(now.getFullYear(),now.getMonth(),now.getDate())
+    let from=today,to=today
+    if(range==='week'){
+      const mondayOffset=(today.getDay()+6)%7
+      from=new Date(today.getFullYear(),today.getMonth(),today.getDate()-mondayOffset)
+      to=new Date(from.getFullYear(),from.getMonth(),from.getDate()+6)
+    } else if(range==='month'){
+      from=new Date(today.getFullYear(),today.getMonth(),1)
+      to=new Date(today.getFullYear(),today.getMonth()+1,0)
+    } else if(range==='last'){
+      from=new Date(today.getFullYear(),today.getMonth()-1,1)
+      to=new Date(today.getFullYear(),today.getMonth(),0)
+    } else if(range==='custom') return
+    setRFrom(toDateInput(from));setRTo(toDateInput(to))
+  }
+
   function exportCsv() {
     const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`
     const head = ['Date', 'Time', 'Patient', 'Phone', 'Service', 'Therapist', 'Charge', 'Billing']
@@ -1322,6 +1340,7 @@ export default function AdminDashboard() {
       </section>}
 
       {activeTab==='reports'&&<>
+        <div className="admin-toolbar no-print"><span>Quick range</span>{[['today','Today'],['week','This week'],['month','This month'],['last','Last month'],['custom','Custom']].map(([value,label])=><button key={value} type="button" className="admin-mini" onClick={()=>applyReportRange(value)}>{label}</button>)}</div>
         {auditRows.length>0&&<><h2 className="rep-h">Recent audit history</h2><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>When</th><th>Record</th><th>Action</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>{auditRows.slice(0,30).map(row=><tr key={row.id}><td>{new Date(row.created_at).toLocaleString('en-IN')}</td><td>{row.entity_type} · {String(row.entity_id||'').slice(0,8)}</td><td>{row.action}</td><td>{row.reason||'—'}</td><td>{staffById.get(row.actor_user_id)?.full_name||'—'}</td></tr>)}</tbody></table></div></>}
         <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><div className="report-patient-filter"><span>Patient</span><PatientSearchSelect patients={patients} value={rPatient} onChange={setRPatient} placeholder="All patients · search name or phone"/></div><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
         <div className="report-sheet"><h2>MoveUp Physiotherapy — visit statement</h2><p>{rFrom===rTo?fmtDay(`${rFrom}T00:00`):`${fmtDay(`${rFrom}T00:00`)} to ${fmtDay(`${rTo}T00:00`)}`}{rPatient&&` · ${patientById.get(rPatient)?.full_name}`}{rDoctor&&` · Referred by ${rDoctor}`}</p>
