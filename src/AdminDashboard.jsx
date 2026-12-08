@@ -286,7 +286,7 @@ export default function AdminDashboard() {
   const [payBusy, setPayBusy] = useState(false)
   const [payError, setPayError] = useState('')
   const [dashPeriod, setDashPeriod] = useState('month')
-  const [rFrom, setRFrom] = useState(todayStr())
+  const [rFrom, setRFrom] = useState(`${currentMonthValue()}-01`)
   const [rTo, setRTo] = useState(todayStr())
   const [rPatient, setRPatient] = useState('')
   const [rDoctor, setRDoctor] = useState('')
@@ -762,7 +762,12 @@ export default function AdminDashboard() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
-  function openPay(pid) { setPayError(''); setPayForm({ keep: activeTab === 'patients' && !!profileId, patient_id: typeof pid === 'string' ? pid : '', amount: '', payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: '' }) }
+  function openPay(pid) {
+    setPayError('')
+    const patientId=typeof pid==='string'?pid:''
+    const balance=patientId?(ledger.get(patientId)?.charged||0)-(ledger.get(patientId)?.paid||0):0
+    setPayForm({ keep: activeTab === 'patients' && !!profileId, patient_id: patientId, amount: balance>0?String(Math.round(balance*100)/100):'', payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: '' })
+  }
   async function savePayment(e) {
     e.preventDefault(); setPayError('')
     const f = payForm, amt = Number(f.amount)
@@ -1239,6 +1244,7 @@ export default function AdminDashboard() {
       </div>}
 
       {activeTab==='patients'&&!prof&&<>
+        <div className="admin-toolbar"><button type="button" className="admin-primary admin-add" onClick={()=>openForm(null)}><Plus size={16}/> Add patient</button></div>
         <div className="stage-bar" role="tablist" aria-label="Patient stage">
           <button type="button" className={stageFilter==='all'?'stage-chip on':'stage-chip'} onClick={()=>setStageFilter('all')}>All patients <b>{stageCounts.all}</b></button>
           {stageOrder.map(k=><button key={k} type="button" className={stageFilter===k?'stage-chip on':'stage-chip'} onClick={()=>setStageFilter(k)}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}
@@ -1431,7 +1437,7 @@ export default function AdminDashboard() {
         <label className="pf-wide">Note (optional)<input value={payForm.notes} onChange={e=>setPayForm(p=>({...p,notes:e.target.value}))} placeholder="e.g. advance for 5 sessions"/></label>
       </div>
       {payError&&<div className="admin-error"><AlertCircle size={16}/>{payError}</div>}
-      <div className="pf-actions">{payForm.afterCompletion&&<button type="button" className="pf-cancel" disabled={payBusy} onClick={()=>{setPayForm(null);setNotice('Visit completed. Payment marked as Pay later; it remains in the patient balance.')}}>Pay later</button>}<button type="button" className="pf-cancel" onClick={()=>!payBusy&&setPayForm(null)}>Cancel</button><button className="admin-primary" disabled={payBusy}>{payBusy?'Saving…':'Save payment'}</button></div>
+      <div className="pf-actions">{payForm.afterCompletion?<button type="button" className="pf-cancel" disabled={payBusy} onClick={()=>{setPayForm(null);setNotice('Visit completed. Payment marked as Pay later; it remains in the patient balance.')}}>Pay later</button>:<button type="button" className="pf-cancel" onClick={()=>!payBusy&&setPayForm(null)}>Cancel</button>}<button className="admin-primary" disabled={payBusy}>{payBusy?'Saving…':'Save payment'}</button></div>
     </form></div>}
     {msg&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setMsg(null)}}><div className="pf-modal">
       <button type="button" className="pf-close" onClick={()=>setMsg(null)} aria-label="Close"><X size={18}/></button>
