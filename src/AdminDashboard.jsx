@@ -989,8 +989,8 @@ export default function AdminDashboard() {
       })
       if (error) {
         await supabase.rpc('set_appointment_status', {
-          p_appointment_id: appt.id, p_status: 'confirmed',
-          p_reason: 'Reverted because the session record could not be saved', p_override_reason: null
+          p_appointment_id: appt.id, p_status: appt.status,
+          p_reason: null, p_override_reason: null
         })
         throw new Error(error.code === '23505' ? 'This visit already has a completed session record.' : error.message)
       }
