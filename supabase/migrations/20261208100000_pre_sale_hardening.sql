@@ -80,24 +80,24 @@ declare
   v_workspace uuid;
   v_action text;
   v_reason text;
+  v_old jsonb;
+  v_new jsonb;
 begin
-  v_workspace := coalesce(new.workspace_id, old.workspace_id);
-  v_action := case
-    when tg_op = 'INSERT' then 'created'
-    when tg_op = 'DELETE' then 'deleted'
-    else 'updated'
-  end;
+  if tg_op in ('UPDATE','DELETE') then v_old := to_jsonb(old); end if;
+  if tg_op in ('INSERT','UPDATE') then v_new := to_jsonb(new); end if;
+  v_workspace := coalesce((v_new->>'workspace_id')::uuid, (v_old->>'workspace_id')::uuid);
+  v_action := case when tg_op = 'INSERT' then 'created' when tg_op = 'DELETE' then 'deleted' else 'updated' end;
   v_reason := nullif(current_setting('app.audit_reason', true), '');
   insert into public.workspace_audit_log(
     workspace_id, actor_user_id, entity_type, entity_id, action,
     before_data, after_data, reason
   ) values (
-    v_workspace, auth.uid(), tg_table_name, coalesce(new.id, old.id), v_action,
-    case when tg_op in ('UPDATE','DELETE') then to_jsonb(old) else null end,
-    case when tg_op in ('INSERT','UPDATE') then to_jsonb(new) else null end,
-    v_reason
+    v_workspace, auth.uid(), tg_table_name,
+    coalesce((v_new->>'id')::uuid, (v_old->>'id')::uuid), v_action,
+    v_old, v_new, v_reason
   );
-  return coalesce(new, old);
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
 end;
 $$;
 
@@ -257,13 +257,13 @@ begin
   if length(trim(coalesce(p_refund_reason,''))) < 5 then
     raise exception 'Enter a refund reason (at least 5 characters)' using errcode = '22023';
   end if;
+  perform set_config('app.audit_reason', trim(p_refund_reason), true);
   update public.payments
   set status='refunded', refunded_at=now(), refunded_by=v_user,
       refund_reason=trim(p_refund_reason)
   where id=p_payment_id and workspace_id=v_workspace and status='completed'
   returning * into v_row;
   if not found then raise exception 'Payment not found or is not refundable' using errcode = 'P0002'; end if;
-  perform set_config('app.audit_reason', trim(p_refund_reason), true);
   return v_row;
 end;
 $$;
