@@ -268,3 +268,25 @@ input,select,textarea,button{max-width:100%}
 /* B3: appointments toolbar uses a search row and a separate action row. */
 @media(min-width:761px){.admin-toolbar:has(.monthly-toolbar-month){display:grid;grid-template-columns:minmax(280px,1fr) auto auto auto auto;align-items:center;gap:10px}.admin-toolbar:has(.monthly-toolbar-month) .admin-search{grid-column:1/-1;width:100%;max-width:none}.admin-toolbar:has(.monthly-toolbar-month)>button{min-height:42px;white-space:nowrap}.admin-toolbar:has(.monthly-toolbar-month) .monthly-toolbar-month{white-space:nowrap}}
 @media(max-width:760px){.admin-toolbar:has(.monthly-toolbar-month){display:flex;flex-wrap:wrap;align-items:stretch}.admin-toolbar:has(.monthly-toolbar-month) .admin-search{flex:1 1 100%;width:100%;max-width:none}.admin-toolbar:has(.monthly-toolbar-month) .appt-filter{flex:1 1 145px}.admin-toolbar:has(.monthly-toolbar-month)>button{flex:1 1 180px;min-height:44px;white-space:normal;line-height:1.25}.admin-toolbar:has(.monthly-toolbar-month) .monthly-toolbar-month{flex:1 1 120px;min-width:0}}
+
+
+/* B11: phone-sized admin layout refinements (360–430 px). */
+@media(max-width:560px){
+  .admin-header-actions{gap:6px}
+  .admin-profile-menu>summary{width:42px;height:42px;min-height:42px;padding:0;justify-content:center;font-size:0}
+  .admin-profile-menu>summary span{font-size:15px}
+  .admin-profile-menu>div{right:-48px}
+  .admin-top{align-items:flex-start}
+  .admin-toast{align-items:flex-start;gap:8px}
+  .admin-toast .admin-mini{flex:0 0 auto}
+  .admin-table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+  .admin-table{width:max-content;min-width:780px}
+  .rep-filters{gap:9px}
+  .rep-filters label,.report-patient-filter{min-width:0}
+  .rep-filters label input,.rep-filters label select{min-height:44px;font-size:16px}
+  .admin-app input,.admin-app select,.admin-app textarea{font-size:16px}
+}
+@media(max-width:380px){
+  .admin-profile-menu>summary{width:39px;height:39px;min-height:39px}
+  .admin-header-actions{gap:5px}
+}
