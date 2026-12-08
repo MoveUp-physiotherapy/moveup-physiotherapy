@@ -290,3 +290,24 @@ input,select,textarea,button{max-width:100%}
   .admin-profile-menu>summary{width:39px;height:39px;min-height:39px}
   .admin-header-actions{gap:5px}
 }
+
+
+/* C1: mobile Today route is the primary therapist workspace. */
+@media(max-width:560px){
+  .today-visits-screen{gap:10px}
+  .today-visits-heading{align-items:stretch;flex-direction:column;padding:14px;gap:12px}
+  .today-visits-heading h2{font-size:20px}
+  .today-therapist-filter{min-width:0;width:100%}
+  .today-route-link{width:100%;min-height:46px}
+  .today-visit-card{padding:14px;border-radius:12px}
+  .today-visit-top{gap:9px;flex-wrap:wrap}
+  .today-stop-number{width:31px;height:31px}
+  .today-visit-time strong{font-size:15px}
+  .today-progress{margin-left:auto;font-size:10px}
+  .today-visit-patient{align-items:flex-start;flex-direction:column;gap:4px;margin-top:12px}
+  .today-visit-patient h3{font-size:17px}
+  .today-visit-actions,.today-visit-step-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .today-visit-actions a,.today-visit-step-actions button{width:100%;min-width:0;min-height:46px;padding:8px 6px;font-size:12px}
+  .today-visit-step-actions button{grid-column:1/-1}
+  .today-empty{padding:24px 16px}
+}
