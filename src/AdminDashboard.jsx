@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildScheduledOccurrences, clinicPeriodRange, dateKeyInTimezone, reportDateRange, sumChargedSessions, zonedDateTimeToUtc } from './lib/preSaleReconciliation.js'
 import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -1210,7 +1210,7 @@ export default function AdminDashboard() {
 
       {activeTab==='appointments'&&<div className="admin-table-wrap"><table className="admin-table">
         <thead><tr><th>When</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
-        <tbody>{filteredAppts.map(a=>{ const pt=patientById.get(a.patient_id); const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
+        <tbody>{filteredAppts.map((a,index)=>{ const pt=patientById.get(a.patient_id); const sr=sessionByAppt.get(a.id); const tz=clinicSettings?.timezone||'Asia/Kolkata'; const dateKey=dateKeyInTimezone(a.scheduled_start,tz); const previousDate=index?dateKeyInTimezone(filteredAppts[index-1].scheduled_start,tz):''; return <Fragment key={a.id}>{dateKey!==previousDate&&<tr className="appt-date-group"><td colSpan="7">{new Date(a.scheduled_start).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',timeZone:tz})}</td></tr>}<tr>
           <td className="appt-when"><strong>{new Date(a.scheduled_start).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})} · {fmtClock(a.scheduled_start)}–{fmtClock(a.scheduled_end)}</strong></td>
           <td>{pt?<button type="button" className="linklike" onClick={()=>openProfile(pt.id)}>{pt.full_name}</button>:'—'}<small className="nowrap">{pt?.phone||''}</small></td>
           <td>{a.service_type}</td>
@@ -1218,7 +1218,7 @@ export default function AdminDashboard() {
           <td>{a.visit_address}</td>
           <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='completed'&&sr&&<small>₹{sr.session_charge??'—'} · {billingLabels[sr.billing_status]||sr.billing_status}</small>}{(a.status==='cancelled'||a.status==='no_show')&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
           <td>{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" disabled={!canCloseVisit(a)&&currentRole!=='admin'} title={!canCloseVisit(a)?'Admin override requires a reason.':''} onClick={()=>openComplete(a)}>Mark completed</button><details className="appt-more"><summary aria-label="More appointment actions">⋯</summary><div><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'cancelled')}>Cancel</button><button type="button" className="admin-mini danger" disabled={!canCloseVisit(a)&&currentRole!=='admin'} title={!canCloseVisit(a)?'Admin override requires a reason.':''} onClick={()=>changeStatus(a,'no_show')}>No-show</button></div></details></div>:'—'}</td>
-        </tr>})}{!filteredAppts.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading visits…':'No visits here yet. Use Add appointment above to schedule a visit.'}</td></tr>}</tbody>
+        </tr></Fragment>})}{!filteredAppts.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading visits…':'No visits here yet. Use Add appointment above to schedule a visit.'}</td></tr>}</tbody>
       </table></div>}
 
       {activeTab==='requests'&&<div className="admin-table-wrap"><table className="admin-table">
