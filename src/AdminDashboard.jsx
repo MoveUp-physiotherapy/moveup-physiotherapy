@@ -79,7 +79,7 @@ const pad = n => String(n).padStart(2, '0')
 const toDateInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const toTimeInput = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 const fmtDay = v => new Date(v).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
-const fmtClock = v => new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+const fmtClock = v => new Date(v).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const isOpenStatus = st => st === 'requested' || st === 'confirmed'
 const waTemplates = {
   firstVisit: { label: 'First day welcome',
@@ -115,7 +115,7 @@ const waText = (kind, lang, name, appointment = null, therapistName = '') => {
   const values = {
     name: name || 'there',
     date: scheduledAt ? scheduledAt.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : fallback.date,
-    time: scheduledAt ? scheduledAt.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) : fallback.time,
+    time: scheduledAt ? scheduledAt.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : fallback.time,
     therapist: therapistName || fallback.therapist
   }
   return waTemplates[kind][lang].replace(/\{(name|date|time|therapist)\}/g, (_, key) => values[key])
@@ -478,7 +478,7 @@ export default function AdminDashboard() {
       const {data,error}=await supabase.from('appointments').insert(row).select('id').single()
       if(error){
         if(error.code==='23P01'||String(error.message||'').includes('THERAPIST_TIME_CONFLICT')){
-          conflicts.push({date:String(row.scheduled_start).slice(0,10),time:new Date(row.scheduled_start).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})})
+          conflicts.push({date:String(row.scheduled_start).slice(0,10),time:new Date(row.scheduled_start).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})})
           continue
         }
         if(error.code==='23505') continue
@@ -594,6 +594,8 @@ export default function AdminDashboard() {
     e.preventDefault(); setMonthlyError('')
     const form=monthlyForm
     if(!form.patient_id) {setMonthlyError('Choose a patient.');return}
+    const monthlyPatient = patientById.get(form.patient_id)?.full_name || 'this patient'
+    if (!window.confirm(`Confirm this monthly schedule?\n\nPatient: ${monthlyPatient}\nTime: ${form.visit_time}\nDuration: ${form.duration_minutes} minutes\nMonth: ${form.month}\n\nMoveUp will create or update appointments for this schedule.\n\nAre these details correct?`)) return
     if(form.month<currentMonthValue()) {setMonthlyError('Choose the current month or a future month.');return}
     setMonthlyBusy(true)
     try {
@@ -951,6 +953,11 @@ export default function AdminDashboard() {
     if (!f.date || !f.time) { setAError('Choose a date and start time.'); return }
     if (!f.service_type) { setAError('Choose the service.'); return }
     if (f.visit_address.trim().length < 3) { setAError('Enter the visit address.'); return }
+    const patientName = patientById.get(f.patient_id)?.full_name || 'this patient'
+    const [hh, mm] = f.time.split(':').map(Number)
+    const endMinutes = hh * 60 + mm + Number(f.duration)
+    const endLabel = `${String(Math.floor(endMinutes / 60) % 24).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`
+    if (!window.confirm(`${f.id ? 'Confirm these appointment changes?' : 'Confirm this appointment?'}\n\nPatient: ${patientName}\nDate: ${f.date}\nTime: ${f.time}–${endLabel}\n\nAre these details correct?`)) return
     const start = new Date(`${f.date}T${f.time}`)
     if (Number.isNaN(start.getTime())) { setAError('That date or time is not valid.'); return }
     const end = new Date(start.getTime() + Number(f.duration) * 60000)
@@ -997,6 +1004,13 @@ export default function AdminDashboard() {
   }
 
   async function changeStatus(a, status) {
+    if (status === 'confirmed') {
+      const patientName = patientById.get(a.patient_id)?.full_name || 'this patient'
+      const when = new Date(a.scheduled_start)
+      const dateText = when.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' })
+      const timeText = when.toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', hourCycle:'h23' })
+      if (!window.confirm(`Confirm appointment?\n\nPatient: ${patientName}\nDate: ${dateText}\nTime: ${timeText}\n\nAre you sure you want to mark this appointment as confirmed?`)) return
+    }
     let overrideReason = null
     if (['completed','no_show'].includes(status) && !canCloseVisit(a)) {
       if (currentRole !== 'admin') { setNotice('This visit cannot be completed or marked no-show before its scheduled start time.'); return }
