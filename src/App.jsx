@@ -119,6 +119,12 @@ export default function App() {
   const [finderChoice, setFinderChoice] = useState(null)
 
   useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
+      .catch(error => console.warn('MoveUp offline shell could not be installed:', error))
+  }, [])
+
+  useEffect(() => {
     const syncRoute = () => {
       setHash(window.location.hash)
       setMenuOpen(false)
