@@ -497,6 +497,7 @@ export default function AdminDashboard() {
     if(!Number.isInteger(hours)||!Number.isInteger(minutes)) throw new Error('Choose an appointment time before saving the schedule.')
     const now=Date.now()
     let updated=0,skippedPastToday=0
+    const conflicts=[]
 
     for(const appointment of linked||[]) {
       const oldStart=new Date(appointment.scheduled_start)
@@ -510,10 +511,16 @@ export default function AdminDashboard() {
         .update({scheduled_start:start.toISOString(),scheduled_end:end.toISOString()})
         .eq('id',appointment.id)
         .eq('visit_schedule_id',schedule.id)
-      if(updateError) throw updateError
+      if(updateError){
+        if(updateError.code==='23P01'||String(updateError.message||'').includes('THERAPIST_TIME_CONFLICT')){
+          conflicts.push({appointment_id:appointment.id,date:toDateInput(start)})
+          continue
+        }
+        throw updateError
+      }
       updated++
     }
-    return {updated,skippedPastToday}
+    return {updated,skippedPastToday,conflicts}
   }
 
   async function saveMonthlySchedule(values, month) {
@@ -534,7 +541,7 @@ export default function AdminDashboard() {
     if(error) throw error
     const timeSync = await syncFutureScheduledAppointmentTimes(schedule)
     const generated = await generateScheduleAppointments(schedule,month)
-    return { ...generated, updated: timeSync.updated, skippedPastToday: timeSync.skippedPastToday }
+    return { ...generated, updated: timeSync.updated, skippedPastToday: timeSync.skippedPastToday, conflicts:[...(generated.conflicts||[]),...(timeSync.conflicts||[])] }
   }
 
   async function generateForAllScheduledPatients() {
@@ -544,13 +551,13 @@ export default function AdminDashboard() {
       return
     }
     setMonthlyBusy(true); setNotice('')
-    let created=0, completed=0
+    let created=0, completed=0, conflictCount=0
     const failed=[]
     try {
       for(const schedule of visitSchedules) {
         try {
           const result=await generateScheduleAppointments(schedule,scheduleMonth)
-          created+=result.created; completed++
+          created+=result.created; conflictCount+=(result.conflicts||[]).length; completed++
         } catch(error) {
           failed.push(`${patientById.get(schedule.patient_id)?.full_name||'A patient'}: ${error.message}`)
         }
@@ -558,7 +565,7 @@ export default function AdminDashboard() {
       await loadData()
       setNotice(failed.length
         ? `Generated ${created} appointment(s) for ${completed} schedule(s). Some schedules need attention: ${failed.join('; ')}`
-        : `✓ Generated ${created} new appointment(s) for ${completed} patient schedule(s) in ${monthLabel(scheduleMonth)}. Existing visits and leave days were skipped.`)
+        : `✓ Generated ${created} new appointment(s) for ${completed} patient schedule(s) in ${monthLabel(scheduleMonth)}. ${conflictCount} time conflict(s) were skipped; existing visits and leave days were also skipped.`)
     } finally { setMonthlyBusy(false) }
   }
 
@@ -654,7 +661,7 @@ export default function AdminDashboard() {
       setPForm(null);setActiveTab('patients');setStageFilter(f.id?'all':'new');setSearch('')
       await loadData()
       setNotice(scheduleResult
-        ? `✓ Patient “${name}” saved. ${scheduleResult.created} appointment(s) added through the end of this month.`
+        ? `✓ Patient “${name}” saved. ${scheduleResult.created} appointment(s) added through the end of this month. ${scheduleResult.conflicts?.length||0} conflict(s) skipped.`
         : `✓ Patient “${name}” saved.`)
     }catch(error){setPError(error.message||'Could not save the patient.')}
     finally{setPBusy(false)}
@@ -997,6 +1004,7 @@ export default function AdminDashboard() {
   async function saveComplete(e) {
     e.preventDefault(); setCError('')
     const { appt, charge, billing_status } = cForm
+    if (!canCloseVisit(appt)) { setCError('This visit has not started yet. Completion is locked until the scheduled start time.'); return }
     const fee = charge === '' ? null : Number(charge)
     if (fee !== null && (!Number.isFinite(fee) || fee < 0)) { setCError('Charge must be a number, 0 or more.'); return }
     setCBusy(true)
