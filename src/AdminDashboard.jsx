@@ -1028,7 +1028,7 @@ export default function AdminDashboard() {
       if (overrideReason.trim().length < 5) { setNotice('The override reason must contain at least 5 characters.'); return }
     }
     let reason = null
-    if (status === 'cancelled') { reason = window.prompt('Reason for cancelling this visit (required):'); if (reason === null) return; if (reason.trim().length < 3) { setNotice('Please enter a cancellation reason (at least 3 characters).'); return } }
+    if (status === 'cancelled') { reason = window.prompt('Reason for cancelling this visit (required):'); if (reason === null) return; if (reason.trim().length < 3) { setNotice('Please enter a cancellation reason (at least 3 characters).'); return }; if (!window.confirm(`Confirm cancellation for ${patientById.get(a.patient_id)?.full_name || 'this patient'}?\\n\\nReason: ${reason.trim()}`)) return }
     if (status === 'no_show') { reason = window.prompt('Reason for marking this visit as no-show (required):'); if (reason === null) return; if (reason.trim().length < 3) { setNotice('Please enter a no-show reason (at least 3 characters).'); return }; if (!window.confirm('Confirm no-show for this visit?')) return }
     setNotice('')
     const { data, error } = await supabase.rpc('set_appointment_status', {
