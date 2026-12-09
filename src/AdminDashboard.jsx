@@ -3,6 +3,7 @@ import { buildScheduledOccurrences, clinicPeriodRange, dateKeyInTimezone, report
 import { getTreatmentDayNumber, ordinalDay } from './lib/whatsappMessaging.js'
 import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download, MapPin, Phone, Navigation, Route, CarFront, Play, Check, MessageCircle } from 'lucide-react'
 import { supabase } from './lib/supabase'
+import { buildCancelledAppointmentCounts } from './lib/patientCalendar.js'
 import ClinicalRecords from './ClinicalRecords'
 import moveupLogo from './moveup-logo.png'
 import './admin-patients.css'
@@ -902,8 +903,9 @@ export default function AdminDashboard() {
     const visitsByDate = new Map()
     patientSessions.forEach(x => { const key = toDateInput(new Date(x.session_date)); visitsByDate.set(key, (visitsByDate.get(key) || 0) + 1) })
     const completedDates = new Set(visitsByDate.keys())
+    const cancelledAppointmentsByDate = buildCancelledAppointmentCounts(appts, profileId, year, month)
     const monthPrefix = `${year}-${pad(month + 1)}`
-    const patientLeaveRows = leaveDays.filter(x => x.patient_id === profileId && String(x.leave_date).slice(0, 7) === monthPrefix && !completedDates.has(String(x.leave_date).slice(0, 10)))
+    const patientLeaveRows = leaveDays.filter(x => x.patient_id === profileId && String(x.leave_date).slice(0, 7) === monthPrefix && !completedDates.has(String(x.leave_date).slice(0, 10)) && !cancelledAppointmentsByDate.has(String(x.leave_date).slice(0, 10)))
     const leaveDates = new Set(patientLeaveRows.map(x => String(x.leave_date).slice(0, 10)))
     const sessionCharges = patientSessions.filter(x => isCharged(x.billing_status)).reduce((sum, x) => sum + Number(x.session_charge || 0), 0)
     const paymentsReceived = payments.filter(x => {
@@ -917,8 +919,9 @@ export default function AdminDashboard() {
       if (day < 1 || day > dayCount) return { key: `blank-${index}`, empty: true }
       const date = new Date(year, month, day), dateKey = toDateInput(date)
       const visitCount = visitsByDate.get(dateKey) || 0
-      const status = visitCount ? 'visit' : leaveDates.has(dateKey) ? 'leave' : 'empty'
-      return { key: dateKey, day, dateKey, status, visitCount, isToday: dateKey === todayStr() }
+      const cancelledCounts = cancelledAppointmentsByDate.get(dateKey) || { cancelled: 0, noShow: 0 }
+      const status = visitCount ? 'visit' : cancelledCounts.cancelled || cancelledCounts.noShow ? 'cancelled' : leaveDates.has(dateKey) ? 'leave' : 'empty'
+      return { key: dateKey, day, dateKey, status, visitCount, cancelledCount: cancelledCounts.cancelled, noShowCount: cancelledCounts.noShow, isToday: dateKey === todayStr() }
     })
     return {
       monthLabel: firstDay.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
@@ -929,7 +932,7 @@ export default function AdminDashboard() {
       sessionCharges,
       paymentsReceived
     }
-  }, [profileId, calendarMonth, sessions, leaveDays, payments])
+  }, [profileId, calendarMonth, sessions, leaveDays, payments, appts])
 
   function goTab(tab) { setActiveTab(tab); setSearch(''); setProfileId(null); setSidebarOpen(false); setNotice(''); setUndoStatus(null) }
   function openProfile(id) {
@@ -1196,7 +1199,7 @@ export default function AdminDashboard() {
   const inProfile = activeTab === 'patients' && profileId ? patientById.get(profileId) : null
   let prof = null
   if (inProfile) {
-    const myAppts = appts.filter(a => a.patient_id === inProfile.id).sort((a, b) => new Date(b.scheduled_start) - new Date(a.scheduled_start))
+    const myAppts = appts.filter(a => a.patient_id === inProfile.id).sort((a, b) => new Date(a.scheduled_start) - new Date(b.scheduled_start))
     const events = [
       ...sessions.filter(x => x.patient_id === inProfile.id).map(x => ({ key: 's' + x.id, date: x.session_date, kind: 'visit', sr: x, ap: appts.find(a => a.id === x.appointment_id), charge: isCharged(x.billing_status) ? Number(x.session_charge || 0) : 0, paid: 0 })),
       ...payments.filter(x => x.patient_id === inProfile.id).map(x => ({ key: 'p' + x.id, date: x.payment_date, kind: 'payment', pay: x, charge: 0, paid: x.status === 'completed' ? Number(x.amount) : 0 }))
@@ -1333,7 +1336,7 @@ export default function AdminDashboard() {
             <div>
               <span className="patient-calendar-eyebrow">PATIENT ATTENDANCE</span>
               <h3>Monthly visit record</h3>
-              <p>Track completed visit days and patient leave days</p>
+              <p>Track completed visits, cancelled visits and patient leave days</p>
             </div>
             <div className="patient-calendar-nav" aria-label="Change calendar month">
               <button type="button" onClick={()=>setCalendarMonth(m=>new Date(m.getFullYear(),m.getMonth()-1,1))} aria-label="Previous month">‹</button>
@@ -1351,6 +1354,7 @@ export default function AdminDashboard() {
           <div className="patient-calendar-legend">
             <span><i className="visit-dot"/> Visited</span>
             <span><i className="leave-dot"/> Leave</span>
+            <span><i className="cancelled-dot"/> Cancelled / no-show</span>
             <span><i className="empty-dot"/> No visit recorded</span>
           </div>
           <div className="patient-calendar-grid patient-calendar-weekdays" aria-hidden="true">
@@ -1363,17 +1367,17 @@ export default function AdminDashboard() {
                   key={cell.key}
                   type="button"
                   className={`patient-calendar-day ${cell.status}${cell.isToday?' today':''}`}
-                  disabled={cell.status==='visit'||leaveBusy}
+                  disabled={cell.status==='visit'||cell.status==='cancelled'||leaveBusy}
                   onClick={()=>togglePatientLeave(cell.dateKey)}
-                  title={cell.status==='visit'?'Completed visit':cell.status==='leave'?'Tap to remove leave mark':'Tap to mark as leave'}
-                  aria-label={`${new Date(`${cell.dateKey}T00:00:00`).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}: ${cell.status==='visit'?'visited':cell.status==='leave'?'leave':'not recorded'}`}
+                  title={cell.status==='visit'?'Completed visit':cell.status==='cancelled'?'${cell.cancelledCount} cancelled · ${cell.noShowCount} no-show':cell.status==='leave'?'Tap to remove leave mark':'Tap to mark as leave'}
+                  aria-label={`${new Date(`${cell.dateKey}T00:00:00`).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}: ${cell.status==='visit'?'visited':cell.status==='cancelled'?'cancelled or no-show':cell.status==='leave'?'leave':'not recorded'}`}
                 >
                   <span>{cell.day}</span>
                   {cell.visitCount>1&&<small>{cell.visitCount}</small>}
                 </button>
             )}
           </div>
-          <p className="patient-calendar-help">Tap an unmarked date to shade it as leave. Tap a red date to remove the mark. Green dates indicate completed visits. This does not cancel scheduled appointments.</p>
+          <p className="patient-calendar-help">Cancelled and no-show appointments are marked red automatically. Manually marked leave days are also red; tap those to remove the leave mark. Green dates indicate completed visits.</p>
         </section>}
         <ClinicalRecords patient={prof.pt} appointments={prof.myAppts} workspaceId={workspaceId} userId={session?.user?.id} role={currentRole}/>
         <div className="kpi-grid">{[['Visits completed',prof.done],['Upcoming visits',prof.upcoming],['Cancelled / no-show',prof.missed],['Total charged',money(prof.charged)],['Total paid',money(prof.paid)],[prof.due<0?'Advance paid':'Balance due',money(Math.abs(prof.due))]].map(([l,v])=><article key={l} className={`kpi${l==='Balance due'&&prof.due>0?' kpi-due':''}`}><small>{l}</small><strong>{v}</strong></article>)}</div>
