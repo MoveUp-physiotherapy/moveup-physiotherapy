@@ -35,3 +35,27 @@ test('empty and invalid numeric values produce no trend groups', () => {
   assert.deepEqual(groupNumericOutcomes([]), [])
   assert.deepEqual(groupNumericOutcomes([{ measure_name:'NPRS', value_numeric:'not-a-number' }]), [])
 })
+
+test('clinical write access follows assignment and non-cancelled appointment scope', async () => {
+  const { canWriteClinicalRecord } = await import('./clinicalRecords.js')
+  const userId = 'therapist-1'
+
+  assert.equal(canWriteClinicalRecord({ role:'admin', userId:null }), true)
+  assert.equal(canWriteClinicalRecord({
+    role:'physiotherapist', userId, assignedTherapist:userId, appointments:[]
+  }), true)
+  assert.equal(canWriteClinicalRecord({
+    role:'physiotherapist', userId, assignedTherapist:null,
+    appointments:[{ therapist_id:userId, status:'completed' }]
+  }), true)
+  assert.equal(canWriteClinicalRecord({
+    role:'physiotherapist', userId, assignedTherapist:null,
+    appointments:[{ therapist_id:userId, status:'cancelled' }]
+  }), false)
+  assert.equal(canWriteClinicalRecord({
+    role:'physiotherapist', userId, assignedTherapist:null, appointments:[]
+  }), false)
+  assert.equal(canWriteClinicalRecord({
+    role:'patient', userId, assignedTherapist:userId, appointments:[]
+  }), false)
+})
