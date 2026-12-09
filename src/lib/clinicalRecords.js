@@ -19,3 +19,11 @@ export function groupNumericOutcomes(rows = []) {
     .map(group => ({ ...group, rows: group.rows.slice().sort((a,b) => new Date(a.measured_at) - new Date(b.measured_at)) }))
     .sort((a,b) => a.label.localeCompare(b.label))
 }
+
+export function canWriteClinicalRecord({ role, userId, assignedTherapist, appointments = [] } = {}) {
+  if (role === 'admin') return true
+  if (role !== 'physiotherapist' || !userId) return false
+  return assignedTherapist === userId || appointments.some(
+    appointment => appointment.therapist_id === userId && appointment.status !== 'cancelled'
+  )
+}
