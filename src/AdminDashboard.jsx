@@ -1369,7 +1369,7 @@ export default function AdminDashboard() {
                   className={`patient-calendar-day ${cell.status}${cell.isToday?' today':''}`}
                   disabled={cell.status==='visit'||cell.status==='cancelled'||leaveBusy}
                   onClick={()=>togglePatientLeave(cell.dateKey)}
-                  title={cell.status==='visit'?'Completed visit':cell.status==='cancelled'?'${cell.cancelledCount} cancelled · ${cell.noShowCount} no-show':cell.status==='leave'?'Tap to remove leave mark':'Tap to mark as leave'}
+                  title={cell.status==='visit'?'Completed visit':cell.status==='cancelled'?`${cell.cancelledCount} cancelled · ${cell.noShowCount} no-show`:cell.status==='leave'?'Tap to remove leave mark':'Tap to mark as leave'}
                   aria-label={`${new Date(`${cell.dateKey}T00:00:00`).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}: ${cell.status==='visit'?'visited':cell.status==='cancelled'?'cancelled or no-show':cell.status==='leave'?'leave':'not recorded'}`}
                 >
                   <span>{cell.day}</span>
