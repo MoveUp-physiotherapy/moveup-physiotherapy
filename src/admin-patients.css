@@ -292,3 +292,6 @@
 @media(max-width:640px){.clinical-records{padding:13px;margin:16px 0}.clinical-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.clinical-latest{grid-column:span 2}.clinical-form{grid-template-columns:1fr;padding:12px}.clinical-row{align-items:flex-start;flex-direction:column}.clinical-tabs button{font-size:13px}}
 
 .clinical-trend{display:block;width:min(100%,420px);height:100px;margin:10px 0;color:#39704f;background:#f7faf7;border-radius:8px}.clinical-history article small{display:block;color:#586a61;margin:3px 0}
+
+.patient-calendar-day.cancelled{background:#f7dfdc;border-color:#e7aaa3;color:#963d35;cursor:not-allowed}
+.patient-calendar-legend .cancelled-dot{background:#c85a50;border-color:#b64c43}
