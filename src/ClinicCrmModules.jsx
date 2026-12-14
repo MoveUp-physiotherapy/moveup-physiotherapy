@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './lib/supabase'
-import { calculateInvoiceTotals, getPackageUsage, summarizeCashflow } from './lib/clinicCrm.js'
+import { calculateInvoiceTotals, getPackageUsage, summarizeCashflow, DEFAULT_STAFF_PERMISSIONS } from './lib/clinicCrm.js'
 import { Plus, RefreshCw, Search, Printer, Wallet, FileText, Dumbbell, Users, Package, TrendingUp, CheckCircle2, XCircle, CalendarDays } from 'lucide-react'
 
 const money = value => '₹' + Number(value || 0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -11,7 +11,7 @@ const staffCapabilities = [
   ['manage_clinical','Clinical records'],['manage_exercises','Exercise prescriptions'],['view_reports','View reports']
 ]
 const blankExercise = {exercise_name:'',category:'Strengthening',body_region:'',equipment:'Body weight',setup_instructions:'',exercise_instructions:'',dosage_guidance:'',precautions:'',demonstration_url:''}
-const defaultPermissions = {manage_patients:true,manage_appointments:true,manage_billing:true,manage_clinical:true,manage_exercises:true,view_reports:false,manage_staff:false,manage_finance:false}
+const defaultPermissions = DEFAULT_STAFF_PERMISSIONS
 
 function PrintDocument({kind,record,patient,clinic,staffName}) {
   if (!record) return null
