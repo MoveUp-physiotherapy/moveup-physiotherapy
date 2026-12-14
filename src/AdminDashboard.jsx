@@ -1118,7 +1118,7 @@ export default function AdminDashboard() {
       const { data: sessionRecord, error } = await supabase.from('session_records').insert({
         appointment_id: appt.id, patient_id: appt.patient_id, therapist_id: appt.therapist_id || session.user.id,
         session_date: appt.scheduled_start, session_charge: fee, billing_status
-      }).select('id,created_at').single()
+      }).select('id,created_at,patient_package_id,session_charge,billing_status').single()
       if (error) {
         await supabase.rpc('set_appointment_status', {
           p_appointment_id: appt.id, p_status: appt.status, p_reason: null, p_override_reason: null
@@ -1130,9 +1130,13 @@ export default function AdminDashboard() {
       if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
       undoTimerRef.current=window.setTimeout(()=>setUndoStatus(current=>current?.id===appt.id?null:current),10000)
       await loadData()
-      if (billing_status !== 'waived' && fee > 0) {
+      const recordedFee = sessionRecord.session_charge === null ? 0 : Number(sessionRecord.session_charge || 0)
+      const recordedBillingStatus = sessionRecord.billing_status || billing_status
+      if (sessionRecord.patient_package_id) {
+        setNotice('✓ Visit completed. One session was automatically deducted from the patient’s active package.')
+      } else if (recordedBillingStatus !== 'waived' && recordedFee > 0) {
         setPayError('')
-        setPayForm({keep: activeTab === 'patients' && !!profileId, patient_id: appt.patient_id, appointment_id: appt.id, amount: String(fee), payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: `Payment for visit on ${fmtDay(appt.scheduled_start)}`, afterCompletion: true})
+        setPayForm({keep: activeTab === 'patients' && !!profileId, patient_id: appt.patient_id, appointment_id: appt.id, amount: String(recordedFee), payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: `Payment for visit on ${fmtDay(appt.scheduled_start)}`, afterCompletion: true})
         setNotice('✓ Visit completed. Record the payment now or choose Pay later.')
       } else {
         setNotice('✓ Visit marked completed.')
