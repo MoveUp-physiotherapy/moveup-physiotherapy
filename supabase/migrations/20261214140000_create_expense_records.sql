@@ -26,3 +26,6 @@ with check (
   workspace_id = (select app_private.current_workspace_id())
   and exists (select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active and p.role='admin' and p.workspace_id=expense_records.workspace_id)
 );
+
+revoke all on public.expense_records from anon;
+grant select,insert,update,delete on public.expense_records to authenticated;
