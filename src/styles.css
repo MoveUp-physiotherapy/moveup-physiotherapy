@@ -71,3 +71,152 @@
 @media(max-width:520px){.admin-stats{grid-template-columns:1fr}.admin-top h1{font-size:26px}.admin-card{padding:26px}.admin-shell{padding:16px}}
 
 .admin-success{background:#eaf6ef;color:#286b4b;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.5;margin:14px 0}.admin-text-button{display:block;width:100%;border:0;background:transparent;color:#287b6a;font:inherit;font-size:13px;font-weight:700;cursor:pointer;margin:16px 0 0;padding:8px}
+
+
+/* Pre-sale dashboard legibility and persistent desktop navigation */
+.admin-app {
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+.admin-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  align-self: start;
+  overscroll-behavior: contain;
+}
+.admin-app .admin-table td small,
+.admin-app .admin-footnote,
+.admin-app .admin-toolbar,
+.admin-app .admin-top p,
+.admin-app .admin-stats small {
+  color: #586a61;
+}
+.admin-app .admin-search input::placeholder {
+  color: #65776e;
+  opacity: 1;
+}
+.admin-app .admin-mini:focus-visible,
+.admin-app .admin-primary:focus-visible,
+.admin-app .admin-table button:focus-visible {
+  outline: 3px solid #267d6b;
+  outline-offset: 2px;
+}
+@media (max-width: 850px) {
+  .admin-sidebar {
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+}
+
+
+/* Compact, keyboard-accessible appointment action menu and stable date/phone columns */
+.admin-table .appt-when,
+.admin-table .appt-when strong,
+.admin-table .nowrap {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.appt-more {
+  position: relative;
+  display: inline-block;
+}
+.appt-more > summary {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 36px;
+  border: 1px solid #dce5df;
+  border-radius: 9px;
+  background: #fff;
+  color: #24483e;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  list-style: none;
+}
+.appt-more > summary::-webkit-details-marker { display: none; }
+.appt-more > div {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 5px);
+  right: 0;
+  min-width: 132px;
+  padding: 7px;
+  display: grid;
+  gap: 5px;
+  background: #fff;
+  border: 1px solid #dce5df;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(19,47,39,.14);
+}
+.appt-more > div .admin-mini { justify-content: flex-start; width: 100%; }
+.appt-more > summary:focus-visible { outline: 3px solid #267d6b; outline-offset: 2px; }
+
+/* B1: Distinguish zero from O and align all financial/count figures. */
+.admin-app,.admin-app input,.admin-app button,.admin-app select{font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"zero" 1,"tnum" 1,"lnum" 1}
+.admin-app .kpi strong,.admin-app .admin-stats strong,.admin-app .admin-table td,.admin-app .daily-kpi-grid strong{font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"zero" 1,"tnum" 1,"lnum" 1}
+/* B5: Desktop navigation stays visible and scrolls independently. */
+@media(min-width:961px){.admin-sidebar{position:sticky;top:0;height:100vh;height:100dvh;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-self:start;scrollbar-gutter:stable}.admin-main{min-height:100vh;min-width:0}}
+/* B2: Prevent date/time and phone wrapping; compact actions into a menu. */
+.admin-table .appt-when{min-width:220px;white-space:nowrap}.admin-table .appt-when strong{display:block;white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}.admin-table .nowrap,.admin-table td small.nowrap{white-space:nowrap;overflow-wrap:normal;word-break:keep-all}.admin-table .appt-actions{display:flex;align-items:center;gap:8px;white-space:nowrap}.admin-table .appt-more{position:relative;display:inline-block}.admin-table .appt-more>summary{display:grid;place-items:center;width:38px;height:36px;border:1px solid #dfe8e1;border-radius:9px;cursor:pointer;list-style:none;font-size:22px;line-height:1;color:#36564c}.admin-table .appt-more>summary::-webkit-details-marker{display:none}.admin-table .appt-more>div{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:grid;gap:5px;min-width:150px;padding:8px;background:#fff;border:1px solid #e0e8e2;border-radius:10px;box-shadow:0 12px 30px #173f3820}.admin-table .appt-more button{justify-content:flex-start;width:100%;white-space:nowrap}.appt-date-group td{background:#f3f7f3;color:#36564c!important;font-weight:800;padding:9px 14px!important;border-bottom:1px solid #e4ebe5!important}.appt-range-tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.appt-range-tabs button{border:1px solid #dce6df;background:#fff;color:#456257;border-radius:9px;padding:9px 13px;min-height:40px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}.appt-range-tabs button[aria-pressed=true]{background:#173f38;color:#fff;border-color:#173f38}
+
+
+/* B6: compact page header, profile dropdown and dismissible status toast. */
+.admin-header-actions{display:flex;align-items:center;gap:10px;flex:none}
+.admin-profile-menu{position:relative}
+.admin-profile-menu>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:42px;padding:0 12px;border:1px solid #dce5df;border-radius:10px;background:#fff;color:#294b40;font-size:12px;font-weight:700;cursor:pointer}
+.admin-profile-menu>summary::-webkit-details-marker{display:none}
+.admin-profile-menu>div{position:absolute;right:0;top:calc(100% + 7px);z-index:60;width:min(290px,calc(100vw - 32px));padding:14px;display:grid;gap:8px;background:#fff;border:1px solid #dce5df;border-radius:12px;box-shadow:0 14px 34px #173f3820}
+.admin-profile-menu>div strong{font-size:12px;overflow-wrap:anywhere;color:#203c34}
+.admin-profile-menu>div small{font-size:11px;color:#586a61}
+.admin-profile-menu>div button{display:flex;align-items:center;gap:7px;min-height:40px;border:0;border-top:1px solid #edf0ed;background:#fff;color:#36564c;text-align:left;font:inherit;font-size:12px;font-weight:700}
+.admin-profile-menu summary:focus-visible,.admin-profile-menu button:focus-visible,.admin-toast-dismiss:focus-visible{outline:3px solid #267d6b;outline-offset:2px}
+.admin-toast{position:relative;align-items:center;padding-right:42px}
+.admin-toast>span{flex:1;min-width:0}
+.admin-toast-dismiss{position:absolute;right:8px;top:7px;width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:inherit;font-size:22px;line-height:1;cursor:pointer}
+.admin-app .admin-table td small,.admin-app .admin-footnote,.admin-app .admin-toolbar,.admin-app .admin-top p,.admin-app .admin-stats small,.admin-app input::placeholder{color:#586a61;opacity:1}
+.admin-app input::placeholder{color:#586a61;opacity:1}
+.admin-app .admin-profile-menu>div small{color:#586a61}
+.admin-app .admin-table td small.nowrap{white-space:nowrap}
+
+
+/* C1: therapist-first Today route and visit progression cards. */
+.today-visits-screen{display:grid;gap:16px}
+.today-visits-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:20px;background:#fff;border:1px solid #e5ebe5;border-radius:14px}
+.today-visits-heading h2{margin:0;color:#18322e;font-size:24px;letter-spacing:-.6px}
+.today-visits-heading p{margin:6px 0 0;color:#586a61;font-size:13px}
+.today-therapist-filter{display:grid;gap:6px;min-width:190px;color:#405b54;font-size:12px;font-weight:700}
+.today-therapist-filter select{min-height:42px;padding:8px 10px;border:1px solid #dce5df;border-radius:8px;background:#fff;color:#18322e}
+.today-route-link{width:max-content;max-width:100%;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:9px;text-decoration:none}
+.today-visit-list{display:grid;gap:12px}
+.today-visit-card{min-width:0;padding:18px;background:#fff;border:1px solid #e5ebe5;border-radius:14px;box-shadow:0 4px 15px rgba(24,50,46,.035)}
+.today-visit-top{display:flex;align-items:center;gap:12px}
+.today-stop-number{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:10px;background:#eaf4ef;color:#173f38;font-weight:800}
+.today-visit-time{display:grid;gap:3px;min-width:0}
+.today-visit-time strong{font-size:16px;color:#18322e;font-variant-numeric:tabular-nums}
+.today-visit-time small{font-size:11px;color:#586a61}
+.today-progress{margin-left:auto;padding:6px 9px;border-radius:20px;background:#f0f3ef;color:#586a61;font-size:11px;font-weight:750;white-space:nowrap}
+.today-progress.progress-on_the_way{background:#fff3dc;color:#805713}
+.today-progress.progress-started{background:#e7f1fb;color:#315d8a}
+.today-progress.progress-done{background:#e7f5ed;color:#286b4b}
+.today-visit-patient{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:15px}
+.today-visit-patient h3{margin:0;color:#18322e;font-size:18px}
+.today-visit-patient>span{color:#405b54;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.today-visit-address{display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;color:#405b54;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.today-visit-address svg{flex:none;color:#398e78;margin-top:1px}
+.today-visit-therapist{margin:8px 0 0;color:#586a61;font-size:12px}
+.today-visit-actions,.today-visit-step-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.today-visit-actions a,.today-visit-step-actions button{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none}
+.today-visit-step-actions{padding-top:12px;border-top:1px solid #edf1ed}
+.today-completed-label{display:inline-flex;align-items:center;gap:7px;color:#286b4b;font-size:13px;font-weight:750}
+.today-empty{width:100%;max-width:none;display:grid;justify-items:center;text-align:center;padding:32px}
+.today-empty>svg{color:#398e78}
+.today-empty h3{margin:10px 0 0;color:#18322e}
+.today-empty p{margin:6px 0 14px;color:#586a61;font-size:13px}
+
+.today-header-actions{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.today-header-actions .admin-mini{min-height:42px;display:inline-flex;align-items:center;justify-content:center}
