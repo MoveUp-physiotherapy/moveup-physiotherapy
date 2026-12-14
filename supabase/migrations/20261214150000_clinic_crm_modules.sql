@@ -38,6 +38,7 @@ as $$
       and p.is_active
   ), false);
 $$;
+revoke all on function app_private.current_staff_can(text) from public, anon;
 grant execute on function app_private.current_staff_can(text) to authenticated;
 
 insert into public.staff_permissions(workspace_id,user_id,permissions)
@@ -108,7 +109,9 @@ begin
   end if;
   return new;
 end;
-$$;
+$;
+revoke all on function app_private.consume_package_for_session() from public, anon;
+grant execute on function app_private.consume_package_for_session() to authenticated;
 
 create or replace function app_private.restore_package_session_on_delete()
 returns trigger
@@ -125,7 +128,9 @@ begin
   end if;
   return old;
 end;
-$$;
+$;
+revoke all on function app_private.restore_package_session_on_delete() from public, anon;
+grant execute on function app_private.restore_package_session_on_delete() to authenticated;
 
 drop trigger if exists session_records_consume_package on public.session_records;
 create trigger session_records_consume_package
@@ -480,7 +485,7 @@ create policy staff_cap_patient_consents on public.patient_consents as restricti
 using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_consents.workspace_id) or app_private.current_staff_can('manage_clinical')))
 with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_consents.workspace_id) or app_private.current_staff_can('manage_clinical')));
 
--- Existing packages at or above their session limit are marked exhausted for clarity.
+-- Existing packages at or above their session limit are marked completed for clarity.
 update public.patient_packages
 set status='completed'
 where sessions_used >= total_sessions and status='active';
@@ -523,7 +528,9 @@ begin
   end if;
   return new;
 end;
-$$;
+$;
+revoke all on function app_private.reopen_invoice_after_payment_reversal() from public, anon;
+grant execute on function app_private.reopen_invoice_after_payment_reversal() to authenticated;
 drop trigger if exists payments_reopen_invoice_after_reversal on public.payments;
 create trigger payments_reopen_invoice_after_reversal
 after update of status on public.payments
