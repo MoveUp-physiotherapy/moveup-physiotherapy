@@ -267,3 +267,71 @@ using (workspace_id=(select app_private.current_workspace_id()) and (exists(sele
 create policy payment_allocations_write on public.payment_allocations for all to authenticated
 using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')))
 with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')));
+
+
+-- Capability enforcement is restrictive: it ANDs with existing row-assignment/workspace policies.
+-- Administrators retain access; individual staff capability switches cannot grant administrator status.
+drop policy if exists staff_cap_patients on public.patients;
+create policy staff_cap_patients on public.patients as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patients.workspace_id) or app_private.current_staff_can('manage_patients')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patients.workspace_id) or app_private.current_staff_can('manage_patients')));
+
+drop policy if exists staff_cap_appointments on public.appointments;
+create policy staff_cap_appointments on public.appointments as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=appointments.workspace_id) or app_private.current_staff_can('manage_appointments')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=appointments.workspace_id) or app_private.current_staff_can('manage_appointments')));
+
+drop policy if exists staff_cap_booking_requests on public.booking_requests;
+create policy staff_cap_booking_requests on public.booking_requests as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=booking_requests.workspace_id) or app_private.current_staff_can('manage_patients')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=booking_requests.workspace_id) or app_private.current_staff_can('manage_patients')));
+
+drop policy if exists staff_cap_patient_visit_schedules on public.patient_visit_schedules;
+create policy staff_cap_patient_visit_schedules on public.patient_visit_schedules as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_visit_schedules.workspace_id) or app_private.current_staff_can('manage_appointments')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_visit_schedules.workspace_id) or app_private.current_staff_can('manage_appointments')));
+
+drop policy if exists staff_cap_patient_leave_days on public.patient_leave_days;
+create policy staff_cap_patient_leave_days on public.patient_leave_days as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_leave_days.workspace_id) or app_private.current_staff_can('manage_appointments')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_leave_days.workspace_id) or app_private.current_staff_can('manage_appointments')));
+
+drop policy if exists staff_cap_payments on public.payments;
+create policy staff_cap_payments on public.payments as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payments.workspace_id) or app_private.current_staff_can('manage_billing')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payments.workspace_id) or app_private.current_staff_can('manage_billing')));
+
+drop policy if exists staff_cap_payment_allocations on public.payment_allocations;
+create policy staff_cap_payment_allocations on public.payment_allocations as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')));
+
+drop policy if exists staff_cap_clinical_assessments on public.clinical_assessments;
+create policy staff_cap_clinical_assessments on public.clinical_assessments as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=clinical_assessments.workspace_id) or app_private.current_staff_can('manage_clinical')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=clinical_assessments.workspace_id) or app_private.current_staff_can('manage_clinical')));
+
+drop policy if exists staff_cap_treatment_plans on public.treatment_plans;
+create policy staff_cap_treatment_plans on public.treatment_plans as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=treatment_plans.workspace_id) or app_private.current_staff_can('manage_clinical')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=treatment_plans.workspace_id) or app_private.current_staff_can('manage_clinical')));
+
+drop policy if exists staff_cap_session_records on public.session_records;
+create policy staff_cap_session_records on public.session_records as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=session_records.workspace_id) or app_private.current_staff_can('manage_clinical')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=session_records.workspace_id) or app_private.current_staff_can('manage_clinical')));
+
+drop policy if exists staff_cap_clinical_outcomes on public.clinical_outcome_measures;
+create policy staff_cap_clinical_outcomes on public.clinical_outcome_measures as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=clinical_outcome_measures.workspace_id) or app_private.current_staff_can('manage_clinical')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=clinical_outcome_measures.workspace_id) or app_private.current_staff_can('manage_clinical')));
+
+drop policy if exists staff_cap_patient_consents on public.patient_consents;
+create policy staff_cap_patient_consents on public.patient_consents as restrictive for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_consents.workspace_id) or app_private.current_staff_can('manage_clinical')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_consents.workspace_id) or app_private.current_staff_can('manage_clinical')));
+
+-- Existing packages at or above their session limit are marked exhausted for clarity.
+update public.patient_packages
+set status='exhausted'
+where sessions_used >= total_sessions and status='active';
