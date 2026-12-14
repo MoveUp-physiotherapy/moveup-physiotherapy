@@ -295,3 +295,34 @@
 
 .patient-calendar-day.cancelled{background:#f7dfdc;border-color:#e7aaa3;color:#963d35;cursor:not-allowed}
 .patient-calendar-legend .cancelled-dot{background:#c85a50;border-color:#b64c43}
+
+/* Finance and expense register */
+.finance-screen{padding:8px 0 32px;color:#18322e}
+.finance-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin:10px 0 20px}
+.finance-heading h2{font-size:25px;margin:8px 0 5px}
+.finance-heading p,.finance-note{color:#6c7c74;font-size:13px;line-height:1.7}
+.finance-heading-actions{display:flex;gap:8px;align-items:center}
+.finance-heading-actions .admin-primary{display:inline-flex;align-items:center;gap:7px;width:auto;margin:0;padding:10px 15px}
+.finance-total{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid #e4ebe5;border-radius:14px;padding:18px;margin-bottom:18px}
+.finance-total>svg{color:#27866f;width:28px;height:28px}
+.finance-total small,.finance-total strong,.finance-total span{display:block}
+.finance-total small,.finance-total span{color:#718179;font-size:12px}
+.finance-total strong{font-size:25px;color:#173f38}
+.finance-form{background:#fff;border:1px solid #dce8df;border-radius:14px;padding:20px;margin-bottom:18px}
+.finance-form h3{margin:0 0 16px}
+.finance-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.finance-fields label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600}
+.finance-fields input,.finance-fields select,.finance-fields textarea{width:100%;padding:10px;border:1px solid #dce5df;border-radius:9px;background:#fff;color:#18322e;font:inherit;font-weight:400}
+.finance-wide{grid-column:1/-1}
+.finance-footer{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+.finance-footer .admin-primary{width:auto;margin:0}
+.finance-toolbar{display:flex;align-items:center;gap:10px;margin:16px 0}
+.finance-toolbar .admin-search{flex:1;min-width:220px}
+.finance-table{overflow:auto;background:#fff;border:1px solid #e4ebe5;border-radius:13px}
+.finance-table .admin-table{min-width:760px;margin:0}
+.finance-table small{display:block;color:#7b8a82;margin-top:4px;white-space:normal}
+.finance-empty{text-align:center;padding:28px!important;color:#77877f}
+.finance-note{font-size:11px;margin-top:14px}
+@media(max-width:700px){.finance-heading{flex-direction:column}.finance-fields{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.finance-fields{grid-template-columns:1fr}.finance-wide{grid-column:auto}.finance-heading-actions{width:100%;flex-wrap:wrap}}
+@media print{.finance-heading-actions,.finance-form,.finance-toolbar,.admin-sidebar,.admin-top{display:none!important}.finance-table{overflow:visible;border:0}.finance-table .admin-table{min-width:0}}
