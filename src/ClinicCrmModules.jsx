@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './lib/supabase'
-import { calculateInvoiceTotals, getPackageUsage, summarizeCashflow, DEFAULT_STAFF_PERMISSIONS } from './lib/clinicCrm.js'
+import { calculateInvoiceTotals, getPackageUsage, summarizeCashflow, DEFAULT_STAFF_PERMISSIONS, getPeriodBounds, isWithinPeriod, clinicDateKey } from './lib/clinicCrm.js'
 import { Plus, RefreshCw, Search, Printer, Wallet, FileText, Dumbbell, Users, Package, TrendingUp, CheckCircle2, XCircle, CalendarDays } from 'lucide-react'
 
 const money = value => '₹' + Number(value || 0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -115,7 +115,7 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
   const filteredLibrary=library.filter(x=>!query||[x.exercise_name,x.body_region,x.category].some(v=>String(v||'').toLowerCase().includes(query.toLowerCase())))
   const filteredPayouts=payouts.filter(x=>!query||[x.provider_name,x.notes,x.status].some(v=>String(v||'').toLowerCase().includes(query.toLowerCase())))
   const activePackages=packagesWithBalance.filter(x=>x.status==='active'&&x.remaining>0&&(!x.valid_until||x.valid_until>=today()))
-  const periodStart = value => {const d=new Date();if(value==='all')return '';if(value==='last')return new Date(d.getFullYear(),d.getMonth()-1,1).toLocaleDateString('en-CA');if(value==='year')return new Date(d.getFullYear(),0,1).toLocaleDateString('en-CA');return new Date(d.getFullYear(),d.getMonth(),1).toLocaleDateString('en-CA')}
+
 
   function print(kind,record) {setPrintRecord({kind,record});window.setTimeout(()=>window.print(),250)}
   function addInvoiceLine(){setInvoiceForm(f=>({...f,line_items:[...f.line_items,{description:'',quantity:'1',rate:''}]}))}
@@ -161,6 +161,17 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
   async function updateInvoiceStatus(row,status){
     const result=await supabase.from('invoice_records').update({status,updated_at:new Date().toISOString()}).eq('id',row.id)
     if(result.error)setError(result.error.message);else{setInvoices(v=>v.map(x=>x.id===row.id?{...x,status}:x));setNotice('Invoice status updated to '+status+'.')}
+  }
+  async function recordInvoicePayment(row){
+    const method=window.prompt('Payment method: cash, upi, bank_transfer, card or other','upi')
+    if(method===null)return
+    if(!['cash','upi','bank_transfer','card','other'].includes(method.trim())){setError('Choose a supported payment method.');return}
+    const reference=window.prompt('Transaction reference (optional):','')
+    setBusy(true);setError('')
+    const result=await supabase.rpc('record_invoice_payment',{p_invoice_id:row.id,p_payment_method:method.trim(),p_reference:reference?.trim()||null})
+    if(result.error)setError(result.error.message)
+    else{setNotice('Invoice '+row.invoice_number+' settled. The full payment has been added to patient collections and the receipt register.');await load()}
+    setBusy(false)
   }
 
   async function createExercise(event){
@@ -216,11 +227,12 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
     if(result.error)setError(result.error.message);else{setPayouts(v=>v.map(x=>x.id===row.id?{...x,status:'paid',payment_method:method.trim(),transaction_reference:reference?.trim()||null,paid_at:new Date().toISOString()}:x));setNotice('Provider payout marked as paid.')}
   }
 
-  const financeStart=periodStart(period)
-  const periodPayments=payments.filter(x=>x.status==='completed'&&(!financeStart||String(x.payment_date).slice(0,10)>=financeStart))
-  const periodSessions=sessions.filter(x=>!financeStart||String(x.session_date).slice(0,10)>=financeStart)
-  const periodExpenses=expenses.filter(x=>(!financeStart||x.expense_date>=financeStart)&&!['Therapist fee','Consultant fee','Staff salary'].includes(x.category))
-  const periodPayouts=payouts.filter(x=>!financeStart||x.payout_date>=financeStart)
+  const financeBounds=getPeriodBounds(period)
+  const inFinancePeriod=value=>isWithinPeriod(value,financeBounds,clinicSettings?.timezone||'Asia/Kolkata')
+  const periodPayments=payments.filter(x=>x.status==='completed'&&inFinancePeriod(x.payment_date))
+  const periodSessions=sessions.filter(x=>inFinancePeriod(x.session_date))
+  const periodExpenses=expenses.filter(x=>inFinancePeriod(x.expense_date)&&!['Therapist fee','Consultant fee','Staff salary'].includes(x.category))
+  const periodPayouts=payouts.filter(x=>inFinancePeriod(x.payout_date))
   const financialSummary=summarizeCashflow({payments:periodPayments,expenses:periodExpenses,payouts:periodPayouts,sessions:periodSessions})
   const collected=financialSummary.collected
   const charged=financialSummary.sessionCharges
@@ -230,12 +242,16 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
   const netCash=financialSummary.netCashMovement
   const monthlyRows=useMemo(()=>{
     const m=new Map()
-    const add=(date,key,value)=>{const month=String(date||'').slice(0,7);if(!month)return;const x=m.get(month)||{month,revenue:0,expenses:0,payouts:0};x[key]+=value;m.set(month,x)}
-    periodPayments.forEach(x=>add(x.payment_date,'revenue',Number(x.amount||0)))
-    periodExpenses.forEach(x=>add(x.expense_date,'expenses',Number(x.amount||0)))
-    periodPayouts.filter(x=>x.status==='paid').forEach(x=>add(x.payout_date,'payouts',Number(x.amount||0)))
-    return [...m.values()].sort((a,b)=>b.month.localeCompare(a.month))
-  },[periodPayments,periodExpenses,periodPayouts])
+    const add=(date,key,value)=>{const month=clinicDateKey(date,clinicSettings?.timezone||'Asia/Kolkata').slice(0,7);if(!month)return;const x=m.get(month)||{month,revenue:0,expenses:0,payouts:0};x[key]+=value;m.set(month,x)}
+    const cutoffDate=new Date()
+    cutoffDate.setDate(1)
+    cutoffDate.setMonth(cutoffDate.getMonth()-11)
+    const cutoffKey=clinicDateKey(cutoffDate,clinicSettings?.timezone||'Asia/Kolkata').slice(0,7)
+    payments.filter(x=>x.status==='completed').forEach(x=>add(x.payment_date,'revenue',Number(x.amount||0)))
+    expenses.filter(x=>!['Therapist fee','Consultant fee','Staff salary'].includes(x.category)).forEach(x=>add(x.expense_date,'expenses',Number(x.amount||0)))
+    payouts.filter(x=>x.status==='paid').forEach(x=>add(x.payout_date,'payouts',Number(x.amount||0)))
+    return [...m.values()].filter(x=>x.month>=cutoffKey).sort((a,b)=>b.month.localeCompare(a.month))
+  },[payments,expenses,payouts,clinicSettings?.timezone])
 
   const printedPatient=printRecord?patientById.get(printRecord.record.patient_id):null
   const printedStaffName=printRecord?.kind==='exercise'?staffById.get(printRecord.record.therapist_id)?.full_name:''
@@ -283,7 +299,7 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
         <div className="crm-form-actions"><button className="admin-primary" disabled={busy}><FileText size={15}/> Issue invoice</button></div>
       </form>
       <div className="crm-list-tools"><div className="admin-search"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search invoice or patient"/></div></div>
-      <div className="crm-table-wrap"><table className="admin-table"><thead><tr><th>Invoice</th><th>Patient</th><th>Date</th><th>Total</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredInvoices.map(row=><tr key={row.id}><td>{row.invoice_number}</td><td>{patientById.get(row.patient_id)?.full_name||'Patient'}</td><td>{dateText(row.invoice_date)}</td><td>{money(row.total)}</td><td><span className="crm-status">{row.status}</span></td><td className="crm-table-actions"><button type="button" className="admin-mini" onClick={()=>print('invoice',row)}><Printer size={14}/> PDF / Print</button>{row.status==='issued'&&<button type="button" className="admin-mini" onClick={()=>updateInvoiceStatus(row,'paid')}>Mark paid</button>}{row.status==='draft'&&<button type="button" className="admin-mini" onClick={()=>updateInvoiceStatus(row,'issued')}>Issue</button>}</td></tr>)}{!filteredInvoices.length&&<tr><td colSpan="6" className="crm-empty">No invoices created yet.</td></tr>}</tbody></table></div>
+      <div className="crm-table-wrap"><table className="admin-table"><thead><tr><th>Invoice</th><th>Patient</th><th>Date</th><th>Total</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredInvoices.map(row=><tr key={row.id}><td>{row.invoice_number}</td><td>{patientById.get(row.patient_id)?.full_name||'Patient'}</td><td>{dateText(row.invoice_date)}</td><td>{money(row.total)}</td><td><span className="crm-status">{row.status}</span></td><td className="crm-table-actions"><button type="button" className="admin-mini" onClick={()=>print('invoice',row)}><Printer size={14}/> PDF / Print</button>{row.status==='issued'&&<button type="button" className="admin-mini" onClick={()=>recordInvoicePayment(row)} disabled={busy}>Record full payment</button>}{row.status==='draft'&&<button type="button" className="admin-mini" onClick={()=>updateInvoiceStatus(row,'issued')}>Issue</button>}</td></tr>)}{!filteredInvoices.length&&<tr><td colSpan="6" className="crm-empty">No invoices created yet.</td></tr>}</tbody></table></div>
       <h4 className="crm-subheading">Recent payment receipts</h4>
       <div className="crm-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Method</th><th>Reference</th><th>Amount</th><th>Receipt</th></tr></thead><tbody>{payments.filter(x=>x.status==='completed').slice(0,40).map(row=><tr key={row.id}><td>{new Date(row.payment_date).toLocaleDateString('en-IN')}</td><td>{patientById.get(row.patient_id)?.full_name||'Patient'}</td><td>{row.payment_method}</td><td>{row.transaction_reference||'—'}</td><td>{money(row.amount)}</td><td><button type="button" className="admin-mini" onClick={()=>print('receipt',row)}><Printer size={14}/> Print receipt</button></td></tr>)}</tbody></table></div>
       <p className="crm-footnote">Tax is set to zero by default and is configurable per invoice. This tool does not determine GST registration, tax classification or statutory invoice requirements; confirm those settings with your accountant before using invoices as tax invoices.</p>
@@ -351,7 +367,7 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
     {tab==='analytics'&&canReports&&<section className="crm-module-panel">
       <div className="crm-panel-heading"><div><h3>Business analytics</h3><p>View collections, service charges, operating expenses, provider payouts and net cash movement.</p></div><select className="appt-filter" value={period} onChange={e=>setPeriod(e.target.value)}><option value="month">This month</option><option value="last">Last month</option><option value="year">This year</option><option value="all">All time</option></select></div>
       <div className="crm-kpis crm-kpis-wide"><article><small>Cash collected</small><strong>{money(collected)}</strong><span>Completed payments</span></article><article><small>Session charges</small><strong>{money(charged)}</strong><span>Excludes package-covered / waived visits</span></article><article><small>Operating expenses</small><strong>{money(expenseTotal)}</strong><span>Expense register</span></article><article><small>Provider payouts paid</small><strong>{money(paidPayouts)}</strong><span>Pending: {money(pendingPayouts)}</span></article><article><small>Net cash movement</small><strong className={netCash<0?'negative':''}>{money(netCash)}</strong><span>Collections − expenses − paid provider fees</span></article><article><small>Completed visits</small><strong>{periodSessions.length}</strong><span>Records in selected period</span></article></div>
-      <h4 className="crm-subheading">Monthly cash movement</h4>
+      <h4 className="crm-subheading">Monthly cash movement · last 12 months</h4>
       <div className="crm-table-wrap"><table className="admin-table"><thead><tr><th>Month</th><th>Collections</th><th>Expenses</th><th>Paid payouts</th><th>Net</th></tr></thead><tbody>{monthlyRows.map(row=><tr key={row.month}><td>{new Date(row.month+'-01T12:00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</td><td>{money(row.revenue)}</td><td>{money(row.expenses)}</td><td>{money(row.payouts)}</td><td>{money(row.revenue-row.expenses-row.payouts)}</td></tr>)}{!monthlyRows.length&&<tr><td colSpan="5" className="crm-empty">No financial activity for this period.</td></tr>}</tbody></table></div>
       <h4 className="crm-subheading">Therapist activity</h4>
       <div className="crm-table-wrap"><table className="admin-table"><thead><tr><th>Physiotherapist</th><th>Completed visits</th><th>Session charges</th><th>Pending payouts</th><th>Paid payouts</th></tr></thead><tbody>{staff.filter(x=>x.role==='physiotherapist').map(member=>{const rows=periodSessions.filter(x=>x.therapist_id===member.id);const pay=payouts.filter(x=>x.provider_profile_id===member.id&&(!financeStart||x.payout_date>=financeStart));return <tr key={member.id}><td>{member.full_name}</td><td>{rows.length}</td><td>{money(rows.filter(x=>x.billing_status==='billed'||x.billing_status==='unbilled').reduce((s,x)=>s+Number(x.session_charge||0),0))}</td><td>{money(pay.filter(x=>x.status==='pending').reduce((s,x)=>s+Number(x.amount),0))}</td><td>{money(pay.filter(x=>x.status==='paid').reduce((s,x)=>s+Number(x.amount),0))}</td></tr>})}</tbody></table></div>
