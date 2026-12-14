@@ -160,8 +160,16 @@ create index if not exists invoice_records_workspace_date_idx on public.invoice_
 alter table public.invoice_records enable row level security;
 drop policy if exists invoice_records_access on public.invoice_records;
 create policy invoice_records_access on public.invoice_records for all to authenticated
-using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=invoice_records.workspace_id) or app_private.current_staff_can('manage_billing')))
-with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=invoice_records.workspace_id) or app_private.current_staff_can('manage_billing')));
+using (
+ workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.patients pt where pt.id=invoice_records.patient_id and pt.workspace_id=invoice_records.workspace_id)
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=invoice_records.workspace_id) or app_private.current_staff_can('manage_billing'))
+)
+with check (
+ workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.patients pt where pt.id=invoice_records.patient_id and pt.workspace_id=invoice_records.workspace_id)
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=invoice_records.workspace_id) or app_private.current_staff_can('manage_billing'))
+);
 grant select,insert,update,delete on public.invoice_records to authenticated;
 drop policy if exists invoice_records_reports_read on public.invoice_records;
 create policy invoice_records_reports_read on public.invoice_records for select to authenticated
@@ -314,8 +322,18 @@ create index if not exists provider_payouts_workspace_date_idx on public.provide
 alter table public.provider_payouts enable row level security;
 drop policy if exists provider_payouts_admin_all on public.provider_payouts;
 create policy provider_payouts_admin_all on public.provider_payouts for all to authenticated
-using (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=provider_payouts.workspace_id))
-with check (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=provider_payouts.workspace_id));
+using (
+ workspace_id=(select app_private.current_workspace_id())
+ and (provider_profile_id is null or exists(select 1 from public.profiles pp where pp.id=provider_payouts.provider_profile_id and pp.workspace_id=provider_payouts.workspace_id and pp.role in ('admin','physiotherapist')))
+ and (session_record_id is null or exists(select 1 from public.session_records sr where sr.id=provider_payouts.session_record_id and sr.workspace_id=provider_payouts.workspace_id))
+ and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=provider_payouts.workspace_id)
+)
+with check (
+ workspace_id=(select app_private.current_workspace_id())
+ and (provider_profile_id is null or exists(select 1 from public.profiles pp where pp.id=provider_payouts.provider_profile_id and pp.workspace_id=provider_payouts.workspace_id and pp.role in ('admin','physiotherapist')))
+ and (session_record_id is null or exists(select 1 from public.session_records sr where sr.id=provider_payouts.session_record_id and sr.workspace_id=provider_payouts.workspace_id))
+ and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=provider_payouts.workspace_id)
+);
 grant select,insert,update,delete on public.provider_payouts to authenticated;
 drop policy if exists provider_payouts_reports_read on public.provider_payouts;
 create policy provider_payouts_reports_read on public.provider_payouts for select to authenticated
@@ -326,14 +344,50 @@ drop policy if exists packages_workspace_all on public.patient_packages;
 create policy patient_packages_read on public.patient_packages for select to authenticated
 using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_packages.workspace_id) or app_private.current_staff_can('manage_billing')));
 create policy patient_packages_billing_write on public.patient_packages for all to authenticated
-using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_packages.workspace_id) or app_private.current_staff_can('manage_billing')))
-with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_packages.workspace_id) or app_private.current_staff_can('manage_billing')));
+using (
+ workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.patients pt where pt.id=patient_packages.patient_id and pt.workspace_id=patient_packages.workspace_id)
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_packages.workspace_id) or app_private.current_staff_can('manage_billing'))
+)
+with check (
+ workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.patients pt where pt.id=patient_packages.patient_id and pt.workspace_id=patient_packages.workspace_id)
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_packages.workspace_id) or app_private.current_staff_can('manage_billing'))
+);
 drop policy if exists allocations_workspace_all on public.payment_allocations;
 create policy payment_allocations_read on public.payment_allocations for select to authenticated
 using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')));
 create policy payment_allocations_write on public.payment_allocations for all to authenticated
-using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')))
-with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')));
+using (
+ workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.payments pay where pay.id=payment_allocations.payment_id and pay.workspace_id=payment_allocations.workspace_id)
+ and (
+   (payment_allocations.patient_package_id is not null and exists(
+     select 1 from public.patient_packages pp join public.payments pay on pay.id=payment_allocations.payment_id
+     where pp.id=payment_allocations.patient_package_id and pp.workspace_id=payment_allocations.workspace_id and pp.patient_id=pay.patient_id
+   ))
+   or (payment_allocations.session_record_id is not null and exists(
+     select 1 from public.session_records sr join public.payments pay on pay.id=payment_allocations.payment_id
+     where sr.id=payment_allocations.session_record_id and sr.workspace_id=payment_allocations.workspace_id and sr.patient_id=pay.patient_id
+   ))
+ )
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing'))
+)
+with check (
+ workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.payments pay where pay.id=payment_allocations.payment_id and pay.workspace_id=payment_allocations.workspace_id)
+ and (
+   (payment_allocations.patient_package_id is not null and exists(
+     select 1 from public.patient_packages pp join public.payments pay on pay.id=payment_allocations.payment_id
+     where pp.id=payment_allocations.patient_package_id and pp.workspace_id=payment_allocations.workspace_id and pp.patient_id=pay.patient_id
+   ))
+   or (payment_allocations.session_record_id is not null and exists(
+     select 1 from public.session_records sr join public.payments pay on pay.id=payment_allocations.payment_id
+     where sr.id=payment_allocations.session_record_id and sr.workspace_id=payment_allocations.workspace_id and sr.patient_id=pay.patient_id
+   ))
+ )
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing'))
+);
 
 
 -- Capability enforcement is restrictive: it ANDs with existing row-assignment/workspace policies.
@@ -365,8 +419,20 @@ with check (workspace_id=(select app_private.current_workspace_id()) and (exists
 
 drop policy if exists staff_cap_payments on public.payments;
 create policy staff_cap_payments on public.payments as restrictive for all to authenticated
-using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payments.workspace_id) or app_private.current_staff_can('manage_billing')))
-with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payments.workspace_id) or app_private.current_staff_can('manage_billing')));
+using (
+ workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.patients pt where pt.id=payments.patient_id and pt.workspace_id=payments.workspace_id)
+ and (payments.appointment_id is null or exists(select 1 from public.appointments a where a.id=payments.appointment_id and a.workspace_id=payments.workspace_id and a.patient_id=payments.patient_id))
+ and (payments.invoice_id is null or exists(select 1 from public.invoice_records i where i.id=payments.invoice_id and i.workspace_id=payments.workspace_id and i.patient_id=payments.patient_id))
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payments.workspace_id) or app_private.current_staff_can('manage_billing'))
+)
+with check (
+ workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.patients pt where pt.id=payments.patient_id and pt.workspace_id=payments.workspace_id)
+ and (payments.appointment_id is null or exists(select 1 from public.appointments a where a.id=payments.appointment_id and a.workspace_id=payments.workspace_id and a.patient_id=payments.patient_id))
+ and (payments.invoice_id is null or exists(select 1 from public.invoice_records i where i.id=payments.invoice_id and i.workspace_id=payments.workspace_id and i.patient_id=payments.patient_id))
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payments.workspace_id) or app_private.current_staff_can('manage_billing'))
+);
 
 drop policy if exists staff_cap_payment_allocations on public.payment_allocations;
 create policy staff_cap_payment_allocations on public.payment_allocations as restrictive for all to authenticated
