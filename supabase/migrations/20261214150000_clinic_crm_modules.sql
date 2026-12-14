@@ -26,14 +26,18 @@ returns boolean
 language sql
 stable
 set search_path = ''
-as $$
+as $
   select coalesce((
     select (sp.permissions ->> permission_name)::boolean
     from public.staff_permissions sp
+    join public.profiles p on p.id=sp.user_id
     where sp.user_id=(select auth.uid())
       and sp.workspace_id=(select app_private.current_workspace_id())
+      and p.workspace_id=sp.workspace_id
+      and p.role='physiotherapist'
+      and p.is_active
   ), false);
-$$;
+$;
 grant execute on function app_private.current_staff_can(text) to authenticated;
 
 insert into public.staff_permissions(workspace_id,user_id,permissions)
@@ -159,6 +163,63 @@ create policy invoice_records_access on public.invoice_records for all to authen
 using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=invoice_records.workspace_id) or app_private.current_staff_can('manage_billing')))
 with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=invoice_records.workspace_id) or app_private.current_staff_can('manage_billing')));
 grant select,insert,update,delete on public.invoice_records to authenticated;
+
+-- Link actual collections to issued invoices so paid status and cashbook reconcile.
+alter table public.payments
+  add column if not exists invoice_id uuid references public.invoice_records(id) on delete set null;
+create index if not exists payments_invoice_id_idx on public.payments(invoice_id) where invoice_id is not null;
+
+create or replace function app_private.record_invoice_payment(
+  p_invoice_id uuid,
+  p_payment_method text,
+  p_reference text default null
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $
+declare
+  v_invoice public.invoice_records%rowtype;
+  v_payment_id uuid;
+begin
+  if p_payment_method not in ('cash','upi','bank_transfer','card','other') then
+    raise exception 'Unsupported payment method.';
+  end if;
+
+  select * into v_invoice
+  from public.invoice_records i
+  where i.id=p_invoice_id
+    and i.workspace_id=(select app_private.current_workspace_id())
+  for update;
+
+  if not found then
+    raise exception 'Invoice not found or access denied.';
+  end if;
+  if v_invoice.status <> 'issued' then
+    raise exception 'Only issued invoices can be settled.';
+  end if;
+  if v_invoice.total <= 0 then
+    raise exception 'Invoice total must be greater than zero before recording payment.';
+  end if;
+
+  insert into public.payments(
+    workspace_id,patient_id,invoice_id,amount,payment_method,payment_date,
+    transaction_reference,notes,received_by,status
+  ) values (
+    v_invoice.workspace_id,v_invoice.patient_id,v_invoice.id,v_invoice.total,
+    p_payment_method,now(),nullif(trim(p_reference),''),'Payment against invoice '||v_invoice.invoice_number,
+    (select auth.uid()),'completed'
+  ) returning id into v_payment_id;
+
+  update public.invoice_records
+  set status='paid',updated_at=now()
+  where id=v_invoice.id and workspace_id=v_invoice.workspace_id;
+
+  return v_payment_id;
+end;
+$;
+grant execute on function app_private.record_invoice_payment(uuid,text,text) to authenticated;
 
 -- Exercise library and patient-specific home exercise prescriptions.
 create table if not exists public.exercise_library (
