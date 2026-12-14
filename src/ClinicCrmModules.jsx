@@ -58,8 +58,8 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
 
   const isAdmin=role==='admin'
   const currentPermission=permissions.find(x=>x.user_id===userId)?.permissions||defaultPermissions
-  const canBilling=isAdmin||currentPermission.manage_billing===true
-  const canExercises=isAdmin||currentPermission.manage_exercises===true
+  const canBilling=isAdmin||(currentPermission.manage_billing===true&&currentPermission.manage_patients===true)
+  const canExercises=isAdmin||(currentPermission.manage_exercises===true&&currentPermission.manage_patients===true)
   const canReports=isAdmin||(currentPermission.view_reports===true&&['manage_patients','manage_appointments','manage_clinical','manage_billing'].every(key=>currentPermission[key]===true))
   const canStaff=isAdmin
   const allowedTabs=[
@@ -73,22 +73,26 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
   async function load() {
     if(!workspaceId)return
     setBusy(true);setError('')
+    const empty=()=>Promise.resolve({data:[],error:null})
+    const canLoadPatients=isAdmin||canBilling||canExercises||canReports
+    const canLoadProfiles=isAdmin||canExercises||canReports
+    const canLoadCollections=canBilling||canReports
+    const canLoadAnalytics=isAdmin||canReports
     const results=await Promise.all([
-      supabase.from('patients').select('id,full_name,phone,address,assigned_therapist').eq('workspace_id',workspaceId).order('full_name').limit(2000),
-      supabase.from('profiles').select('id,full_name,phone,role,is_active,workspace_id').eq('workspace_id',workspaceId).in('role',['admin','physiotherapist']).order('full_name'),
+      canLoadPatients?supabase.from('patients').select('id,full_name,phone,address,assigned_therapist').eq('workspace_id',workspaceId).order('full_name').limit(2000):empty(),
+      canLoadProfiles?supabase.from('profiles').select('id,full_name,phone,role,is_active,workspace_id').eq('workspace_id',workspaceId).in('role',['admin','physiotherapist']).order('full_name'):empty(),
       supabase.from('staff_permissions').select('*').eq('workspace_id',workspaceId),
-      supabase.from('patient_packages').select('*').eq('workspace_id',workspaceId).order('purchased_at',{ascending:false}).limit(2000),
-      supabase.from('payment_allocations').select('*').eq('workspace_id',workspaceId).limit(5000),
-      supabase.from('session_records').select('id,patient_id,therapist_id,session_date,session_charge,billing_status,patient_package_id').eq('workspace_id',workspaceId).order('session_date',{ascending:false}).limit(5000),
-      supabase.from('payments').select('*').eq('workspace_id',workspaceId).order('payment_date',{ascending:false}).limit(5000),
-      supabase.from('invoice_records').select('*').eq('workspace_id',workspaceId).order('invoice_date',{ascending:false}).limit(2000),
-      supabase.from('exercise_library').select('*').eq('workspace_id',workspaceId).order('exercise_name').limit(1000),
-      supabase.from('exercise_prescriptions').select('*').eq('workspace_id',workspaceId).order('created_at',{ascending:false}).limit(3000),
-      supabase.from('provider_payouts').select('*').eq('workspace_id',workspaceId).order('payout_date',{ascending:false}).limit(3000),
-      supabase.from('expense_records').select('*').eq('workspace_id',workspaceId).order('expense_date',{ascending:false}).limit(3000)
+      canBilling?supabase.from('patient_packages').select('*').eq('workspace_id',workspaceId).order('purchased_at',{ascending:false}).limit(2000):empty(),
+      canBilling?supabase.from('payment_allocations').select('*').eq('workspace_id',workspaceId).limit(5000):empty(),
+      canLoadAnalytics?supabase.from('session_records').select('id,patient_id,therapist_id,session_date,session_charge,billing_status,patient_package_id').eq('workspace_id',workspaceId).order('session_date',{ascending:false}).limit(5000):empty(),
+      canLoadCollections?supabase.from('payments').select('*').eq('workspace_id',workspaceId).order('payment_date',{ascending:false}).limit(5000):empty(),
+      canBilling?supabase.from('invoice_records').select('*').eq('workspace_id',workspaceId).order('invoice_date',{ascending:false}).limit(2000):empty(),
+      canExercises?supabase.from('exercise_library').select('*').eq('workspace_id',workspaceId).order('exercise_name').limit(1000):empty(),
+      canExercises?supabase.from('exercise_prescriptions').select('*').eq('workspace_id',workspaceId).order('created_at',{ascending:false}).limit(3000):empty(),
+      canLoadAnalytics?supabase.from('provider_payouts').select('*').eq('workspace_id',workspaceId).order('payout_date',{ascending:false}).limit(3000):empty(),
+      canLoadAnalytics?supabase.from('expense_records').select('*').eq('workspace_id',workspaceId).order('expense_date',{ascending:false}).limit(3000):empty()
     ])
     const names=['patients','staff','staff permissions','packages','payment allocations','sessions','payments','invoices','exercise library','exercise prescriptions','provider payouts','expenses']
-    const critical=[3,7,8,9,10,11]
     const failed=results.map((r,i)=>r.error?names[i]+': '+r.error.message:null).filter(Boolean)
     if(failed.length) setError(failed.join(' · '))
     if(results[0].data)setPatients(results[0].data)
