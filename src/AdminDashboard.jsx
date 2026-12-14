@@ -290,6 +290,7 @@ export default function AdminDashboard() {
   const [rDoctor, setRDoctor] = useState('')
 
   const canAccess = capability => currentRole === 'admin' || userCapabilities[capability] === true
+  const canViewReports = currentRole === 'admin' || (userCapabilities.view_reports === true && ['manage_patients','manage_appointments','manage_clinical','manage_billing'].every(capability => userCapabilities[capability] === true))
 
   useEffect(() => () => { if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current) }, [])
 
@@ -427,7 +428,7 @@ export default function AdminDashboard() {
     else if (activeTab === 'appointments' && !canAccess('manage_appointments')) setActiveTab('dashboard')
     else if (['requests','patients'].includes(activeTab) && !canAccess('manage_patients')) setActiveTab('dashboard')
     else if (['payments','finance'].includes(activeTab) && !canAccess('manage_billing') && currentRole !== 'admin') setActiveTab('dashboard')
-    else if (activeTab === 'reports' && !canAccess('view_reports')) setActiveTab('dashboard')
+    else if (activeTab === 'reports' && !canViewReports) setActiveTab('dashboard')
   }, [activeTab, adminVerified, userCapabilities, currentRole])
 
   useEffect(() => { if (adminVerified) loadData() }, [adminVerified, loadData])
@@ -1227,7 +1228,7 @@ export default function AdminDashboard() {
       {canAccess('manage_billing')&&<button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>}
       {(currentRole==='admin'||currentRole==='physiotherapist')&&<button className={activeTab==='crm'?'selected':''} onClick={()=>goTab('crm')}><ClipboardList size={18}/> Clinic management</button>}
       {currentRole==='admin'&&<button className={activeTab==='finance'?'selected':''} onClick={()=>goTab('finance')}><Wallet size={18}/> Finance & expenses</button>}
-      {canAccess('view_reports')&&<button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>}
+      {canViewReports&&<button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>}
       {currentRole==='admin'&&<button className={activeTab==='settings'?'selected':''} onClick={()=>{setSettingsForm(clinicSettings||{clinic_name:'',primary_colour:'#173f38',currency_code:'INR',timezone:'Asia/Kolkata',slot_length_minutes:60,default_session_fee:0,travel_buffer_minutes:30,working_hours:{}});setSettingsError('');goTab('settings')}}>Clinic settings</button>}
       <a href="/">View public website ↗</a>
       <button className="admin-logout" onClick={signOut}><LogOut size={17}/> Sign out</button>
@@ -1421,7 +1422,7 @@ export default function AdminDashboard() {
       {activeTab==='dashboard'&&<>
         {canAccess('manage_patients')&&<div className="stage-bar"><button type="button" className="stage-chip" onClick={()=>{setStageFilter('new_requests');goTab('patients')}}>New requests <b>{pendingCount}</b></button>{stageOrder.map(k=><button key={k} type="button" className="stage-chip" onClick={()=>{setStageFilter(k);goTab('patients')}}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}</div>}
         {canAccess('manage_patients')&&birthdaysToday.length>0&&<div className="bday"><strong>🎂 Birthdays today</strong>{birthdaysToday.map(x=><span key={x.id}>{x.full_name} <button type="button" className="admin-mini primary" onClick={()=>openMsg(x,'birthday')}>Send wishes</button></span>)}</div>}
-        {canAccess('view_reports')?<>
+        {canViewReports?<>
           <div className="admin-toolbar"><select className="appt-filter first" value={dashPeriod} onChange={e=>setDashPeriod(e.target.value)} aria-label="Period">{Object.entries(periodOptions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
           <div className="kpi-grid">{[['New patients',dash.newPts],['Patients seen',dash.seen],['Visits completed',dash.visits],['Collected',money(dash.collected)],['Charged for visits',money(dash.charged)],['Outstanding (all time)',money(totalDue)],['Collected per patient seen',money(dash.avg)],['Cancelled / no-show',dash.missed]].map(([l,v])=><article key={l} className="kpi"><small>{l}</small><strong>{v}</strong></article>)}</div>
           <h2 className="rep-h">By referral source</h2>
