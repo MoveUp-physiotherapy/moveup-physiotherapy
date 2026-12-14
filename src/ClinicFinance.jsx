@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { Plus, Search, RefreshCw, Printer, Wallet } from 'lucide-react'
 
-const categories = ['Rent / workspace','Travel and fuel','Equipment','Supplies','Software and subscriptions','Marketing','Utilities','Professional services','Therapist fee','Consultant fee','Staff salary','Other']
+const categories = ['Rent / workspace','Travel and fuel','Equipment','Supplies','Software and subscriptions','Marketing','Utilities','Professional services','Other']
 const money = value => '₹' + Number(value || 0).toLocaleString('en-IN',{maximumFractionDigits:2})
 const today = () => new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'})
 
@@ -98,6 +98,6 @@ export default function ClinicFinance({ workspaceId, currentUserId, onRefresh })
         {loading && <tr><td colSpan="6">Loading expense register…</td></tr>}
       </tbody>
     </table></div>
-    <p className="finance-note">Expenses are separate from patient collections and session charges. Recording a therapist or consultant fee here does not automatically change patient revenue or mark a provider payout as settled.</p>
+    <p className="finance-note">Use this register for operating expenses. Record physiotherapist and consultant compensation in Clinic management → Provider payouts; do not enter the same payout in both modules. Expenses remain separate from patient collections and session charges.</p>
   </section>
 }
