@@ -255,6 +255,7 @@ export default function AdminDashboard() {
   const [dupAck, setDupAck] = useState(false)
   const [appts, setAppts] = useState([])
   const [sessions, setSessions] = useState([])
+  const [packages, setPackages] = useState([])
   const [leaveDays, setLeaveDays] = useState([])
   const [calendarMonth, setCalendarMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [staff, setStaff] = useState([])
@@ -356,7 +357,7 @@ export default function AdminDashboard() {
     if (!supabase || !session) return
     setDataBusy(true); setNotice('')
     try {
-      const [bk, pt, ap, se, st, pm, ld, vs, cs, au] = await Promise.all([
+      const [bk, pt, ap, se, st, pm, ld, vs, cs, au, pk] = await Promise.all([
         supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200),
         supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500),
         supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000),
@@ -366,7 +367,8 @@ export default function AdminDashboard() {
         supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000),
         supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000),
         supabase.from('clinic_settings').select('*').maybeSingle(),
-        supabase.from('workspace_audit_log').select('*').order('created_at', { ascending: false }).limit(100)
+        supabase.from('workspace_audit_log').select('*').order('created_at', { ascending: false }).limit(100),
+        supabase.from('patient_packages').select('id,patient_id,package_name,package_price,purchased_at,status,workspace_id').limit(3000)
       ])
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
@@ -378,6 +380,7 @@ export default function AdminDashboard() {
       if (pm.error) { setPayments([]); problems.push(`payments (${pm.error.message})`) } else setPayments(pm.data || [])
       if (ld.error) { setLeaveDays([]); problems.push(`patient leave days (${ld.error.message})`) } else setLeaveDays(ld.data || [])
       if (vs.error) { setVisitSchedules([]); problems.push(`monthly schedules (${vs.error.message})`) } else setVisitSchedules(vs.data || [])
+      if (pk.error) { setPackages([]); problems.push('packages (' + pk.error.message + ')') } else setPackages(pk.data || [])
       if (!cs.error) setClinicSettings(cs.data || null)
       if (!au.error) setAuditRows(au.data || [])
       if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
@@ -768,9 +771,10 @@ export default function AdminDashboard() {
   const ledger = useMemo(() => {
     const m = new Map(); const g = id => { if (!m.has(id)) m.set(id, { charged: 0, paid: 0 }); return m.get(id) }
     sessions.forEach(x => { if (isCharged(x.billing_status)) g(x.patient_id).charged += Number(x.session_charge || 0) })
+    packages.forEach(x => { if (x.status !== 'cancelled') g(x.patient_id).charged += Number(x.package_price || 0) })
     payments.forEach(x => { if (x.status === 'completed') g(x.patient_id).paid += Number(x.amount) })
     return m
-  }, [sessions, payments])
+  }, [sessions, packages, payments])
   const balanceRows = useMemo(() => patients.map(x => { const l = ledger.get(x.id) || { charged: 0, paid: 0 }; return { ...x, ...l, due: l.charged - l.paid } }).filter(x => x.charged || x.paid).filter(x => matchesSearch(search, x.full_name, x.phone)).sort((a, b) => b.due - a.due), [patients, ledger, search])
   const paymentRows = useMemo(() => payments.filter(x => matchesSearch(search, patientById.get(x.patient_id)?.full_name, patientById.get(x.patient_id)?.phone)), [payments, patientById, search])
   const dailyPaymentRows = useMemo(() => payments
@@ -951,7 +955,7 @@ export default function AdminDashboard() {
       sessionCharges,
       paymentsReceived
     }
-  }, [profileId, calendarMonth, sessions, payments, appts])
+  }, [profileId, calendarMonth, sessions, packages, payments, appts])
 
   function goTab(tab) { setActiveTab(tab); setSearch(''); setProfileId(null); setSidebarOpen(false); setNotice(''); setUndoStatus(null) }
   function openProfile(id) {
@@ -1191,6 +1195,7 @@ export default function AdminDashboard() {
     const myAppts = appts.filter(a => a.patient_id === inProfile.id).sort((a, b) => new Date(a.scheduled_start) - new Date(b.scheduled_start))
     const events = [
       ...sessions.filter(x => x.patient_id === inProfile.id).map(x => ({ key: 's' + x.id, date: x.session_date, kind: 'visit', sr: x, ap: appts.find(a => a.id === x.appointment_id), charge: isCharged(x.billing_status) ? Number(x.session_charge || 0) : 0, paid: 0 })),
+      ...packages.filter(x => x.patient_id === inProfile.id && x.status !== 'cancelled').map(x => ({ key: 'pkg' + x.id, date: x.purchased_at, kind: 'package', pkg: x, charge: Number(x.package_price || 0), paid: 0 })),
       ...payments.filter(x => x.patient_id === inProfile.id).map(x => ({ key: 'p' + x.id, date: x.payment_date, kind: 'payment', pay: x, charge: 0, paid: x.status === 'completed' ? Number(x.amount) : 0 }))
     ].sort((a, b) => new Date(a.date) - new Date(b.date))
     let bal = 0; events.forEach(e => { bal += e.charge - e.paid; e.bal = bal })
@@ -1374,7 +1379,7 @@ export default function AdminDashboard() {
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Details</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{prof.events.map(e=><tr key={e.key}>
           <td>{fmtDay(e.date)}<small>{e.kind==='visit'?fmtClock(e.date):''}</small></td>
           <td>{e.kind==='visit'?<><strong>Visit</strong><small>{e.ap?.service_type||'Home visit'} · {staffById.get(e.sr.therapist_id)?.full_name||'—'}</small></>:<><strong>Payment{e.pay.status!=='completed'?` (${e.pay.status==='refunded'?'refunded':'void'}, not counted)`:''}</strong><small>{methodLabels[e.pay.payment_method]||e.pay.payment_method}{e.pay.transaction_reference?` · ${e.pay.transaction_reference}`:''}</small></>}</td>
-          <td>{e.kind==='visit'?(e.sr.billing_status==='waived'?'Waived':money(e.charge)):'—'}</td>
+          <td>{e.kind==='visit'?(e.sr.billing_status==='waived'?'Waived':money(e.charge)):e.kind==='package'?money(e.charge):'—'}</td>
           <td>{e.kind==='payment'?money(e.pay.amount):'—'}</td>
           <td><strong className={e.bal>0?'due':''}>{e.bal>0?money(e.bal):e.bal<0?`${money(-e.bal)} adv.`:'Settled'}</strong></td>
         </tr>)}{!prof.events.length&&<tr><td colSpan="5" className="admin-empty">No charges or payments yet.</td></tr>}</tbody></table></div>
