@@ -60,7 +60,7 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
   const currentPermission=permissions.find(x=>x.user_id===userId)?.permissions||defaultPermissions
   const canBilling=isAdmin||currentPermission.manage_billing===true
   const canExercises=isAdmin||currentPermission.manage_exercises===true
-  const canReports=isAdmin||currentPermission.view_reports===true
+  const canReports=isAdmin||(currentPermission.view_reports===true&&['manage_patients','manage_appointments','manage_clinical','manage_billing'].every(key=>currentPermission[key]===true))
   const canStaff=isAdmin
   const allowedTabs=[
     ...(canBilling?['packages','invoices']:[]),
@@ -344,7 +344,7 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
       <div className="crm-staff-note">New user invitations are handled by Supabase Authentication, not by storing passwords in this dashboard. Once a login has been created and its profile is assigned to this workspace, it appears here for access management.</div>
       <div className="crm-table-wrap"><table className="admin-table"><thead><tr><th>Team member</th><th>Role</th><th>Account</th><th>Module permissions</th><th>Save</th></tr></thead><tbody>{staff.map(member=>{const saved=permissions.find(x=>x.user_id===member.id)?.permissions||defaultPermissions;const current=editingPermissions[member.id]||saved;return <tr key={member.id}><td><b>{member.full_name}</b><small>{member.phone||'No phone recorded'}</small></td><td>{member.role}</td><td><button type="button" className="admin-mini" onClick={()=>setStaffActive(member,!member.is_active)}>{member.is_active?'Deactivate':'Activate'}</button><small>{member.is_active?'Active':'Inactive'}</small></td><td><div className="crm-permission-list">{staffCapabilities.map(([key,label])=><label key={key}><input type="checkbox" checked={current[key]===true} onChange={e=>setEditingPermissions(v=>({...v,[member.id]:{...current,[key]:e.target.checked}}))}/>{label}</label>)}</div></td><td><button type="button" className="admin-mini" onClick={()=>saveStaffPermissions(member)}>Save permissions</button></td></tr>})}{!staff.length&&<tr><td colSpan="5" className="crm-empty">No staff accounts found.</td></tr>}</tbody></table></div>
       <a className="crm-auth-link" href="https://supabase.com/dashboard/project/hiqvknqtqgbneqoitdtz/auth/users" target="_blank" rel="noreferrer">Open Supabase Auth user management ↗</a>
-      <p className="crm-footnote">Administrator access cannot be granted by a staff permission checkbox. Only an existing workspace administrator can change another staff member’s capabilities or activate/deactivate the profile.</p>
+      <p className="crm-footnote">Administrator access cannot be granted by a staff permission checkbox. Only an existing workspace administrator can change another staff member’s capabilities or activate/deactivate the profile. Business reports require the report switch plus patient, appointment, clinical and billing access because the current reports calculate from those records.</p>
     </section>}
 
     {tab==='payouts'&&canStaff&&<section className="crm-module-panel">
