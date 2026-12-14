@@ -58,18 +58,18 @@ export function summarizeCashflow({ payments = [], expenses = [], payouts = [], 
 }
 
 
-export function getPeriodBounds(period, now = new Date()) {
-  const year = now.getFullYear()
-  const month = now.getMonth()
+export function getPeriodBounds(period, now = new Date(), timeZone = 'Asia/Kolkata') {
+  const todayKey = clinicDateKey(now, timeZone)
+  const [year, month] = todayKey.split('-').map(Number)
   const start = period === 'all' ? null
-    : period === 'last' ? new Date(year, month - 1, 1)
-    : period === 'year' ? new Date(year, 0, 1)
-    : new Date(year, month, 1)
+    : period === 'last' ? new Date(Date.UTC(year, month - 2, 1))
+    : period === 'year' ? new Date(Date.UTC(year, 0, 1))
+    : new Date(Date.UTC(year, month - 1, 1))
   const end = period === 'all' ? null
-    : period === 'last' ? new Date(year, month, 1)
-    : period === 'year' ? new Date(year + 1, 0, 1)
-    : new Date(year, month + 1, 1)
-  const key = date => date ? `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}` : null
+    : period === 'last' ? new Date(Date.UTC(year, month - 1, 1))
+    : period === 'year' ? new Date(Date.UTC(year + 1, 0, 1))
+    : new Date(Date.UTC(year, month, 1))
+  const key = date => date ? date.toISOString().slice(0, 10) : null
   return { start: key(start), end: key(end) }
 }
 
