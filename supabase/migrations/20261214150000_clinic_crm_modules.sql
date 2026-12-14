@@ -26,7 +26,7 @@ returns boolean
 language sql
 stable
 set search_path = ''
-as $
+as $$
   select coalesce((
     select (sp.permissions ->> permission_name)::boolean
     from public.staff_permissions sp
@@ -37,7 +37,7 @@ as $
       and p.role='physiotherapist'
       and p.is_active
   ), false);
-$;
+$$;
 grant execute on function app_private.current_staff_can(text) to authenticated;
 
 insert into public.staff_permissions(workspace_id,user_id,permissions)
@@ -189,7 +189,7 @@ returns uuid
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $$
 declare
   v_invoice public.invoice_records%rowtype;
   v_payment_id uuid;
@@ -229,7 +229,7 @@ begin
 
   return v_payment_id;
 end;
-$;
+$$;
 grant execute on function app_private.record_invoice_payment(uuid,text,text) to authenticated;
 
 -- Exercise library and patient-specific home exercise prescriptions.
