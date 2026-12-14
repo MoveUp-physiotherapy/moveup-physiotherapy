@@ -5,13 +5,15 @@ import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users
 import { supabase } from './lib/supabase'
 import { buildCancelledAppointmentCounts } from './lib/patientCalendar.js'
 import ClinicalRecords from './ClinicalRecords'
+import ClinicFinance from './ClinicFinance'
+import ClinicCrmModules from './ClinicCrmModules'
 import moveupLogo from './moveup-logo.png'
 import './admin-patients.css'
 
 const blankPatient = { full_name: '', phone: '', address: '', date_of_birth: '', referral_source: '', referral_source_other: '', referring_doctor: '', default_session_fee: '' }
 const serviceOptions = ['Musculoskeletal physiotherapy', 'Post-operative rehabilitation', 'Neurological rehabilitation', 'Sports physiotherapy']
 const durationOptions = [30, 45, 60, 90, 120]
-const billingLabels = { unbilled: 'Not billed yet', billed: 'Charged', waived: 'Waived (no charge)' }
+const billingLabels = { unbilled: 'Not billed yet', billed: 'Charged', package_covered: 'Covered by package', waived: 'Waived (no charge)' }
 const billingChoices = ['billed', 'waived']
 const methodLabels = { cash: 'Cash', upi: 'UPI', bank_transfer: 'Bank transfer', card: 'Card', other: 'Other' }
 const periodOptions = { month: 'This month', last: 'Last month', year: 'This year', all: 'All time' }
@@ -228,6 +230,8 @@ export default function AdminDashboard() {
   const [adminVerified, setAdminVerified] = useState(false)
   const [greetingName, setGreetingName] = useState('')
   const [currentRole, setCurrentRole] = useState('')
+  const [userCapabilities, setUserCapabilities] = useState({})
+  const [userCapabilitiesLoaded, setUserCapabilitiesLoaded] = useState(false)
   const [dataBusy, setDataBusy] = useState(false)
   const [requests, setRequests] = useState([])
   const [patients, setPatients] = useState([])
@@ -251,6 +255,7 @@ export default function AdminDashboard() {
   const [dupAck, setDupAck] = useState(false)
   const [appts, setAppts] = useState([])
   const [sessions, setSessions] = useState([])
+  const [packages, setPackages] = useState([])
   const [leaveDays, setLeaveDays] = useState([])
   const [calendarMonth, setCalendarMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [staff, setStaff] = useState([])
@@ -284,6 +289,9 @@ export default function AdminDashboard() {
   const [rTo, setRTo] = useState(todayStr())
   const [rPatient, setRPatient] = useState('')
   const [rDoctor, setRDoctor] = useState('')
+
+  const canAccess = capability => currentRole === 'admin' || userCapabilities[capability] === true
+  const canViewReports = currentRole === 'admin' || (userCapabilities.view_reports === true && ['manage_patients','manage_appointments','manage_clinical','manage_billing'].every(capability => userCapabilities[capability] === true))
 
   useEffect(() => () => { if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current) }, [])
 
@@ -350,17 +358,25 @@ export default function AdminDashboard() {
     if (!supabase || !session) return
     setDataBusy(true); setNotice('')
     try {
-      const [bk, pt, ap, se, st, pm, ld, vs, cs, au] = await Promise.all([
-        supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200),
-        supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500),
-        supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000),
-        supabase.from('session_records').select('id, appointment_id, patient_id, therapist_id, session_date, session_charge, billing_status').limit(3000),
-        supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true),
-        supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000),
-        supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000),
-        supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000),
+      const allowed = permission => currentRole === 'admin' || userCapabilities[permission] === true
+      const empty = () => Promise.resolve({ data: [], error: null })
+      const canPatients = allowed('manage_patients')
+      const canAppointments = allowed('manage_appointments')
+      const canClinical = allowed('manage_clinical')
+      const canBilling = allowed('manage_billing')
+      const canStaffList = currentRole === 'admin' || canAppointments || allowed('manage_exercises') || canClinical
+      const [bk, pt, ap, se, st, pm, ld, vs, cs, au, pk] = await Promise.all([
+        canPatients ? supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200) : empty(),
+        canPatients ? supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500) : empty(),
+        canAppointments ? supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000) : empty(),
+        canClinical ? supabase.from('session_records').select('id, appointment_id, patient_id, therapist_id, session_date, session_charge, billing_status').limit(3000) : empty(),
+        canStaffList ? supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true) : empty(),
+        canBilling ? supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000) : empty(),
+        canAppointments ? supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000) : empty(),
+        canAppointments ? supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000) : empty(),
         supabase.from('clinic_settings').select('*').maybeSingle(),
-        supabase.from('workspace_audit_log').select('*').order('created_at', { ascending: false }).limit(100)
+        currentRole === 'admin' ? supabase.from('workspace_audit_log').select('*').order('created_at', { ascending: false }).limit(100) : empty(),
+        canBilling ? supabase.from('patient_packages').select('id,patient_id,package_name,package_price,purchased_at,status,workspace_id').limit(3000) : empty()
       ])
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
@@ -372,13 +388,14 @@ export default function AdminDashboard() {
       if (pm.error) { setPayments([]); problems.push(`payments (${pm.error.message})`) } else setPayments(pm.data || [])
       if (ld.error) { setLeaveDays([]); problems.push(`patient leave days (${ld.error.message})`) } else setLeaveDays(ld.data || [])
       if (vs.error) { setVisitSchedules([]); problems.push(`monthly schedules (${vs.error.message})`) } else setVisitSchedules(vs.data || [])
+      if (pk.error) { setPackages([]); problems.push('packages (' + pk.error.message + ')') } else setPackages(pk.data || [])
       if (!cs.error) setClinicSettings(cs.data || null)
       if (!au.error) setAuditRows(au.data || [])
       if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
     } catch (error) {
       setNotice(error.message || 'Could not load dashboard data.')
     } finally { setDataBusy(false) }
-  }, [session])
+  }, [session, currentRole, userCapabilities])
 
   useEffect(() => {
     if (!session || !supabase) return
@@ -403,6 +420,44 @@ export default function AdminDashboard() {
       })
     return () => { alive = false }
   }, [session])
+
+  useEffect(() => {
+    if (!session || !workspaceId || !adminVerified) {
+      setUserCapabilities({})
+      setUserCapabilitiesLoaded(false)
+      return
+    }
+    if (currentRole === 'admin') {
+      setUserCapabilities({})
+      setUserCapabilitiesLoaded(true)
+      return
+    }
+    let alive = true
+    setUserCapabilitiesLoaded(false)
+    supabase.from('staff_permissions').select('permissions').eq('workspace_id', workspaceId).eq('user_id', session.user.id).maybeSingle()
+      .then(({ data, error }) => {
+        if (alive) {
+          setUserCapabilities(!error && data?.permissions ? data.permissions : {})
+          setUserCapabilitiesLoaded(true)
+        }
+      })
+      .catch(() => {
+        if (alive) {
+          setUserCapabilities({})
+          setUserCapabilitiesLoaded(true)
+        }
+      })
+    return () => { alive = false }
+  }, [session, workspaceId, adminVerified, currentRole])
+
+  useEffect(() => {
+    if (!adminVerified || (currentRole !== 'admin' && !userCapabilitiesLoaded)) return
+    if (activeTab === 'today' && !canAccess('manage_appointments')) setActiveTab('dashboard')
+    else if (activeTab === 'appointments' && !canAccess('manage_appointments')) setActiveTab('dashboard')
+    else if (['requests','patients'].includes(activeTab) && !canAccess('manage_patients')) setActiveTab('dashboard')
+    else if (['payments','finance'].includes(activeTab) && !canAccess('manage_billing') && currentRole !== 'admin') setActiveTab('dashboard')
+    else if (activeTab === 'reports' && !canViewReports) setActiveTab('dashboard')
+  }, [activeTab, adminVerified, userCapabilities, userCapabilitiesLoaded, currentRole])
 
   useEffect(() => { if (adminVerified) loadData() }, [adminVerified, loadData])
 
@@ -744,9 +799,10 @@ export default function AdminDashboard() {
   const ledger = useMemo(() => {
     const m = new Map(); const g = id => { if (!m.has(id)) m.set(id, { charged: 0, paid: 0 }); return m.get(id) }
     sessions.forEach(x => { if (isCharged(x.billing_status)) g(x.patient_id).charged += Number(x.session_charge || 0) })
+    packages.forEach(x => { if (x.status !== 'cancelled') g(x.patient_id).charged += Number(x.package_price || 0) })
     payments.forEach(x => { if (x.status === 'completed') g(x.patient_id).paid += Number(x.amount) })
     return m
-  }, [sessions, payments])
+  }, [sessions, packages, payments])
   const balanceRows = useMemo(() => patients.map(x => { const l = ledger.get(x.id) || { charged: 0, paid: 0 }; return { ...x, ...l, due: l.charged - l.paid } }).filter(x => x.charged || x.paid).filter(x => matchesSearch(search, x.full_name, x.phone)).sort((a, b) => b.due - a.due), [patients, ledger, search])
   const paymentRows = useMemo(() => payments.filter(x => matchesSearch(search, patientById.get(x.patient_id)?.full_name, patientById.get(x.patient_id)?.phone)), [payments, patientById, search])
   const dailyPaymentRows = useMemo(() => payments
@@ -927,7 +983,7 @@ export default function AdminDashboard() {
       sessionCharges,
       paymentsReceived
     }
-  }, [profileId, calendarMonth, sessions, payments, appts])
+  }, [profileId, calendarMonth, sessions, packages, payments, appts])
 
   function goTab(tab) { setActiveTab(tab); setSearch(''); setProfileId(null); setSidebarOpen(false); setNotice(''); setUndoStatus(null) }
   function openProfile(id) {
@@ -1116,7 +1172,7 @@ export default function AdminDashboard() {
       const { data: sessionRecord, error } = await supabase.from('session_records').insert({
         appointment_id: appt.id, patient_id: appt.patient_id, therapist_id: appt.therapist_id || session.user.id,
         session_date: appt.scheduled_start, session_charge: fee, billing_status
-      }).select('id,created_at').single()
+      }).select('id,created_at,patient_package_id,session_charge,billing_status').single()
       if (error) {
         await supabase.rpc('set_appointment_status', {
           p_appointment_id: appt.id, p_status: appt.status, p_reason: null, p_override_reason: null
@@ -1128,9 +1184,13 @@ export default function AdminDashboard() {
       if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
       undoTimerRef.current=window.setTimeout(()=>setUndoStatus(current=>current?.id===appt.id?null:current),10000)
       await loadData()
-      if (billing_status !== 'waived' && fee > 0) {
+      const recordedFee = sessionRecord.session_charge === null ? 0 : Number(sessionRecord.session_charge || 0)
+      const recordedBillingStatus = sessionRecord.billing_status || billing_status
+      if (sessionRecord.patient_package_id) {
+        setNotice('✓ Visit completed. One session was automatically deducted from the patient’s active package.')
+      } else if (recordedBillingStatus !== 'waived' && recordedFee > 0) {
         setPayError('')
-        setPayForm({keep: activeTab === 'patients' && !!profileId, patient_id: appt.patient_id, appointment_id: appt.id, amount: String(fee), payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: `Payment for visit on ${fmtDay(appt.scheduled_start)}`, afterCompletion: true})
+        setPayForm({keep: activeTab === 'patients' && !!profileId, patient_id: appt.patient_id, appointment_id: appt.id, amount: String(recordedFee), payment_method: 'upi', date: todayStr(), transaction_reference: '', notes: `Payment for visit on ${fmtDay(appt.scheduled_start)}`, afterCompletion: true})
         setNotice('✓ Visit completed. Record the payment now or choose Pay later.')
       } else {
         setNotice('✓ Visit marked completed.')
@@ -1163,6 +1223,7 @@ export default function AdminDashboard() {
     const myAppts = appts.filter(a => a.patient_id === inProfile.id).sort((a, b) => new Date(a.scheduled_start) - new Date(b.scheduled_start))
     const events = [
       ...sessions.filter(x => x.patient_id === inProfile.id).map(x => ({ key: 's' + x.id, date: x.session_date, kind: 'visit', sr: x, ap: appts.find(a => a.id === x.appointment_id), charge: isCharged(x.billing_status) ? Number(x.session_charge || 0) : 0, paid: 0 })),
+      ...packages.filter(x => x.patient_id === inProfile.id && x.status !== 'cancelled').map(x => ({ key: 'pkg' + x.id, date: x.purchased_at, kind: 'package', pkg: x, charge: Number(x.package_price || 0), paid: 0 })),
       ...payments.filter(x => x.patient_id === inProfile.id).map(x => ({ key: 'p' + x.id, date: x.payment_date, kind: 'payment', pay: x, charge: 0, paid: x.status === 'completed' ? Number(x.amount) : 0 }))
     ].sort((a, b) => new Date(a.date) - new Date(b.date))
     let bal = 0; events.forEach(e => { bal += e.charge - e.paid; e.bal = bal })
@@ -1170,7 +1231,7 @@ export default function AdminDashboard() {
     const pipe = pipeline.find(x => x.id === inProfile.id)
     prof = { pt: inProfile, stage: pipe?.stage || 'new', next: pipe?.next || null, myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(a => a.status === 'cancelled' || a.status === 'no_show').length }
   }
-  const titles = { dashboard: 'Dashboard', today: 'Today’s visits', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports', settings: 'Clinic settings' }
+  const titles = { dashboard: 'Dashboard', today: 'Today’s visits', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports', finance: 'Finance & expenses', crm: 'Clinic management', settings: 'Clinic settings' }
   const recordCount = activeTab === 'requests' ? reqRows.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
   const placeholders = { requests: 'Search booking name, phone, area or service', patients: 'Search patient name, phone or address', appointments: 'Search patient name, phone, service or therapist', payments: 'Search patient name or phone' }
   const noticeOk = notice.startsWith('✓')
@@ -1187,13 +1248,15 @@ export default function AdminDashboard() {
     <aside id="moveup-admin-navigation" className={sidebarOpen ? 'admin-sidebar is-open' : 'admin-sidebar'} aria-label="Admin navigation">
       <img src={moveupLogo} alt="MoveUp Physiotherapy"/>
       <span className="admin-eyebrow">MANAGEMENT</span>
-      <button className={activeTab==='today'?'selected':''} onClick={()=>goTab('today')}><Route size={18}/> Today <b>{todayVisits.length}</b></button>
+      {canAccess('manage_appointments')&&<button className={activeTab==='today'?'selected':''} onClick={()=>goTab('today')}><Route size={18}/> Today <b>{todayVisits.length}</b></button>}
       <button className={activeTab==='dashboard'?'selected':''} onClick={()=>goTab('dashboard')}><LayoutDashboard size={18}/> Dashboard</button>
-      <button className={activeTab==='patients'&&stageFilter==='new_requests'?'selected':''} onClick={()=>{setStageFilter('new_requests');goTab('patients')}}><ClipboardList size={18}/> New requests {pendingCount>0&&<b>{pendingCount}</b>}</button>
-      <button className={activeTab==='appointments'?'selected':''} onClick={()=>goTab('appointments')}><CalendarDays size={18}/> Appointments {todayOpenAppts>0&&<b aria-label={`${todayOpenAppts} open visits today`}>{todayOpenAppts}</b>}</button>
-      <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients</button>
-      <button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>
-      <button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>
+      {canAccess('manage_patients')&&<button className={activeTab==='patients'&&stageFilter==='new_requests'?'selected':''} onClick={()=>{setStageFilter('new_requests');goTab('patients')}}><ClipboardList size={18}/> New requests {pendingCount>0&&<b>{pendingCount}</b>}</button>}
+      {canAccess('manage_appointments')&&<button className={activeTab==='appointments'?'selected':''} onClick={()=>goTab('appointments')}><CalendarDays size={18}/> Appointments {todayOpenAppts>0&&<b aria-label={`${todayOpenAppts} open visits today`}>{todayOpenAppts}</b>}</button>}
+      {canAccess('manage_patients')&&<button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients</button>}
+      {canAccess('manage_billing')&&<button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>}
+      {(currentRole==='admin'||currentRole==='physiotherapist')&&<button className={activeTab==='crm'?'selected':''} onClick={()=>goTab('crm')}><ClipboardList size={18}/> Clinic management</button>}
+      {currentRole==='admin'&&<button className={activeTab==='finance'?'selected':''} onClick={()=>goTab('finance')}><Wallet size={18}/> Finance & expenses</button>}
+      {canViewReports&&<button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>}
       {currentRole==='admin'&&<button className={activeTab==='settings'?'selected':''} onClick={()=>{setSettingsForm(clinicSettings||{clinic_name:'',primary_colour:'#173f38',currency_code:'INR',timezone:'Asia/Kolkata',slot_length_minutes:60,default_session_fee:0,travel_buffer_minutes:30,working_hours:{}});setSettingsError('');goTab('settings')}}>Clinic settings</button>}
       <a href="/">View public website ↗</a>
       <button className="admin-logout" onClick={signOut}><LogOut size={17}/> Sign out</button>
@@ -1236,14 +1299,16 @@ export default function AdminDashboard() {
       {notice&&<div className={noticeOk?'admin-notice ok admin-toast':'admin-notice admin-toast'} role="status" aria-live="polite">{noticeOk?<CheckCircle2 size={16}/>:<AlertCircle size={16}/>}<span>{notice.replace(/^✓ /,'')}</span>{undoStatus&&<button type="button" className="admin-mini" onClick={undoAppointmentStatus}>Undo · 10 sec</button>}<button type="button" className="admin-toast-dismiss" aria-label="Dismiss notification" onClick={()=>{setNotice('');setUndoStatus(null)}}>×</button></div>}
       {['requests','appointments','patients','payments'].includes(activeTab)&&!prof&&<div className="admin-toolbar">
         {!(activeTab==='payments'&&payView==='daily')&&<div className="admin-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={placeholders[activeTab]}/></div>}
-        {activeTab==='requests'&&<select className="appt-filter" value={reqFilter} onChange={e=>setReqFilter(e.target.value)} aria-label="Filter bookings"><option value="open">Needs action</option><option value="registered">Registered</option><option value="dismissed">Dismissed</option><option value="all">All bookings</option></select>}{activeTab==='appointments'&&<><select className="appt-filter" value={apptFilter} onChange={e=>setApptFilter(e.target.value)} aria-label="Filter visit status"><option value="open">Upcoming / open</option><option value="completed">Completed</option><option value="closed">Cancelled / no-show</option><option value="all">All statuses</option></select><div className="appt-range-tabs" role="group" aria-label="Appointment date range">{[['today','Today'],['week','This week'],['all','All']].map(([value,label])=><button key={value} type="button" aria-pressed={apptRange===value} onClick={()=>setApptRange(value)}>{label}</button>)}</div><button type="button" className="admin-primary admin-add" onClick={()=>openAppt('')}><Plus size={16}/> Add appointment</button><button type="button" className="admin-mini" onClick={()=>openMonthlySchedule('')}>Set monthly schedule</button><label className="monthly-toolbar-month">Month<input type="month" min={currentMonthValue()} value={scheduleMonth} onChange={e=>setScheduleMonth(e.target.value)}/></label><button type="button" className="admin-mini primary" disabled={monthlyBusy||!activeMonthlySchedules} onClick={generateForAllScheduledPatients}>{monthlyBusy?'Generating…':`Generate for all (${activeMonthlySchedules})`}</button></>}
+        {activeTab==='requests'&&canAccess('manage_patients')&&<select className="appt-filter" value={reqFilter} onChange={e=>setReqFilter(e.target.value)} aria-label="Filter bookings"><option value="open">Needs action</option><option value="registered">Registered</option><option value="dismissed">Dismissed</option><option value="all">All bookings</option></select>}{activeTab==='appointments'&&<><select className="appt-filter" value={apptFilter} onChange={e=>setApptFilter(e.target.value)} aria-label="Filter visit status"><option value="open">Upcoming / open</option><option value="completed">Completed</option><option value="closed">Cancelled / no-show</option><option value="all">All statuses</option></select><div className="appt-range-tabs" role="group" aria-label="Appointment date range">{[['today','Today'],['week','This week'],['all','All']].map(([value,label])=><button key={value} type="button" aria-pressed={apptRange===value} onClick={()=>setApptRange(value)}>{label}</button>)}</div><button type="button" className="admin-primary admin-add" onClick={()=>openAppt('')}><Plus size={16}/> Add appointment</button><button type="button" className="admin-mini" onClick={()=>openMonthlySchedule('')}>Set monthly schedule</button><label className="monthly-toolbar-month">Month<input type="month" min={currentMonthValue()} value={scheduleMonth} onChange={e=>setScheduleMonth(e.target.value)}/></label><button type="button" className="admin-mini primary" disabled={monthlyBusy||!activeMonthlySchedules} onClick={generateForAllScheduledPatients}>{monthlyBusy?'Generating…':`Generate for all (${activeMonthlySchedules})`}</button></>}
         <span>{recordCount} records</span>
         {activeTab==='requests'&&<></>}
-      {activeTab==='payments'&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option><option value="daily">Daily collections</option></select>{payView==='daily'&&<><label className="daily-date-filter">Date<input type="date" value={dailyDate} onChange={e=>setDailyDate(e.target.value)}/></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print closing</button><button type="button" className="admin-mini" onClick={exportDailyCsv} disabled={!dailyPaymentRows.length}><Download size={14}/> CSV</button></>}<button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
+      {activeTab==='payments'&&canAccess('manage_billing')&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option><option value="daily">Daily collections</option></select>{payView==='daily'&&<><label className="daily-date-filter">Date<input type="date" value={dailyDate} onChange={e=>setDailyDate(e.target.value)}/></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print closing</button><button type="button" className="admin-mini" onClick={exportDailyCsv} disabled={!dailyPaymentRows.length}><Download size={14}/> CSV</button></>}<button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
 
 
 
-      {activeTab==='today'&&<section className="today-visits-screen">
+      {activeTab==='finance'&&currentRole==='admin'&&<ClinicFinance workspaceId={workspaceId} currentUserId={session?.user?.id} onRefresh={loadData}/>}
+      {activeTab==='crm'&&(currentRole==='admin'||currentRole==='physiotherapist')&&<ClinicCrmModules workspaceId={workspaceId} userId={session?.user?.id} role={currentRole} clinicSettings={clinicSettings}/>}
+      {activeTab==='today'&&canAccess('manage_appointments')&&<section className="today-visits-screen">
         <div className="today-visits-heading"><div><span className="admin-eyebrow">HOME VISIT ROUTE</span><h2>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',timeZone:clinicSettings?.timezone||'Asia/Kolkata'})}</h2><p>{todayVisits.length} open visit{todayVisits.length===1?'':'s'} · ordered by scheduled time</p></div>
           <div className="today-header-actions">{installPrompt&&<button type="button" className="admin-mini primary" onClick={installMoveUp}>Install MoveUp</button>}
             {currentRole==='admin'&&<label className="today-therapist-filter">Therapist<select value={todayTherapistId} onChange={e=>setTodayTherapistId(e.target.value)}><option value="">All therapists</option>{staff.map(person=><option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>}
@@ -1260,7 +1325,7 @@ export default function AdminDashboard() {
         </article>})}{!todayVisits.length&&<div className="admin-card today-empty"><CalendarDays size={28}/><h3>No open home visits today</h3><p>Your assigned visits will appear here in scheduled-time order.</p><button type="button" className="admin-mini" onClick={()=>goTab('appointments')}>View all appointments</button></div>}</div>
       </section>}
 
-      {activeTab==='appointments'&&<div className="admin-table-wrap"><table className="admin-table">
+      {activeTab==='appointments'&&canAccess('manage_appointments')&&<div className="admin-table-wrap"><table className="admin-table">
         <thead><tr><th>When</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{filteredAppts.map((a,index)=>{ const pt=patientById.get(a.patient_id); const sr=sessionByAppt.get(a.id); const tz=clinicSettings?.timezone||'Asia/Kolkata'; const dateKey=dateKeyInTimezone(a.scheduled_start,tz); const previousDate=index?dateKeyInTimezone(filteredAppts[index-1].scheduled_start,tz):''; return <Fragment key={a.id}>{dateKey!==previousDate&&<tr className="appt-date-group"><td colSpan="7">{new Date(a.scheduled_start).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',timeZone:tz})}</td></tr>}<tr>
           <td className="appt-when"><strong>{new Date(a.scheduled_start).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})} · {fmtClock(a.scheduled_start)}–{fmtClock(a.scheduled_end)}</strong></td>
@@ -1336,13 +1401,13 @@ export default function AdminDashboard() {
           </div>
           <p className="patient-calendar-help">Green dates indicate completed visits. Red dates indicate appointments cancelled or marked no-show in the Appointments tab. Calendar dates are display-only; manage visit status from Appointments.</p>
         </section>}
-        <ClinicalRecords patient={prof.pt} appointments={prof.myAppts} workspaceId={workspaceId} userId={session?.user?.id} role={currentRole}/>
+        {canAccess('manage_clinical')?<ClinicalRecords patient={prof.pt} appointments={prof.myAppts} workspaceId={workspaceId} userId={session?.user?.id} role={currentRole}/>:<div className="admin-card"><p>Clinical-record access is disabled for your staff account. Ask an administrator to enable it.</p></div>}
         <div className="kpi-grid">{[['Visits completed',prof.done],['Upcoming visits',prof.upcoming],['Cancelled / no-show',prof.missed],['Total charged',money(prof.charged)],['Total paid',money(prof.paid)],[prof.due<0?'Advance paid':'Balance due',money(Math.abs(prof.due))]].map(([l,v])=><article key={l} className={`kpi${l==='Balance due'&&prof.due>0?' kpi-due':''}`}><small>{l}</small><strong>{v}</strong></article>)}</div>
         <h2 className="rep-h">Account statement</h2>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Details</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{prof.events.map(e=><tr key={e.key}>
           <td>{fmtDay(e.date)}<small>{e.kind==='visit'?fmtClock(e.date):''}</small></td>
-          <td>{e.kind==='visit'?<><strong>Visit</strong><small>{e.ap?.service_type||'Home visit'} · {staffById.get(e.sr.therapist_id)?.full_name||'—'}</small></>:<><strong>Payment{e.pay.status!=='completed'?` (${e.pay.status==='refunded'?'refunded':'void'}, not counted)`:''}</strong><small>{methodLabels[e.pay.payment_method]||e.pay.payment_method}{e.pay.transaction_reference?` · ${e.pay.transaction_reference}`:''}</small></>}</td>
-          <td>{e.kind==='visit'?(e.sr.billing_status==='waived'?'Waived':money(e.charge)):'—'}</td>
+          <td>{e.kind==='visit'?<><strong>Visit</strong><small>{e.ap?.service_type||'Home visit'} · {staffById.get(e.sr.therapist_id)?.full_name||'—'}</small></>:e.kind==='package'?<><strong>Package purchase</strong><small>{e.pkg.package_name}</small></>:<><strong>Payment{e.pay.status!=='completed'?` (${e.pay.status==='refunded'?'refunded':'void'}, not counted)`:''}</strong><small>{methodLabels[e.pay.payment_method]||e.pay.payment_method}{e.pay.transaction_reference?` · ${e.pay.transaction_reference}`:''}</small></>}</td>
+          <td>{e.kind==='visit'?(e.sr.billing_status==='package_covered'?'Package covered':e.sr.billing_status==='waived'?'Waived':money(e.charge)):e.kind==='package'?money(e.charge):'—'}</td>
           <td>{e.kind==='payment'?money(e.pay.amount):'—'}</td>
           <td><strong className={e.bal>0?'due':''}>{e.bal>0?money(e.bal):e.bal<0?`${money(-e.bal)} adv.`:'Settled'}</strong></td>
         </tr>)}{!prof.events.length&&<tr><td colSpan="5" className="admin-empty">No charges or payments yet.</td></tr>}</tbody></table></div>
@@ -1357,7 +1422,7 @@ export default function AdminDashboard() {
         </tr>})}{!prof.myAppts.length&&<tr><td colSpan="6" className="admin-empty">No visits yet. Add the appointment from the Bookings tab.</td></tr>}</tbody></table></div>
       </div>}
 
-      {activeTab==='patients'&&!prof&&<>
+      {activeTab==='patients'&&canAccess('manage_patients')&&!prof&&<>
         <div className="admin-toolbar"><button type="button" className="admin-primary admin-add" onClick={()=>openForm(null)}><Plus size={16}/> Add patient</button></div>
         <div className="stage-bar" role="tablist" aria-label="Patient stage">
           <button type="button" className={stageFilter==='all'?'stage-chip on':'stage-chip'} onClick={()=>setStageFilter('all')}>All patients <b>{stageCounts.all}</b></button>
@@ -1383,14 +1448,19 @@ export default function AdminDashboard() {
       </div>{settingsError&&<div className="admin-error">{settingsError}</div>}<div className="pf-actions"><button className="admin-primary" disabled={settingsBusy}>{settingsBusy?'Saving…':'Save clinic settings'}</button></div></form><p className="monthly-setup-note">Custom domains require a domain you control, DNS access and Cloudflare domain setup; this form does not connect a domain.</p></section>}
 
       {activeTab==='dashboard'&&<>
-        <div className="stage-bar"><button type="button" className="stage-chip" onClick={()=>{setStageFilter('new_requests');goTab('patients')}}>New requests <b>{pendingCount}</b></button>{stageOrder.map(k=><button key={k} type="button" className="stage-chip" onClick={()=>{setStageFilter(k);goTab('patients')}}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}</div>
-        {birthdaysToday.length>0&&<div className="bday"><strong>🎂 Birthdays today</strong>{birthdaysToday.map(x=><span key={x.id}>{x.full_name} <button type="button" className="admin-mini primary" onClick={()=>openMsg(x,'birthday')}>Send wishes</button></span>)}</div>}
-        <div className="admin-toolbar"><select className="appt-filter first" value={dashPeriod} onChange={e=>setDashPeriod(e.target.value)} aria-label="Period">{Object.entries(periodOptions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
-        <div className="kpi-grid">{[['New patients',dash.newPts],['Patients seen',dash.seen],['Visits completed',dash.visits],['Collected',money(dash.collected)],['Charged for visits',money(dash.charged)],['Outstanding (all time)',money(totalDue)],['Collected per patient seen',money(dash.avg)],['Cancelled / no-show',dash.missed]].map(([l,v])=><article key={l} className="kpi"><small>{l}</small><strong>{v}</strong></article>)}</div>
-        <h2 className="rep-h">By referral source</h2>
-        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Source</th><th>New patients</th><th>Visits</th><th>Collected</th></tr></thead><tbody>{dash.ref.map(r=><tr key={r.k}><td><strong>{r.k}</strong></td><td>{r.newP}</td><td>{r.visits}</td><td>{money(r.collected)}</td></tr>)}{!dash.ref.length&&<tr><td colSpan="4" className="admin-empty">Nothing in this period yet.</td></tr>}</tbody></table></div>
-        <h2 className="rep-h">By therapist</h2>
-        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Therapist</th><th>Visits</th><th>Charged</th></tr></thead><tbody>{dash.th.map(r=><tr key={r.k}><td><strong>{r.k}</strong></td><td>{r.visits}</td><td>{money(r.charged)}</td></tr>)}{!dash.th.length&&<tr><td colSpan="3" className="admin-empty">No completed visits in this period.</td></tr>}</tbody></table></div>
+        {canAccess('manage_patients')&&<div className="stage-bar"><button type="button" className="stage-chip" onClick={()=>{setStageFilter('new_requests');goTab('patients')}}>New requests <b>{pendingCount}</b></button>{stageOrder.map(k=><button key={k} type="button" className="stage-chip" onClick={()=>{setStageFilter(k);goTab('patients')}}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}</div>}
+        {canAccess('manage_patients')&&birthdaysToday.length>0&&<div className="bday"><strong>🎂 Birthdays today</strong>{birthdaysToday.map(x=><span key={x.id}>{x.full_name} <button type="button" className="admin-mini primary" onClick={()=>openMsg(x,'birthday')}>Send wishes</button></span>)}</div>}
+        {canViewReports?<>
+          <div className="admin-toolbar"><select className="appt-filter first" value={dashPeriod} onChange={e=>setDashPeriod(e.target.value)} aria-label="Period">{Object.entries(periodOptions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
+          <div className="kpi-grid">{[['New patients',dash.newPts],['Patients seen',dash.seen],['Visits completed',dash.visits],['Collected',money(dash.collected)],['Charged for visits',money(dash.charged)],['Outstanding (all time)',money(totalDue)],['Collected per patient seen',money(dash.avg)],['Cancelled / no-show',dash.missed]].map(([l,v])=><article key={l} className="kpi"><small>{l}</small><strong>{v}</strong></article>)}</div>
+          <h2 className="rep-h">By referral source</h2>
+          <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Source</th><th>New patients</th><th>Visits</th><th>Collected</th></tr></thead><tbody>{dash.ref.map(r=><tr key={r.k}><td><strong>{r.k}</strong></td><td>{r.newP}</td><td>{r.visits}</td><td>{money(r.collected)}</td></tr>)}{!dash.ref.length&&<tr><td colSpan="4" className="admin-empty">Nothing in this period yet.</td></tr>}</tbody></table></div>
+          <h2 className="rep-h">By therapist</h2>
+          <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Therapist</th><th>Visits</th><th>Charged</th></tr></thead><tbody>{dash.th.map(r=><tr key={r.k}><td><strong>{r.k}</strong></td><td>{r.visits}</td><td>{money(r.charged)}</td></tr>)}{!dash.th.length&&<tr><td colSpan="3" className="admin-empty">No completed visits in this period.</td></tr>}</tbody></table></div>
+        </>:<section className="admin-card">
+          <span className="admin-eyebrow">TEAM OVERVIEW</span><h2>Welcome to MoveUp</h2><p>Your dashboard shows operational information permitted by your account. Financial reports and business analytics are available only when an administrator grants report access.</p>
+          <div className="kpi-grid">{canAccess('manage_patients')&&<article className="kpi"><small>Registered patients</small><strong>{patients.length}</strong></article>}{canAccess('manage_appointments')&&<article className="kpi"><small>Open appointments</small><strong>{openAppts}</strong></article>}{canAccess('manage_patients')&&<article className="kpi"><small>Pending requests</small><strong>{pendingCount}</strong></article>}{canAccess('manage_appointments')&&<article className="kpi"><small>Visits today</small><strong>{todayVisits.length}</strong></article>}</div>
+        </section>}
       </>}
 
       {activeTab==='payments'&&payView==='balances'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Patient</th><th>Charged</th><th>Paid</th><th>Balance due</th><th>Action</th></tr></thead><tbody>{balanceRows.map(x=><tr key={x.id}><td><button type="button" className="linklike" onClick={()=>openProfile(x.id)}>{x.full_name}</button><small className="nowrap">{displayPhone(x.phone)}</small></td><td>{money(x.charged)}</td><td>{money(x.paid)}</td><td><strong className={x.due>0?'due':''}>{x.due>0?money(x.due):x.due<0?`${money(-x.due)} advance`:'Settled'}</strong></td><td>{x.due>0?<button type="button" className="admin-mini primary" onClick={()=>openPay(x.id)}>Collect</button>:'—'}</td></tr>)}{!balanceRows.length&&<tr><td colSpan="5" className="admin-empty">Balances appear after a visit is completed or a payment is recorded.</td></tr>}</tbody></table></div>}
@@ -1439,7 +1509,7 @@ export default function AdminDashboard() {
         <div className="daily-print-footer"><span>Generated {new Date().toLocaleString('en-IN')}</span><span>{clinicSettings?.clinic_name || 'Clinic'}{clinicSettings?.address?` · ${clinicSettings.address}`:''}{clinicSettings?.phone?` · ${clinicSettings.phone}`:''}</span></div>
       </section>}
 
-      {activeTab==='reports'&&<>
+      {activeTab==='reports'&&canAccess('view_reports')&&<>
         <div className="admin-toolbar no-print"><span>Quick range</span>{[['today','Today'],['week','This week'],['month','This month'],['last','Last month'],['custom','Custom']].map(([value,label])=><button key={value} type="button" className="admin-mini" onClick={()=>applyReportRange(value)}>{label}</button>)}</div>
         {auditRows.length>0&&<><h2 className="rep-h">Recent audit history</h2><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>When</th><th>Record</th><th>Action</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>{auditRows.slice(0,30).map(row=><tr key={row.id}><td>{new Date(row.created_at).toLocaleString('en-IN')}</td><td>{row.entity_type} · {String(row.entity_id||'').slice(0,8)}</td><td>{row.action}<small>Before: {row.before_data?JSON.stringify(row.before_data):'—'}</small><small>After: {row.after_data?JSON.stringify(row.after_data):'—'}</small></td><td>{row.reason||'—'}</td><td>{staffById.get(row.actor_user_id)?.full_name||'System / unavailable'}</td></tr>)}</tbody></table></div></>}
         <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><div className="report-patient-filter"><span>Patient</span><PatientSearchSelect patients={patients} value={rPatient} onChange={setRPatient} placeholder="All patients · search name or phone"/></div><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
