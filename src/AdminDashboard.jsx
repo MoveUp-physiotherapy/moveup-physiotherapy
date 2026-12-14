@@ -1378,7 +1378,7 @@ export default function AdminDashboard() {
         <h2 className="rep-h">Account statement</h2>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Details</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{prof.events.map(e=><tr key={e.key}>
           <td>{fmtDay(e.date)}<small>{e.kind==='visit'?fmtClock(e.date):''}</small></td>
-          <td>{e.kind==='visit'?<><strong>Visit</strong><small>{e.ap?.service_type||'Home visit'} · {staffById.get(e.sr.therapist_id)?.full_name||'—'}</small></>:<><strong>Payment{e.pay.status!=='completed'?` (${e.pay.status==='refunded'?'refunded':'void'}, not counted)`:''}</strong><small>{methodLabels[e.pay.payment_method]||e.pay.payment_method}{e.pay.transaction_reference?` · ${e.pay.transaction_reference}`:''}</small></>}</td>
+          <td>{e.kind==='visit'?<><strong>Visit</strong><small>{e.ap?.service_type||'Home visit'} · {staffById.get(e.sr.therapist_id)?.full_name||'—'}</small></>:e.kind==='package'?<><strong>Package purchase</strong><small>{e.pkg.package_name}</small></>:<><strong>Payment{e.pay.status!=='completed'?` (${e.pay.status==='refunded'?'refunded':'void'}, not counted)`:''}</strong><small>{methodLabels[e.pay.payment_method]||e.pay.payment_method}{e.pay.transaction_reference?` · ${e.pay.transaction_reference}`:''}</small></>}</td>
           <td>{e.kind==='visit'?(e.sr.billing_status==='waived'?'Waived':money(e.charge)):e.kind==='package'?money(e.charge):'—'}</td>
           <td>{e.kind==='payment'?money(e.pay.amount):'—'}</td>
           <td><strong className={e.bal>0?'due':''}>{e.bal>0?money(e.bal):e.bal<0?`${money(-e.bal)} adv.`:'Settled'}</strong></td>
