@@ -231,6 +231,7 @@ export default function AdminDashboard() {
   const [greetingName, setGreetingName] = useState('')
   const [currentRole, setCurrentRole] = useState('')
   const [userCapabilities, setUserCapabilities] = useState({})
+  const [userCapabilitiesLoaded, setUserCapabilitiesLoaded] = useState(false)
   const [dataBusy, setDataBusy] = useState(false)
   const [requests, setRequests] = useState([])
   const [patients, setPatients] = useState([])
@@ -357,18 +358,25 @@ export default function AdminDashboard() {
     if (!supabase || !session) return
     setDataBusy(true); setNotice('')
     try {
+      const allowed = permission => currentRole === 'admin' || userCapabilities[permission] === true
+      const empty = () => Promise.resolve({ data: [], error: null })
+      const canPatients = allowed('manage_patients')
+      const canAppointments = allowed('manage_appointments')
+      const canClinical = allowed('manage_clinical')
+      const canBilling = allowed('manage_billing')
+      const canStaffList = currentRole === 'admin' || canAppointments || allowed('manage_exercises') || canClinical
       const [bk, pt, ap, se, st, pm, ld, vs, cs, au, pk] = await Promise.all([
-        supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200),
-        supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500),
-        supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000),
-        supabase.from('session_records').select('id, appointment_id, patient_id, therapist_id, session_date, session_charge, billing_status').limit(3000),
-        supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true),
-        supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000),
-        supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000),
-        supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000),
+        canPatients ? supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200) : empty(),
+        canPatients ? supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500) : empty(),
+        canAppointments ? supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000) : empty(),
+        canClinical ? supabase.from('session_records').select('id, appointment_id, patient_id, therapist_id, session_date, session_charge, billing_status').limit(3000) : empty(),
+        canStaffList ? supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true) : empty(),
+        canBilling ? supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000) : empty(),
+        canAppointments ? supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000) : empty(),
+        canAppointments ? supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000) : empty(),
         supabase.from('clinic_settings').select('*').maybeSingle(),
-        supabase.from('workspace_audit_log').select('*').order('created_at', { ascending: false }).limit(100),
-        supabase.from('patient_packages').select('id,patient_id,package_name,package_price,purchased_at,status,workspace_id').limit(3000)
+        currentRole === 'admin' ? supabase.from('workspace_audit_log').select('*').order('created_at', { ascending: false }).limit(100) : empty(),
+        canBilling ? supabase.from('patient_packages').select('id,patient_id,package_name,package_price,purchased_at,status,workspace_id').limit(3000) : empty()
       ])
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
@@ -387,7 +395,7 @@ export default function AdminDashboard() {
     } catch (error) {
       setNotice(error.message || 'Could not load dashboard data.')
     } finally { setDataBusy(false) }
-  }, [session])
+  }, [session, currentRole, userCapabilities])
 
   useEffect(() => {
     if (!session || !supabase) return
@@ -414,22 +422,42 @@ export default function AdminDashboard() {
   }, [session])
 
   useEffect(() => {
-    if (!session || !workspaceId || !adminVerified || currentRole === 'admin') { setUserCapabilities({}); return }
+    if (!session || !workspaceId || !adminVerified) {
+      setUserCapabilities({})
+      setUserCapabilitiesLoaded(false)
+      return
+    }
+    if (currentRole === 'admin') {
+      setUserCapabilities({})
+      setUserCapabilitiesLoaded(true)
+      return
+    }
     let alive = true
+    setUserCapabilitiesLoaded(false)
     supabase.from('staff_permissions').select('permissions').eq('workspace_id', workspaceId).eq('user_id', session.user.id).maybeSingle()
-      .then(({ data, error }) => { if (alive) setUserCapabilities(!error && data?.permissions ? data.permissions : {}) })
-      .catch(() => { if (alive) setUserCapabilities({}) })
+      .then(({ data, error }) => {
+        if (alive) {
+          setUserCapabilities(!error && data?.permissions ? data.permissions : {})
+          setUserCapabilitiesLoaded(true)
+        }
+      })
+      .catch(() => {
+        if (alive) {
+          setUserCapabilities({})
+          setUserCapabilitiesLoaded(true)
+        }
+      })
     return () => { alive = false }
   }, [session, workspaceId, adminVerified, currentRole])
 
   useEffect(() => {
-    if (!adminVerified) return
+    if (!adminVerified || (currentRole !== 'admin' && !userCapabilitiesLoaded)) return
     if (activeTab === 'today' && !canAccess('manage_appointments')) setActiveTab('dashboard')
     else if (activeTab === 'appointments' && !canAccess('manage_appointments')) setActiveTab('dashboard')
     else if (['requests','patients'].includes(activeTab) && !canAccess('manage_patients')) setActiveTab('dashboard')
     else if (['payments','finance'].includes(activeTab) && !canAccess('manage_billing') && currentRole !== 'admin') setActiveTab('dashboard')
     else if (activeTab === 'reports' && !canViewReports) setActiveTab('dashboard')
-  }, [activeTab, adminVerified, userCapabilities, currentRole])
+  }, [activeTab, adminVerified, userCapabilities, userCapabilitiesLoaded, currentRole])
 
   useEffect(() => { if (adminVerified) loadData() }, [adminVerified, loadData])
 
