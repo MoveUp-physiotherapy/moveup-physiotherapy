@@ -93,7 +93,7 @@ begin
   if new.patient_package_id is not null then
     update public.patient_packages
     set sessions_used=sessions_used+1,
-        status=case when sessions_used+1 >= total_sessions then 'exhausted' else status end
+        status=case when sessions_used+1 >= total_sessions then 'completed' else status end
     where id=new.patient_package_id
       and workspace_id=new.workspace_id
       and patient_id=new.patient_id
@@ -104,7 +104,7 @@ begin
       raise exception 'Selected patient package is expired, exhausted, inactive or does not belong to this patient.';
     end if;
     new.session_charge := 0;
-    new.billing_status := 'waived';
+    new.billing_status := 'package_covered';
   end if;
   return new;
 end;
@@ -120,7 +120,7 @@ begin
   if old.patient_package_id is not null then
     update public.patient_packages
     set sessions_used=greatest(0,sessions_used-1),
-        status=case when status='exhausted' and sessions_used-1 < total_sessions then 'active' else status end
+        status=case when status='completed' and sessions_used-1 < total_sessions then 'active' else status end
     where id=old.patient_package_id and workspace_id=old.workspace_id;
   end if;
   return old;
@@ -400,7 +400,7 @@ with check (workspace_id=(select app_private.current_workspace_id()) and (exists
 
 -- Existing packages at or above their session limit are marked exhausted for clarity.
 update public.patient_packages
-set status='exhausted'
+set status='completed'
 where sessions_used >= total_sessions and status='active';
 
 
