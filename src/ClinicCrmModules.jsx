@@ -114,7 +114,6 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
   const filteredLibrary=library.filter(x=>!query||[x.exercise_name,x.body_region,x.category].some(v=>String(v||'').toLowerCase().includes(query.toLowerCase())))
   const filteredPayouts=payouts.filter(x=>!query||[x.provider_name,x.notes,x.status].some(v=>String(v||'').toLowerCase().includes(query.toLowerCase())))
   const activePackages=packagesWithBalance.filter(x=>x.status==='active'&&x.remaining>0&&(!x.valid_until||x.valid_until>=today()))
-  const invoiceTotals=useMemo(()=>{const from=periodStart(period);return invoices.filter(x=>!from||x.invoice_date>=from).reduce((s,x)=>s+Number(x.total||0),0)},[invoices,period])
   const periodStart = value => {const d=new Date();if(value==='all')return '';if(value==='last')return new Date(d.getFullYear(),d.getMonth()-1,1).toLocaleDateString('en-CA');if(value==='year')return new Date(d.getFullYear(),0,1).toLocaleDateString('en-CA');return new Date(d.getFullYear(),d.getMonth(),1).toLocaleDateString('en-CA')}
 
   function print(kind,record) {setPrintRecord({kind,record});window.setTimeout(()=>window.print(),250)}
