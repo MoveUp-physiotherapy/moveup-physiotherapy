@@ -42,3 +42,21 @@ test('cashflow excludes pending payouts and avoids double-counting provider fees
     sessionCharges:500,completedVisits:2,netCashMovement:750
   })
 })
+
+test('date period bounds exclude the next month and isolate last month', async () => {
+  const { getPeriodBounds, isWithinPeriod } = await import('./clinicCrm.js')
+  const now=new Date(2026,11,14,12,0,0)
+  assert.deepEqual(getPeriodBounds('month',now),{start:'2026-12-01',end:'2027-01-01'})
+  assert.deepEqual(getPeriodBounds('last',now),{start:'2026-11-01',end:'2026-12-01'})
+  const bounds=getPeriodBounds('last',now)
+  assert.equal(isWithinPeriod('2026-11-30',bounds),true)
+  assert.equal(isWithinPeriod('2026-12-01',bounds),false)
+  assert.equal(isWithinPeriod('2026-10-31',bounds),false)
+})
+
+test('timestamp report dates are evaluated in the clinic timezone', async () => {
+  const { getPeriodBounds, isWithinPeriod } = await import('./clinicCrm.js')
+  const bounds={start:'2026-12-14',end:'2026-12-15'}
+  assert.equal(isWithinPeriod('2026-12-13T19:00:00.000Z',bounds,'Asia/Kolkata'),true)
+  assert.equal(isWithinPeriod('2026-12-14T19:00:00.000Z',bounds,'Asia/Kolkata'),false)
+})
