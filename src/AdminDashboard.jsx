@@ -5,6 +5,7 @@ import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users
 import { supabase } from './lib/supabase'
 import { buildCancelledAppointmentCounts } from './lib/patientCalendar.js'
 import ClinicalRecords from './ClinicalRecords'
+import ClinicFinance from './ClinicFinance'
 import moveupLogo from './moveup-logo.png'
 import './admin-patients.css'
 
@@ -1170,7 +1171,7 @@ export default function AdminDashboard() {
     const pipe = pipeline.find(x => x.id === inProfile.id)
     prof = { pt: inProfile, stage: pipe?.stage || 'new', next: pipe?.next || null, myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(a => a.status === 'cancelled' || a.status === 'no_show').length }
   }
-  const titles = { dashboard: 'Dashboard', today: 'Today’s visits', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports', settings: 'Clinic settings' }
+  const titles = { dashboard: 'Dashboard', today: 'Today’s visits', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports', finance: 'Finance & expenses', settings: 'Clinic settings' }
   const recordCount = activeTab === 'requests' ? reqRows.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
   const placeholders = { requests: 'Search booking name, phone, area or service', patients: 'Search patient name, phone or address', appointments: 'Search patient name, phone, service or therapist', payments: 'Search patient name or phone' }
   const noticeOk = notice.startsWith('✓')
@@ -1193,6 +1194,7 @@ export default function AdminDashboard() {
       <button className={activeTab==='appointments'?'selected':''} onClick={()=>goTab('appointments')}><CalendarDays size={18}/> Appointments {todayOpenAppts>0&&<b aria-label={`${todayOpenAppts} open visits today`}>{todayOpenAppts}</b>}</button>
       <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients</button>
       <button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>
+      {currentRole==='admin'&&<button className={activeTab==='finance'?'selected':''} onClick={()=>goTab('finance')}><Wallet size={18}/> Finance & expenses</button>}
       <button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>
       {currentRole==='admin'&&<button className={activeTab==='settings'?'selected':''} onClick={()=>{setSettingsForm(clinicSettings||{clinic_name:'',primary_colour:'#173f38',currency_code:'INR',timezone:'Asia/Kolkata',slot_length_minutes:60,default_session_fee:0,travel_buffer_minutes:30,working_hours:{}});setSettingsError('');goTab('settings')}}>Clinic settings</button>}
       <a href="/">View public website ↗</a>
@@ -1243,6 +1245,7 @@ export default function AdminDashboard() {
 
 
 
+      {activeTab==='finance'&&currentRole==='admin'&&<ClinicFinance workspaceId={workspaceId} currentUserId={session?.user?.id} onRefresh={loadData}/>}
       {activeTab==='today'&&<section className="today-visits-screen">
         <div className="today-visits-heading"><div><span className="admin-eyebrow">HOME VISIT ROUTE</span><h2>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',timeZone:clinicSettings?.timezone||'Asia/Kolkata'})}</h2><p>{todayVisits.length} open visit{todayVisits.length===1?'':'s'} · ordered by scheduled time</p></div>
           <div className="today-header-actions">{installPrompt&&<button type="button" className="admin-mini primary" onClick={installMoveUp}>Install MoveUp</button>}
