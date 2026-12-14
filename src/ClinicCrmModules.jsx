@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './lib/supabase'
+import { calculateInvoiceTotals, getPackageUsage, summarizeCashflow } from './lib/clinicCrm.js'
 import { Plus, RefreshCw, Search, Printer, Wallet, FileText, Dumbbell, Users, Package, TrendingUp, CheckCircle2, XCircle, CalendarDays } from 'lucide-react'
 
 const money = value => '₹' + Number(value || 0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -108,7 +109,7 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
 
   const patientById=useMemo(()=>new Map(patients.map(x=>[x.id,x])),[patients])
   const staffById=useMemo(()=>new Map(staff.map(x=>[x.id,x])),[staff])
-  const packagesWithBalance=useMemo(()=>packages.map(p=>({...p,used:Number(p.sessions_used??sessions.filter(s=>s.patient_package_id===p.id).length),remaining:Math.max(0,Number(p.total_sessions)-Number(p.sessions_used??sessions.filter(s=>s.patient_package_id===p.id).length)),paid:allocations.filter(a=>a.patient_package_id===p.id).reduce((sum,a)=>sum+(payments.find(pay=>pay.id===a.payment_id&&pay.status==='completed')?Number(a.allocated_amount):0),0)})),[packages,sessions,allocations,payments])
+  const packagesWithBalance=useMemo(()=>packages.map(p=>({...p,...getPackageUsage(p,sessions,today()),paid:allocations.filter(a=>a.patient_package_id===p.id).reduce((sum,a)=>sum+(payments.find(pay=>pay.id===a.payment_id&&pay.status==='completed')?Number(a.allocated_amount):0),0)})),[packages,sessions,allocations,payments])
   const filteredPackages=packagesWithBalance.filter(p=>{const pt=patientById.get(p.patient_id);return !query||[p.package_name,pt?.full_name,pt?.phone].some(v=>String(v||'').toLowerCase().includes(query.toLowerCase()))})
   const filteredInvoices=invoices.filter(i=>{const p=patientById.get(i.patient_id);return !query||[i.invoice_number,p?.full_name,p?.phone].some(v=>String(v||'').toLowerCase().includes(query.toLowerCase()))})
   const filteredLibrary=library.filter(x=>!query||[x.exercise_name,x.body_region,x.category].some(v=>String(v||'').toLowerCase().includes(query.toLowerCase())))
@@ -119,9 +120,10 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
   function print(kind,record) {setPrintRecord({kind,record});window.setTimeout(()=>window.print(),250)}
   function addInvoiceLine(){setInvoiceForm(f=>({...f,line_items:[...f.line_items,{description:'',quantity:'1',rate:''}]}))}
   function updateInvoiceLine(index,key,value){setInvoiceForm(f=>({...f,line_items:f.line_items.map((x,i)=>i===index?{...x,[key]:value}:x)}))}
-  const invoiceSubtotal=invoiceForm.line_items.reduce((sum,x)=>sum+(Math.max(0,Number(x.quantity)||0)*Math.max(0,Number(x.rate)||0)),0)
-  const invoiceTax=invoiceSubtotal*(Math.max(0,Number(invoiceForm.tax_rate)||0)/100)
-  const invoiceTotal=invoiceSubtotal+invoiceTax
+  const invoiceCalculation=calculateInvoiceTotals(invoiceForm.line_items,invoiceForm.tax_rate)
+  const invoiceSubtotal=invoiceCalculation.subtotal
+  const invoiceTax=invoiceCalculation.taxAmount
+  const invoiceTotal=invoiceCalculation.total
 
   async function createPackage(event){
     event.preventDefault();setBusy(true);setError('');setNotice('')
@@ -146,9 +148,9 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
 
   async function createInvoice(event){
     event.preventDefault();setBusy(true);setError('')
-    const validLines=invoiceForm.line_items.filter(x=>x.description.trim()&&Number(x.quantity)>0&&Number(x.rate)>=0).map(x=>({description:x.description.trim(),quantity:Number(x.quantity),rate:Number(x.rate)}))
-    if(!invoiceForm.patient_id||!validLines.length){setError('Select a patient and add at least one valid invoice item.');setBusy(false);return}
-    const taxRate=Math.max(0,Number(invoiceForm.tax_rate)||0),subtotal=validLines.reduce((s,x)=>s+x.quantity*x.rate,0),taxAmount=subtotal*taxRate/100
+    const validLines=invoiceCalculation.items
+    if(!invoiceForm.patient_id||!validLines.length){setError('Select a patient and add at least one valid invoice item with a quantity and rate.');setBusy(false);return}
+    const taxRate=invoiceCalculation.taxRate,subtotal=invoiceCalculation.subtotal,taxAmount=invoiceCalculation.taxAmount
     const invoiceNumber='MU-'+today().replace(/-/g,'')+'-'+Math.random().toString(36).slice(2,7).toUpperCase()
     const result=await supabase.from('invoice_records').insert({workspace_id:workspaceId,patient_id:invoiceForm.patient_id,invoice_number:invoiceNumber,invoice_date:invoiceForm.invoice_date,due_date:invoiceForm.due_date||null,status:'issued',line_items:validLines,subtotal,tax_rate:taxRate,tax_amount:taxAmount,total:subtotal+taxAmount,notes:invoiceForm.notes.trim()||null,created_by:userId}).select('*').single()
     if(result.error)setError(result.error.message)
@@ -217,14 +219,15 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
   const financeStart=periodStart(period)
   const periodPayments=payments.filter(x=>x.status==='completed'&&(!financeStart||String(x.payment_date).slice(0,10)>=financeStart))
   const periodSessions=sessions.filter(x=>!financeStart||String(x.session_date).slice(0,10)>=financeStart)
-  const periodExpenses=expenses.filter(x=>!financeStart||x.expense_date>=financeStart)
+  const periodExpenses=expenses.filter(x=>(!financeStart||x.expense_date>=financeStart)&&!['Therapist fee','Consultant fee','Staff salary'].includes(x.category))
   const periodPayouts=payouts.filter(x=>!financeStart||x.payout_date>=financeStart)
-  const collected=periodPayments.reduce((s,x)=>s+Number(x.amount||0),0)
-  const charged=periodSessions.reduce((s,x)=>s+(x.billing_status==='unbilled'||x.billing_status==='billed'?Number(x.session_charge||0):0),0)
-  const expenseTotal=periodExpenses.reduce((s,x)=>s+Number(x.amount||0),0)
-  const paidPayouts=periodPayouts.filter(x=>x.status==='paid').reduce((s,x)=>s+Number(x.amount||0),0)
-  const pendingPayouts=periodPayouts.filter(x=>x.status==='pending').reduce((s,x)=>s+Number(x.amount||0),0)
-  const netCash=collected-expenseTotal-paidPayouts
+  const financialSummary=summarizeCashflow({payments:periodPayments,expenses:periodExpenses,payouts:periodPayouts,sessions:periodSessions})
+  const collected=financialSummary.collected
+  const charged=financialSummary.sessionCharges
+  const expenseTotal=financialSummary.operatingExpenses
+  const paidPayouts=financialSummary.paidPayouts
+  const pendingPayouts=financialSummary.pendingPayouts
+  const netCash=financialSummary.netCashMovement
   const monthlyRows=useMemo(()=>{
     const m=new Map()
     const add=(date,key,value)=>{const month=String(date||'').slice(0,7);if(!month)return;const x=m.get(month)||{month,revenue:0,expenses:0,payouts:0};x[key]+=value;m.set(month,x)}
