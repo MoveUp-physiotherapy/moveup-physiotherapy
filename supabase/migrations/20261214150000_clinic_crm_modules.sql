@@ -1,0 +1,269 @@
+-- MoveUp CRM expansion: packages, invoices, exercise prescriptions, staff permissions and provider payouts.
+-- This migration is committed for review; it is not applied to the production database.
+
+-- Granular workspace capabilities. Admin status remains authoritative and cannot be granted through this table.
+create table if not exists public.staff_permissions (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  permissions jsonb not null default '{}'::jsonb check (jsonb_typeof(permissions)='object'),
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  unique(workspace_id,user_id)
+);
+alter table public.staff_permissions enable row level security;
+drop policy if exists staff_permissions_read on public.staff_permissions;
+drop policy if exists staff_permissions_admin_write on public.staff_permissions;
+create policy staff_permissions_read on public.staff_permissions for select to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (user_id=(select auth.uid()) or exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=staff_permissions.workspace_id)));
+create policy staff_permissions_admin_write on public.staff_permissions for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=staff_permissions.workspace_id))
+with check (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=staff_permissions.workspace_id));
+grant select,insert,update,delete on public.staff_permissions to authenticated;
+
+create or replace function app_private.current_staff_can(permission_name text)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce((
+    select (sp.permissions ->> permission_name)::boolean
+    from public.staff_permissions sp
+    where sp.user_id=(select auth.uid())
+      and sp.workspace_id=(select app_private.current_workspace_id())
+  ), false);
+$$;
+grant execute on function app_private.current_staff_can(text) to authenticated;
+
+insert into public.staff_permissions(workspace_id,user_id,permissions)
+select p.workspace_id,p.id,
+  case when p.role='admin' then
+    '{"manage_patients":true,"manage_appointments":true,"manage_billing":true,"manage_clinical":true,"manage_exercises":true,"view_reports":true,"manage_staff":true,"manage_finance":true}'::jsonb
+  else
+    '{"manage_patients":true,"manage_appointments":true,"manage_billing":true,"manage_clinical":true,"manage_exercises":true,"view_reports":false,"manage_staff":false,"manage_finance":false}'::jsonb
+  end
+from public.profiles p
+where p.workspace_id is not null and p.role in ('admin','physiotherapist')
+on conflict(workspace_id,user_id) do nothing;
+
+-- Package accounting: session usage is maintained transactionally by triggers.
+alter table public.patient_packages
+  add column if not exists sessions_used integer not null default 0;
+update public.patient_packages pp
+set sessions_used = (
+  select count(*)::integer from public.session_records sr
+  where sr.patient_package_id=pp.id and sr.workspace_id=pp.workspace_id
+);
+create index if not exists patient_packages_patient_status_idx
+  on public.patient_packages(workspace_id,patient_id,status,purchased_at);
+
+create or replace function app_private.consume_package_for_session()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  selected_package public.patient_packages%rowtype;
+begin
+  if new.patient_package_id is null then
+    if not (app_private.current_staff_can('manage_billing') or exists(
+      select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active
+    )) then
+      return new;
+    end if;
+    select * into selected_package
+    from public.patient_packages pp
+    where pp.workspace_id=new.workspace_id
+      and pp.patient_id=new.patient_id
+      and pp.status='active'
+      and pp.sessions_used < pp.total_sessions
+      and (pp.valid_until is null or pp.valid_until >= current_date)
+    order by pp.purchased_at asc, pp.created_at asc
+    for update skip locked
+    limit 1;
+    if found then new.patient_package_id := selected_package.id; end if;
+  end if;
+
+  if new.patient_package_id is not null then
+    update public.patient_packages
+    set sessions_used=sessions_used+1,
+        status=case when sessions_used+1 >= total_sessions then 'exhausted' else status end
+    where id=new.patient_package_id
+      and workspace_id=new.workspace_id
+      and patient_id=new.patient_id
+      and status='active'
+      and sessions_used < total_sessions
+      and (valid_until is null or valid_until >= current_date);
+    if not found then
+      raise exception 'Selected patient package is expired, exhausted, inactive or does not belong to this patient.';
+    end if;
+    new.session_charge := 0;
+    new.billing_status := 'waived';
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function app_private.restore_package_session_on_delete()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if old.patient_package_id is not null then
+    update public.patient_packages
+    set sessions_used=greatest(0,sessions_used-1),
+        status=case when status='exhausted' and sessions_used-1 < total_sessions then 'active' else status end
+    where id=old.patient_package_id and workspace_id=old.workspace_id;
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists session_records_consume_package on public.session_records;
+create trigger session_records_consume_package
+before insert on public.session_records
+for each row execute function app_private.consume_package_for_session();
+drop trigger if exists session_records_restore_package on public.session_records;
+create trigger session_records_restore_package
+after delete on public.session_records
+for each row execute function app_private.restore_package_session_on_delete();
+
+-- Invoice records retain the exact line items and tax inputs used when issued.
+create table if not exists public.invoice_records (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  patient_id uuid not null references public.patients(id) on delete restrict,
+  invoice_number text not null,
+  invoice_date date not null default current_date,
+  due_date date,
+  status text not null default 'draft' check (status in ('draft','issued','paid','void')),
+  line_items jsonb not null check (jsonb_typeof(line_items)='array'),
+  subtotal numeric(12,2) not null check (subtotal >= 0),
+  tax_rate numeric(5,2) not null default 0 check (tax_rate >= 0 and tax_rate <= 100),
+  tax_amount numeric(12,2) not null default 0 check (tax_amount >= 0),
+  total numeric(12,2) not null check (total >= 0),
+  notes text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(workspace_id,invoice_number)
+);
+create index if not exists invoice_records_workspace_date_idx on public.invoice_records(workspace_id,invoice_date desc);
+alter table public.invoice_records enable row level security;
+drop policy if exists invoice_records_access on public.invoice_records;
+create policy invoice_records_access on public.invoice_records for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=invoice_records.workspace_id) or app_private.current_staff_can('manage_billing')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=invoice_records.workspace_id) or app_private.current_staff_can('manage_billing')));
+grant select,insert,update,delete on public.invoice_records to authenticated;
+
+-- Exercise library and patient-specific home exercise prescriptions.
+create table if not exists public.exercise_library (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  exercise_name text not null check (char_length(trim(exercise_name)) between 1 and 160),
+  category text,
+  body_region text,
+  equipment text,
+  setup_instructions text,
+  exercise_instructions text not null,
+  dosage_guidance text,
+  precautions text,
+  demonstration_url text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists exercise_library_workspace_name_idx on public.exercise_library(workspace_id,exercise_name);
+alter table public.exercise_library enable row level security;
+drop policy if exists exercise_library_read on public.exercise_library;
+drop policy if exists exercise_library_write on public.exercise_library;
+create policy exercise_library_read on public.exercise_library for select to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active and p.workspace_id=exercise_library.workspace_id and p.role in ('admin','physiotherapist')));
+create policy exercise_library_write on public.exercise_library for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=exercise_library.workspace_id) or app_private.current_staff_can('manage_exercises')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=exercise_library.workspace_id) or app_private.current_staff_can('manage_exercises')));
+grant select,insert,update,delete on public.exercise_library to authenticated;
+
+create table if not exists public.exercise_prescriptions (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  patient_id uuid not null references public.patients(id) on delete cascade,
+  therapist_id uuid not null references public.profiles(id) on delete restrict,
+  title text not null check (char_length(trim(title)) between 1 and 180),
+  exercise_items jsonb not null check (jsonb_typeof(exercise_items)='array'),
+  frequency text,
+  start_date date not null default current_date,
+  review_date date,
+  status text not null default 'active' check (status in ('active','completed','discontinued')),
+  patient_instructions text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists exercise_prescriptions_patient_date_idx on public.exercise_prescriptions(workspace_id,patient_id,start_date desc);
+alter table public.exercise_prescriptions enable row level security;
+drop policy if exists exercise_prescriptions_read on public.exercise_prescriptions;
+drop policy if exists exercise_prescriptions_write on public.exercise_prescriptions;
+create policy exercise_prescriptions_read on public.exercise_prescriptions for select to authenticated
+using (
+ workspace_id=(select app_private.current_workspace_id())
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id)
+ or exists(select 1 from public.profiles p join public.patients pt on pt.workspace_id=p.workspace_id where p.id=(select auth.uid()) and p.role='physiotherapist' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id and pt.id=exercise_prescriptions.patient_id and (pt.assigned_therapist=p.id or exists(select 1 from public.appointments a where a.patient_id=pt.id and a.workspace_id=p.workspace_id and a.therapist_id=p.id and a.status<>'cancelled'))))
+);
+create policy exercise_prescriptions_write on public.exercise_prescriptions for all to authenticated
+using (
+ workspace_id=(select app_private.current_workspace_id())
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id)
+ or (therapist_id=(select auth.uid()) and app_private.current_staff_can('manage_exercises') and exists(select 1 from public.profiles p join public.patients pt on pt.workspace_id=p.workspace_id where p.id=(select auth.uid()) and p.role='physiotherapist' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id and pt.id=exercise_prescriptions.patient_id and (pt.assigned_therapist=p.id or exists(select 1 from public.appointments a where a.patient_id=pt.id and a.workspace_id=p.workspace_id and a.therapist_id=p.id and a.status<>'cancelled'))))
+)
+with check (
+ workspace_id=(select app_private.current_workspace_id())
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id)
+ or (therapist_id=(select auth.uid()) and app_private.current_staff_can('manage_exercises') and exists(select 1 from public.profiles p join public.patients pt on pt.workspace_id=p.workspace_id where p.id=(select auth.uid()) and p.role='physiotherapist' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id and pt.id=exercise_prescriptions.patient_id and (pt.assigned_therapist=p.id or exists(select 1 from public.appointments a where a.patient_id=pt.id and a.workspace_id=p.workspace_id and a.therapist_id=p.id and a.status<>'cancelled'))))
+);
+grant select,insert,update,delete on public.exercise_prescriptions to authenticated;
+
+-- Provider compensation / payout ledger. A completed visit can be linked only once.
+create table if not exists public.provider_payouts (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  provider_profile_id uuid references public.profiles(id) on delete set null,
+  provider_name text not null check (char_length(trim(provider_name)) between 1 and 160),
+  session_record_id uuid references public.session_records(id) on delete set null,
+  payout_date date not null default current_date,
+  amount numeric(12,2) not null check (amount > 0),
+  status text not null default 'pending' check (status in ('pending','paid','void')),
+  payment_method text check (payment_method in ('cash','upi','bank_transfer','card','other')),
+  transaction_reference text,
+  paid_at timestamptz,
+  paid_by uuid references auth.users(id) on delete set null,
+  notes text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists provider_payouts_session_unique on public.provider_payouts(workspace_id,session_record_id) where session_record_id is not null;
+create index if not exists provider_payouts_workspace_date_idx on public.provider_payouts(workspace_id,payout_date desc);
+alter table public.provider_payouts enable row level security;
+drop policy if exists provider_payouts_admin_all on public.provider_payouts;
+create policy provider_payouts_admin_all on public.provider_payouts for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=provider_payouts.workspace_id))
+with check (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=provider_payouts.workspace_id));
+grant select,insert,update,delete on public.provider_payouts to authenticated;
+
+-- Keep package access workspace-scoped. Package purchase and manual changes require billing capability.
+drop policy if exists packages_workspace_all on public.patient_packages;
+create policy patient_packages_read on public.patient_packages for select to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active and p.workspace_id=patient_packages.workspace_id and p.role in ('admin','physiotherapist')));
+create policy patient_packages_billing_write on public.patient_packages for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_packages.workspace_id) or app_private.current_staff_can('manage_billing')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_packages.workspace_id) or app_private.current_staff_can('manage_billing')));
+drop policy if exists allocations_workspace_all on public.payment_allocations;
+create policy payment_allocations_read on public.payment_allocations for select to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')));
+create policy payment_allocations_write on public.payment_allocations for all to authenticated
+using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')))
+with check (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')));
