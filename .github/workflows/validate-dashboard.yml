@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - pre-sale-hardening-2026-12-08
   push:
     branches:
       - pre-sale-hardening-2026-12-08
