@@ -173,7 +173,7 @@ with check (
 grant select,insert,update,delete on public.invoice_records to authenticated;
 drop policy if exists invoice_records_reports_read on public.invoice_records;
 create policy invoice_records_reports_read on public.invoice_records for select to authenticated
-using (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.patients pt where pt.id=invoice_records.patient_id and pt.workspace_id=invoice_records.workspace_id) and app_private.current_staff_can('view_reports'));
+using (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.patients pt where pt.id=invoice_records.patient_id and pt.workspace_id=invoice_records.workspace_id) and (app_private.current_staff_can('view_reports') and app_private.current_staff_can('manage_patients') and app_private.current_staff_can('manage_appointments') and app_private.current_staff_can('manage_clinical') and app_private.current_staff_can('manage_billing')));
 
 -- Link actual collections to issued invoices so paid status and cashbook reconcile.
 alter table public.payments
@@ -339,12 +339,13 @@ with check (
  workspace_id=(select app_private.current_workspace_id())
  and (provider_profile_id is null or exists(select 1 from public.profiles pp where pp.id=provider_payouts.provider_profile_id and pp.workspace_id=provider_payouts.workspace_id and pp.role in ('admin','physiotherapist')))
  and (session_record_id is null or exists(select 1 from public.session_records sr where sr.id=provider_payouts.session_record_id and sr.workspace_id=provider_payouts.workspace_id))
+ and (provider_profile_id is null or session_record_id is null or exists(select 1 from public.session_records sr where sr.id=provider_payouts.session_record_id and sr.therapist_id=provider_payouts.provider_profile_id))
  and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=provider_payouts.workspace_id)
 );
 grant select,insert,update,delete on public.provider_payouts to authenticated;
 drop policy if exists provider_payouts_reports_read on public.provider_payouts;
 create policy provider_payouts_reports_read on public.provider_payouts for select to authenticated
-using (workspace_id=(select app_private.current_workspace_id()) and app_private.current_staff_can('view_reports'));
+using (workspace_id=(select app_private.current_workspace_id()) and (app_private.current_staff_can('view_reports') and app_private.current_staff_can('manage_patients') and app_private.current_staff_can('manage_appointments') and app_private.current_staff_can('manage_clinical') and app_private.current_staff_can('manage_billing')));
 
 -- Keep package access workspace-scoped. Package purchase and manual changes require billing capability.
 drop policy if exists packages_workspace_all on public.patient_packages;
