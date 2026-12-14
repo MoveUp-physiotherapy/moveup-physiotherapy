@@ -129,20 +129,22 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
     event.preventDefault();setBusy(true);setError('');setNotice('')
     const count=Number(packageForm.total_sessions),price=Number(packageForm.package_price),received=Number(packageForm.amount_received||0)
     if(!packageForm.patient_id||!packageForm.package_name.trim()||!Number.isInteger(count)||count<1||!Number.isFinite(price)||price<=0||!Number.isFinite(received)||received<0||received>price){setError('Check patient, package name, session count, package price and amount received.');setBusy(false);return}
-    const created=await supabase.from('patient_packages').insert({workspace_id:workspaceId,patient_id:packageForm.patient_id,package_name:packageForm.package_name.trim(),total_sessions:count,package_price:price,valid_until:packageForm.valid_until||null,status:'active',notes:packageForm.notes.trim()||null}).select('*').single()
-    if(created.error){setError(created.error.message);setBusy(false);return}
-    let paymentError=''
-    if(received>0){
-      const pay=await supabase.from('payments').insert({workspace_id:workspaceId,patient_id:packageForm.patient_id,amount:received,payment_method:packageForm.payment_method,payment_date:new Date().toISOString(),transaction_reference:packageForm.transaction_reference.trim()||null,notes:'Package purchase: '+packageForm.package_name.trim(),received_by:userId,status:'completed'}).select('id').single()
-      if(pay.error) paymentError=pay.error.message
-      else {
-        const allocation=await supabase.from('payment_allocations').insert({workspace_id:workspaceId,payment_id:pay.data.id,patient_package_id:created.data.id,allocated_amount:received})
-        if(allocation.error)paymentError=allocation.error.message
-      }
-    }
+    if(packageForm.valid_until&&packageForm.valid_until<today()){setError('Package validity date cannot be in the past.');setBusy(false);return}
+    const result=await supabase.rpc('create_patient_package_purchase',{
+      p_patient_id:packageForm.patient_id,
+      p_package_name:packageForm.package_name.trim(),
+      p_total_sessions:count,
+      p_package_price:price,
+      p_valid_until:packageForm.valid_until||null,
+      p_amount_received:received,
+      p_payment_method:packageForm.payment_method,
+      p_transaction_reference:packageForm.transaction_reference.trim()||null,
+      p_notes:packageForm.notes.trim()||null
+    })
+    if(result.error){setError(result.error.message);setBusy(false);return}
     setPackageForm({patient_id:'',package_name:'10-session physiotherapy package',total_sessions:'10',package_price:'',valid_until:'',amount_received:'',payment_method:'upi',transaction_reference:'',notes:''})
     await load()
-    setNotice(paymentError?'Package created, but payment/allocation needs reconciliation: '+paymentError:'Package created. Completed visits will automatically consume the oldest valid active package.')
+    setNotice('Package and any payment allocation were saved atomically. Completed visits will consume the oldest valid active package.')
     setBusy(false)
   }
 
