@@ -326,3 +326,104 @@
 @media(max-width:700px){.finance-heading{flex-direction:column}.finance-fields{grid-template-columns:1fr 1fr}}
 @media(max-width:480px){.finance-fields{grid-template-columns:1fr}.finance-wide{grid-column:auto}.finance-heading-actions{width:100%;flex-wrap:wrap}}
 @media print{.finance-heading-actions,.finance-form,.finance-toolbar,.admin-sidebar,.admin-top{display:none!important}.finance-table{overflow:visible;border:0}.finance-table .admin-table{min-width:0}}
+
+/* MoveUp clinic management workspace */
+.clinic-crm-modules{padding:8px 0 34px;color:#18322e}
+.crm-modules-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin:10px 0 18px}
+.crm-modules-heading h2{font-size:26px;margin:7px 0 5px}
+.crm-modules-heading p{font-size:13px;color:#718179;margin:0;line-height:1.65}
+.crm-module-tabs{display:flex;gap:7px;overflow-x:auto;padding:0 0 12px;margin:0 0 18px;border-bottom:1px solid #e2eae3}
+.crm-module-tabs button{flex:none;border:1px solid #dfe8e1;border-radius:9px;background:#fff;color:#486158;padding:10px 13px;font-size:12px;font-weight:700}
+.crm-module-tabs button.active{background:#173f38;border-color:#173f38;color:#fff}
+.crm-module-panel{background:transparent;min-width:0}
+.crm-panel-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin:0 0 16px}
+.crm-panel-heading h3{margin:0 0 5px;font-size:20px;color:#183a32}
+.crm-panel-heading p{margin:0;color:#718179;font-size:12px;line-height:1.65}
+.crm-panel-heading>span{font-size:12px;color:#5c7168;white-space:nowrap;padding:7px 10px;background:#edf4ef;border-radius:8px}
+.crm-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;background:#fff;border:1px solid #e1e9e2;border-radius:14px;padding:18px;margin:0 0 18px}
+.crm-form>label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:700;color:#456157}
+.crm-form input,.crm-form select,.crm-form textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid #dce5df;border-radius:9px;background:#fff;color:#18322e;font:inherit;font-weight:400;font-size:13px}
+.crm-form input:focus,.crm-form select:focus,.crm-form textarea:focus{outline:2px solid #75c7ad;outline-offset:1px}
+.crm-wide{grid-column:1/-1}
+.crm-form-actions{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center}
+.crm-form-actions .admin-primary{display:inline-flex;align-items:center;gap:7px;width:auto;margin:0;padding:10px 15px}
+.crm-list-tools{display:flex;gap:10px;margin:14px 0}
+.crm-list-tools .admin-search{flex:1;max-width:560px}
+.crm-table-wrap{overflow:auto;background:#fff;border:1px solid #e3eae4;border-radius:13px;margin:12px 0}
+.crm-table-wrap .admin-table{min-width:760px;margin:0}
+.crm-table-wrap .admin-table td small{display:block;color:#7e8d84;font-size:11px;margin-top:3px}
+.crm-table-actions{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.crm-table-actions .admin-mini{display:inline-flex;align-items:center;gap:5px}
+.crm-status{display:inline-flex;padding:5px 9px;border-radius:99px;background:#eff2ef;color:#607168;font-size:11px;font-weight:700;text-transform:capitalize}
+.crm-status.good{background:#e6f3eb;color:#176247}
+.crm-status.muted{background:#f3eee6;color:#78644d}
+.crm-empty{text-align:center;padding:28px!important;color:#77877f}
+.crm-footnote{font-size:11px;line-height:1.75;color:#73837a;margin:12px 0 0;max-width:980px}
+.crm-invoice-lines{border:1px solid #e6ece7;border-radius:10px;padding:12px}
+.crm-line-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px}
+.crm-invoice-line{display:grid;grid-template-columns:minmax(180px,1fr) 90px 130px 120px 24px;gap:8px;align-items:center;margin:8px 0}
+.crm-invoice-line strong{font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
+.crm-invoice-line input{min-width:0}
+.crm-remove-line{border:0;border-radius:50%;width:25px;height:25px;background:#f6e9e6;color:#9a4639;font-size:18px;line-height:1}
+.crm-invoice-total{grid-column:1/-1;display:flex;justify-content:flex-end;gap:20px;align-items:center;flex-wrap:wrap;color:#67786f;font-size:12px}
+.crm-invoice-total strong{font-size:17px;color:#173f38}
+.crm-subheading{font-size:15px;color:#23463b;margin:24px 0 10px}
+.crm-form .crm-subheading{margin:0}
+.crm-exercise-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.crm-exercise-grid article{background:#fff;border:1px solid #e3eae4;border-radius:12px;padding:15px;min-width:0}
+.crm-exercise-grid article>span{display:inline-block;background:#edf5ef;color:#31715a;border-radius:6px;padding:4px 7px;font-size:10px;font-weight:700}
+.crm-exercise-grid h4{margin:10px 0 4px;color:#193f35;font-size:15px}
+.crm-exercise-grid small{color:#708178;font-size:11px}
+.crm-exercise-grid p{font-size:12px;line-height:1.65;color:#65786e}
+.crm-exercise-grid a{font-size:12px;color:#247b65;font-weight:700;text-decoration:none}
+.crm-prescription-form{margin-top:20px}
+.crm-add-exercise{display:flex;gap:8px;align-items:center}
+.crm-add-exercise .admin-mini{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.crm-prescribed-item{background:#f7faf7;border:1px solid #e5ece6;border-radius:10px;padding:12px;display:grid;grid-template-columns:1fr;gap:8px}
+.crm-prescribed-item p{margin:5px 0 0;font-size:12px;line-height:1.5;color:#718179}
+.crm-dose-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.crm-dose-grid label{display:flex;flex-direction:column;gap:4px;font-size:10px;color:#60756b}
+.crm-dose-grid input{width:100%;min-width:0;padding:8px;border:1px solid #dce5df;border-radius:7px;font:inherit}
+.crm-staff-note{padding:13px 15px;margin:0 0 14px;background:#f0f5ef;border:1px solid #e1eae2;border-radius:10px;font-size:12px;line-height:1.7;color:#52695f}
+.crm-permission-list{display:grid;grid-template-columns:repeat(2,minmax(120px,1fr));gap:7px;min-width:240px}
+.crm-permission-list label{display:flex;align-items:center;gap:6px;font-size:11px;white-space:nowrap}
+.crm-permission-list input{accent-color:#1c6b54}
+.crm-auth-link{display:inline-flex;margin:8px 0;color:#287d65;font-size:12px;font-weight:700;text-decoration:none}
+.crm-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+.crm-kpis article{background:#fff;border:1px solid #e3eae4;border-radius:11px;padding:14px;display:flex;flex-direction:column;gap:5px}
+.crm-kpis small{font-size:11px;color:#77877f}
+.crm-kpis strong{font-size:21px;color:#173f38;font-variant-numeric:tabular-nums}
+.crm-kpis-wide{grid-template-columns:repeat(3,minmax(0,1fr))}
+.crm-kpis article span{font-size:10px;color:#77877f;line-height:1.5}
+.crm-kpis strong.negative{color:#9b4237}
+.crm-print-document{display:none}
+.crm-print-head{display:flex;justify-content:space-between;gap:25px;border-bottom:2px solid #183f36;padding-bottom:18px;margin-bottom:24px}
+.crm-print-head h1{margin:0 0 6px;color:#183f36;font-size:24px}
+.crm-print-head p{margin:3px 0;color:#64766d;font-size:11px}
+.crm-print-kind{font-size:12px;font-weight:800;letter-spacing:1px;text-align:right}
+.crm-print-meta{display:grid;grid-template-columns:1fr 1fr;gap:25px;margin:20px 0 26px}
+.crm-print-meta>div{display:flex;flex-direction:column;gap:4px}
+.crm-print-meta small{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:#76867e;margin-top:8px}
+.crm-print-meta strong{font-size:12px;color:#183b33}
+.crm-print-meta span{font-size:11px;color:#65766d}
+.crm-print-document table{width:100%;border-collapse:collapse;margin:20px 0}
+.crm-print-document th,.crm-print-document td{border-bottom:1px solid #dce5df;padding:10px;text-align:left;font-size:11px}
+.crm-print-document th{background:#f2f6f1;color:#37584d}
+.crm-print-total{margin-left:auto;width:min(340px,100%);font-size:12px}
+.crm-print-total p{display:flex;justify-content:space-between;border-bottom:1px solid #e3eae4;padding:8px 0}
+.crm-print-total .grand{font-size:16px;font-weight:800;color:#173f38}
+.crm-print-receipt-amount{font-size:22px!important}
+.crm-print-exercises article{padding:12px 0;border-bottom:1px solid #dfe8e1;page-break-inside:avoid}
+.crm-print-exercises h3{margin:0 0 8px;color:#173f38;font-size:15px}
+.crm-print-exercises p{font-size:11px;line-height:1.6}
+.crm-print-dosage{display:flex;flex-wrap:wrap;gap:8px 15px;font-size:10px;margin:8px 0}
+.crm-print-footer{display:flex;justify-content:space-between;gap:20px;border-top:1px solid #dce5df;margin-top:38px;padding-top:12px;color:#77877f;font-size:9px}
+@media(max-width:900px){.crm-form{grid-template-columns:repeat(2,minmax(0,1fr))}.crm-exercise-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.crm-kpis-wide{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.crm-modules-heading{flex-direction:column}.crm-panel-heading{flex-direction:column}.crm-form{grid-template-columns:1fr}.crm-wide{grid-column:auto}.crm-invoice-lines{grid-column:1/-1}.crm-invoice-line{grid-template-columns:1fr 68px 95px 80px 22px}.crm-exercise-grid{grid-template-columns:1fr}.crm-dose-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.crm-kpis,.crm-kpis-wide{grid-template-columns:1fr 1fr}.crm-add-exercise{align-items:stretch;flex-direction:column}.crm-print-meta{grid-template-columns:1fr}}
+@media print{
+  body *{visibility:hidden!important}
+  .crm-print-document,.crm-print-document *{visibility:visible!important}
+  .crm-print-document{display:block!important;position:absolute;inset:0;width:100%;padding:0;color:#1c2e27;background:#fff;font-family:Arial,sans-serif}
+  .admin-sidebar,.admin-top,.admin-toolbar,.crm-module-tabs,.crm-modules-heading,.crm-module-panel,.admin-notice{display:none!important}
+  @page{size:A4;margin:16mm}
+}
