@@ -56,3 +56,39 @@ export function summarizeCashflow({ payments = [], expenses = [], payouts = [], 
     netCashMovement: collected - operatingExpenses - paidPayouts
   }
 }
+
+
+export function getPeriodBounds(period, now = new Date()) {
+  const year = now.getFullYear()
+  const month = now.getMonth()
+  const start = period === 'all' ? null
+    : period === 'last' ? new Date(year, month - 1, 1)
+    : period === 'year' ? new Date(year, 0, 1)
+    : new Date(year, month, 1)
+  const end = period === 'all' ? null
+    : period === 'last' ? new Date(year, month, 1)
+    : period === 'year' ? new Date(year + 1, 0, 1)
+    : new Date(year, month + 1, 1)
+  const key = date => date ? `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}` : null
+  return { start: key(start), end: key(end) }
+}
+
+export function clinicDateKey(value, timeZone = 'Asia/Kolkata') {
+  if (!value) return ''
+  const raw = String(value)
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) return raw
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(date)
+}
+
+export function isWithinPeriod(value, bounds, timeZone = 'Asia/Kolkata') {
+  const key = clinicDateKey(value, timeZone)
+  if (!key) return false
+  return (!bounds.start || key >= bounds.start) && (!bounds.end || key < bounds.end)
+}
