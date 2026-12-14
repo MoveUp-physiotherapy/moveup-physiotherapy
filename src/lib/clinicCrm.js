@@ -1,3 +1,9 @@
+export const DEFAULT_STAFF_PERMISSIONS = Object.freeze({
+  manage_patients:false, manage_appointments:false, manage_billing:false,
+  manage_clinical:false, manage_exercises:false, view_reports:false,
+  manage_staff:false, manage_finance:false
+})
+
 export function getPackageUsage(packageRow, sessions = [], today = new Date().toISOString().slice(0, 10)) {
   const used = Number.isFinite(Number(packageRow?.sessions_used))
     ? Number(packageRow.sessions_used)
