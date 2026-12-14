@@ -13,7 +13,7 @@ import './admin-patients.css'
 const blankPatient = { full_name: '', phone: '', address: '', date_of_birth: '', referral_source: '', referral_source_other: '', referring_doctor: '', default_session_fee: '' }
 const serviceOptions = ['Musculoskeletal physiotherapy', 'Post-operative rehabilitation', 'Neurological rehabilitation', 'Sports physiotherapy']
 const durationOptions = [30, 45, 60, 90, 120]
-const billingLabels = { unbilled: 'Not billed yet', billed: 'Charged', waived: 'Waived (no charge)' }
+const billingLabels = { unbilled: 'Not billed yet', billed: 'Charged', package_covered: 'Covered by package', waived: 'Waived (no charge)' }
 const billingChoices = ['billed', 'waived']
 const methodLabels = { cash: 'Cash', upi: 'UPI', bank_transfer: 'Bank transfer', card: 'Card', other: 'Other' }
 const periodOptions = { month: 'This month', last: 'Last month', year: 'This year', all: 'All time' }
@@ -1379,7 +1379,7 @@ export default function AdminDashboard() {
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Details</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{prof.events.map(e=><tr key={e.key}>
           <td>{fmtDay(e.date)}<small>{e.kind==='visit'?fmtClock(e.date):''}</small></td>
           <td>{e.kind==='visit'?<><strong>Visit</strong><small>{e.ap?.service_type||'Home visit'} · {staffById.get(e.sr.therapist_id)?.full_name||'—'}</small></>:e.kind==='package'?<><strong>Package purchase</strong><small>{e.pkg.package_name}</small></>:<><strong>Payment{e.pay.status!=='completed'?` (${e.pay.status==='refunded'?'refunded':'void'}, not counted)`:''}</strong><small>{methodLabels[e.pay.payment_method]||e.pay.payment_method}{e.pay.transaction_reference?` · ${e.pay.transaction_reference}`:''}</small></>}</td>
-          <td>{e.kind==='visit'?(e.sr.billing_status==='waived'?'Waived':money(e.charge)):e.kind==='package'?money(e.charge):'—'}</td>
+          <td>{e.kind==='visit'?(e.sr.billing_status==='package_covered'?'Package covered':e.sr.billing_status==='waived'?'Waived':money(e.charge)):e.kind==='package'?money(e.charge):'—'}</td>
           <td>{e.kind==='payment'?money(e.pay.amount):'—'}</td>
           <td><strong className={e.bal>0?'due':''}>{e.bal>0?money(e.bal):e.bal<0?`${money(-e.bal)} adv.`:'Settled'}</strong></td>
         </tr>)}{!prof.events.length&&<tr><td colSpan="5" className="admin-empty">No charges or payments yet.</td></tr>}</tbody></table></div>
