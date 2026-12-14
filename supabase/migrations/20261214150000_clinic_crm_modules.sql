@@ -396,3 +396,21 @@ with check (workspace_id=(select app_private.current_workspace_id()) and (exists
 update public.patient_packages
 set status='exhausted'
 where sessions_used >= total_sessions and status='active';
+
+
+-- Expose only the authenticated RPC wrapper through the public Data API.
+revoke all on function app_private.record_invoice_payment(uuid,text,text) from public, anon;
+create or replace function public.record_invoice_payment(
+  p_invoice_id uuid,
+  p_payment_method text,
+  p_reference text default null
+)
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $$
+  select app_private.record_invoice_payment(p_invoice_id,p_payment_method,p_reference);
+$$;
+revoke all on function public.record_invoice_payment(uuid,text,text) from public, anon;
+grant execute on function public.record_invoice_payment(uuid,text,text) to authenticated;
