@@ -109,7 +109,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function app_private.consume_package_for_session() from public, anon;
 grant execute on function app_private.consume_package_for_session() to authenticated;
 
@@ -128,7 +128,7 @@ begin
   end if;
   return old;
 end;
-$;
+$$;
 revoke all on function app_private.restore_package_session_on_delete() from public, anon;
 grant execute on function app_private.restore_package_session_on_delete() to authenticated;
 
@@ -528,7 +528,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function app_private.reopen_invoice_after_payment_reversal() from public, anon;
 grant execute on function app_private.reopen_invoice_after_payment_reversal() to authenticated;
 drop trigger if exists payments_reopen_invoice_after_reversal on public.payments;
