@@ -13,7 +13,7 @@ const staffCapabilities = [
 const blankExercise = {exercise_name:'',category:'Strengthening',body_region:'',equipment:'Body weight',setup_instructions:'',exercise_instructions:'',dosage_guidance:'',precautions:'',demonstration_url:''}
 const defaultPermissions = DEFAULT_STAFF_PERMISSIONS
 
-function PrintDocument({kind,record,patient,clinic,staffName}) {
+function PrintDocument({kind,record,patient,clinic,staffName,invoice}) {
   if (!record) return null
   const brand = clinic?.clinic_name || 'MoveUp Physiotherapy'
   const address = clinic?.address || ''
@@ -22,7 +22,7 @@ function PrintDocument({kind,record,patient,clinic,staffName}) {
   return <div className="crm-print-document">
     <header className="crm-print-head"><div><h1>{brand}</h1>{address&&<p>{address}</p>}{phone&&<p>{phone}</p>}</div><div className="crm-print-kind">{kind==='invoice'?'TAX / SERVICE INVOICE':kind==='receipt'?'PAYMENT RECEIPT':'HOME EXERCISE PROGRAM'}</div></header>
     {kind==='invoice'&&<><div className="crm-print-meta"><div><small>Invoice number</small><strong>{record.invoice_number}</strong><small>Invoice date</small><strong>{dateText(record.invoice_date)}</strong>{record.due_date&&<><small>Due date</small><strong>{dateText(record.due_date)}</strong></>}</div><div><small>Bill to</small><strong>{patient?.full_name||'Patient'}</strong><span>{patient?.phone||''}</span><span>{patient?.address||''}</span></div></div><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>{items.map((x,i)=><tr key={i}><td>{x.description||x.exercise_name}</td><td>{x.quantity||1}</td><td>{money(x.rate||0)}</td><td>{money((Number(x.quantity||1)*Number(x.rate||0)))}</td></tr>)}</tbody></table><div className="crm-print-total"><p>Subtotal <strong>{money(record.subtotal)}</strong></p>{Number(record.tax_rate)>0&&<p>Tax ({record.tax_rate}%) <strong>{money(record.tax_amount)}</strong></p>}<p className="grand">Total <strong>{money(record.total)}</strong></p></div>{record.notes&&<p>{record.notes}</p>}</>}
-    {kind==='receipt'&&<div className="crm-print-meta"><div><small>Receipt reference</small><strong>{String(record.id).slice(0,8).toUpperCase()}</strong><small>Date received</small><strong>{new Date(record.payment_date).toLocaleString('en-IN')}</strong></div><div><small>Received from</small><strong>{patient?.full_name||'Patient'}</strong><span>{patient?.phone||''}</span></div><div><small>Amount received</small><strong className="crm-print-receipt-amount">{money(record.amount)}</strong><small>Payment method</small><strong>{String(record.payment_method||'').replace('_',' ').toUpperCase()}</strong>{record.transaction_reference&&<><small>Transaction reference</small><strong>{record.transaction_reference}</strong></>}</div></div>}
+    {kind==='receipt'&&<div className="crm-print-meta"><div><small>Receipt reference</small><strong>{String(record.id).slice(0,8).toUpperCase()}</strong><small>Date received</small><strong>{new Date(record.payment_date).toLocaleString('en-IN')}</strong></div><div><small>Received from</small><strong>{patient?.full_name||'Patient'}</strong><span>{patient?.phone||''}</span></div><div><small>Amount received</small><strong className="crm-print-receipt-amount">{money(record.amount)}</strong><small>Payment method</small><strong>{String(record.payment_method||'').replace('_',' ').toUpperCase()}</strong>{record.transaction_reference&&<><small>Transaction reference</small><strong>{record.transaction_reference}</strong></>}{invoice&&<><small>Invoice number</small><strong>{invoice.invoice_number}</strong></>}</div></div>}
     {kind==='exercise'&&<><div className="crm-print-meta"><div><small>Patient</small><strong>{patient?.full_name||'Patient'}</strong><small>Program</small><strong>{record.title}</strong><small>Start date</small><strong>{dateText(record.start_date)}</strong>{record.review_date&&<><small>Review date</small><strong>{dateText(record.review_date)}</strong></>}</div><div><small>Prescribed by</small><strong>{staffName||'MoveUp Physiotherapist'}</strong><small>Frequency</small><strong>{record.frequency||'As advised'}</strong></div></div><div className="crm-print-exercises">{items.map((x,i)=><article key={i}><h3>{i+1}. {x.exercise_name}</h3><p>{x.exercise_instructions||x.instructions}</p><div className="crm-print-dosage">{[['Sets',x.sets],['Repetitions',x.repetitions],['Hold',x.hold],['Tempo',x.tempo],['Frequency',x.frequency],['Equipment',x.equipment]].filter(y=>y[1]).map(y=><span key={y[0]}><b>{y[0]}:</b> {y[1]}</span>)}</div>{x.precautions&&<p><b>Precautions:</b> {x.precautions}</p>}{x.demonstration_url&&<p>Demonstration: {x.demonstration_url}</p>}</article>)}</div>{record.patient_instructions&&<p><b>Patient instructions:</b> {record.patient_instructions}</p>}</>}
     <footer className="crm-print-footer"><span>Prepared by {staffName||'MoveUp Physiotherapy'}</span><span>MoveUp · Professional care, closer to home</span></footer>
   </div>
@@ -151,7 +151,8 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
     const validLines=invoiceCalculation.items
     if(!invoiceForm.patient_id||!validLines.length){setError('Select a patient and add at least one valid invoice item with a quantity and rate.');setBusy(false);return}
     const taxRate=invoiceCalculation.taxRate,subtotal=invoiceCalculation.subtotal,taxAmount=invoiceCalculation.taxAmount
-    const invoiceNumber='MU-'+today().replace(/-/g,'')+'-'+Math.random().toString(36).slice(2,7).toUpperCase()
+    const suffix=window.crypto?.randomUUID?.().replace(/-/g,'').slice(0,8).toUpperCase()||Math.random().toString(36).slice(2,10).toUpperCase()
+    const invoiceNumber='MU-'+today().replace(/-/g,'')+'-'+suffix
     const result=await supabase.from('invoice_records').insert({workspace_id:workspaceId,patient_id:invoiceForm.patient_id,invoice_number:invoiceNumber,invoice_date:invoiceForm.invoice_date,due_date:invoiceForm.due_date||null,status:'issued',line_items:validLines,subtotal,tax_rate:taxRate,tax_amount:taxAmount,total:subtotal+taxAmount,notes:invoiceForm.notes.trim()||null,created_by:userId}).select('*').single()
     if(result.error)setError(result.error.message)
     else{setInvoices(v=>[result.data,...v]);setNotice('Invoice '+invoiceNumber+' issued. Print to PDF or paper from the invoice list.');setInvoiceForm({patient_id:'',invoice_date:today(),due_date:'',tax_rate:'0',notes:'',line_items:[{description:'Physiotherapy service',quantity:'1',rate:''}]})}
@@ -185,7 +186,7 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
   function addPrescriptionExercise(){
     const exercise=library.find(x=>x.id===selectedExercise)
     if(!exercise)return
-    setPrescriptionForm(f=>({...f,items:[...f.items,{library_id:exercise.id,exercise_name:exercise.exercise_name,body_region:exercise.body_region,equipment:exercise.equipment,exercise_instructions:exercise.exercise_instructions,precautions:exercise.precautions,demonstration_url:exercise.demonstration_url,sets:'3',repetitions:'10',hold:'',tempo:'',frequency:''}]}))
+    setPrescriptionForm(f=>({...f,items:[...f.items,{library_id:exercise.id,exercise_name:exercise.exercise_name,body_region:exercise.body_region,equipment:exercise.equipment,exercise_instructions:exercise.exercise_instructions,setup_instructions:exercise.setup_instructions,dosage_guidance:exercise.dosage_guidance,precautions:exercise.precautions,demonstration_url:exercise.demonstration_url,sets:'',repetitions:'',hold:'',tempo:'',frequency:''}]}))
     setSelectedExercise('')
   }
   function editPrescriptionItem(index,key,value){setPrescriptionForm(f=>({...f,items:f.items.map((x,i)=>i===index?{...x,[key]:value}:x)}))}
@@ -254,6 +255,7 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
   },[payments,expenses,payouts,clinicSettings?.timezone])
 
   const printedPatient=printRecord?patientById.get(printRecord.record.patient_id):null
+  const printedInvoice=printRecord?.kind==='receipt'&&printRecord.record.invoice_id?invoices.find(x=>x.id===printRecord.record.invoice_id):null
   const printedStaffName=printRecord?.kind==='exercise'?staffById.get(printRecord.record.therapist_id)?.full_name:''
   return <section className="clinic-crm-modules">
     <div className="crm-modules-heading"><div><span className="admin-eyebrow">MOVEUP PRACTICE MANAGEMENT</span><h2>Clinic management</h2><p>Packages, billing, home exercise programs, team access and financial performance.</p></div><button type="button" className="admin-mini" onClick={load} disabled={busy}><RefreshCw size={15}/> Refresh data</button></div>
@@ -322,6 +324,7 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
       </form>
       <form className="crm-form crm-prescription-form" onSubmit={createPrescription}>
         <h4 className="crm-subheading crm-wide">Create patient home exercise program</h4>
+        <p className="crm-wide crm-footnote">No generic sets or repetitions are prefilled. Enter the dosage, progression and precautions according to the patient’s assessment and response.</p>
         <label>Patient<select required value={prescriptionForm.patient_id} onChange={e=>setPrescriptionForm({...prescriptionForm,patient_id:e.target.value})}><option value="">Select assigned patient</option>{patients.filter(p=>isAdmin||p.assigned_therapist===userId||sessions.some(s=>s.patient_id===p.id&&s.therapist_id===userId)).map(p=><option key={p.id} value={p.id}>{p.full_name}</option>)}</select></label>
         <label>Program title<input required value={prescriptionForm.title} onChange={e=>setPrescriptionForm({...prescriptionForm,title:e.target.value})}/></label>
         <label>Frequency<input value={prescriptionForm.frequency} onChange={e=>setPrescriptionForm({...prescriptionForm,frequency:e.target.value})}/></label>
@@ -374,6 +377,6 @@ export default function ClinicCrmModules({workspaceId,userId,role,clinicSettings
       <p className="crm-footnote">These are operational cash and activity indicators, not audited accounts or tax returns. Package sales are tracked through their allocated payments and package balances; avoid adding package value a second time as session revenue.</p>
     </section>}
 
-    {printRecord&&<PrintDocument kind={printRecord.kind} record={printRecord.record} patient={printedPatient} clinic={clinicSettings} staffName={printedStaffName}/>}
+    {printRecord&&<PrintDocument kind={printRecord.kind} record={printRecord.record} patient={printedPatient} clinic={clinicSettings} staffName={printedStaffName} invoice={printedInvoice}/>}
   </section>
 }
