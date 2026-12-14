@@ -420,3 +420,32 @@ as $$
 $$;
 revoke all on function public.record_invoice_payment(uuid,text,text) from public, anon;
 grant execute on function public.record_invoice_payment(uuid,text,text) to authenticated;
+
+
+-- Re-open an issued invoice if its linked full-payment receipt is refunded or voided.
+create or replace function app_private.reopen_invoice_after_payment_reversal()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if old.invoice_id is not null
+     and old.status='completed'
+     and new.status in ('refunded','void') then
+    update public.invoice_records
+    set status='issued',updated_at=now()
+    where id=old.invoice_id
+      and workspace_id=old.workspace_id
+      and status='paid';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists payments_reopen_invoice_after_reversal on public.payments;
+create trigger payments_reopen_invoice_after_reversal
+after update of status on public.payments
+for each row execute function app_private.reopen_invoice_after_payment_reversal();
+create unique index if not exists payments_invoice_completed_unique
+  on public.payments(invoice_id)
+  where invoice_id is not null and status='completed';
