@@ -3,7 +3,7 @@ create table if not exists public.expense_records (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   expense_date date not null default current_date,
-  category text not null check (category in ('Rent / workspace','Travel and fuel','Equipment','Supplies','Software and subscriptions','Marketing','Utilities','Professional services','Therapist fee','Consultant fee','Staff salary','Other')),
+  category text not null check (category in ('Rent / workspace','Travel and fuel','Equipment','Supplies','Software and subscriptions','Marketing','Utilities','Professional services','Other')),
   description text not null check (char_length(trim(description)) between 1 and 180),
   payee text,
   amount numeric(12,2) not null check (amount > 0),
