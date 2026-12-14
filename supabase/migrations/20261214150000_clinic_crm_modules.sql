@@ -449,3 +449,87 @@ for each row execute function app_private.reopen_invoice_after_payment_reversal(
 create unique index if not exists payments_invoice_completed_unique
   on public.payments(invoice_id)
   where invoice_id is not null and status='completed';
+
+
+-- Package + collection + allocation are recorded as one atomic operation.
+create or replace function app_private.create_patient_package_purchase(
+  p_patient_id uuid,
+  p_package_name text,
+  p_total_sessions integer,
+  p_package_price numeric,
+  p_valid_until date default null,
+  p_amount_received numeric default 0,
+  p_payment_method text default 'other',
+  p_transaction_reference text default null,
+  p_notes text default null
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := (select app_private.current_workspace_id());
+  v_package_id uuid;
+  v_payment_id uuid;
+begin
+  if v_workspace_id is null then raise exception 'Workspace could not be identified.'; end if;
+  if p_patient_id is null or not exists (
+    select 1 from public.patients pt
+    where pt.id=p_patient_id and pt.workspace_id=v_workspace_id
+  ) then raise exception 'Patient not found in this workspace.'; end if;
+  if char_length(trim(coalesce(p_package_name,''))) not between 1 and 160 then raise exception 'Enter a valid package name.'; end if;
+  if p_total_sessions is null or p_total_sessions < 1 then raise exception 'Package must include at least one session.'; end if;
+  if p_package_price is null or p_package_price <= 0 then raise exception 'Package price must be greater than zero.'; end if;
+  if coalesce(p_amount_received,0) < 0 or coalesce(p_amount_received,0) > p_package_price then raise exception 'Amount received must be between zero and the package price.'; end if;
+  if p_valid_until is not null and p_valid_until < current_date then raise exception 'Package validity date cannot be in the past.'; end if;
+  if coalesce(p_amount_received,0) > 0 and p_payment_method not in ('cash','upi','bank_transfer','card','other') then raise exception 'Choose a supported payment method.'; end if;
+
+  insert into public.patient_packages(
+    workspace_id,patient_id,package_name,total_sessions,package_price,valid_until,status,notes
+  ) values (
+    v_workspace_id,p_patient_id,trim(p_package_name),p_total_sessions,p_package_price,p_valid_until,'active',nullif(trim(p_notes),'')
+  ) returning id into v_package_id;
+
+  if coalesce(p_amount_received,0) > 0 then
+    insert into public.payments(
+      workspace_id,patient_id,amount,payment_method,payment_date,transaction_reference,notes,received_by,status
+    ) values (
+      v_workspace_id,p_patient_id,p_amount_received,p_payment_method,now(),
+      nullif(trim(p_transaction_reference),''),'Package purchase: '||trim(p_package_name),
+      (select auth.uid()),'completed'
+    ) returning id into v_payment_id;
+
+    insert into public.payment_allocations(workspace_id,payment_id,patient_package_id,allocated_amount)
+    values(v_workspace_id,v_payment_id,v_package_id,p_amount_received);
+  end if;
+
+  return v_package_id;
+end;
+$$;
+revoke all on function app_private.create_patient_package_purchase(uuid,text,integer,numeric,date,numeric,text,text,text) from public, anon;
+grant execute on function app_private.create_patient_package_purchase(uuid,text,integer,numeric,date,numeric,text,text,text) to authenticated;
+
+create or replace function public.create_patient_package_purchase(
+  p_patient_id uuid,
+  p_package_name text,
+  p_total_sessions integer,
+  p_package_price numeric,
+  p_valid_until date default null,
+  p_amount_received numeric default 0,
+  p_payment_method text default 'other',
+  p_transaction_reference text default null,
+  p_notes text default null
+)
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $$
+  select app_private.create_patient_package_purchase(
+    p_patient_id,p_package_name,p_total_sessions,p_package_price,p_valid_until,
+    p_amount_received,p_payment_method,p_transaction_reference,p_notes
+  );
+$$;
+revoke all on function public.create_patient_package_purchase(uuid,text,integer,numeric,date,numeric,text,text,text) from public, anon;
+grant execute on function public.create_patient_package_purchase(uuid,text,integer,numeric,date,numeric,text,text,text) to authenticated;
