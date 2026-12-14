@@ -173,7 +173,7 @@ with check (
 grant select,insert,update,delete on public.invoice_records to authenticated;
 drop policy if exists invoice_records_reports_read on public.invoice_records;
 create policy invoice_records_reports_read on public.invoice_records for select to authenticated
-using (workspace_id=(select app_private.current_workspace_id()) and app_private.current_staff_can('view_reports'));
+using (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.patients pt where pt.id=invoice_records.patient_id and pt.workspace_id=invoice_records.workspace_id) and app_private.current_staff_can('view_reports'));
 
 -- Link actual collections to issued invoices so paid status and cashbook reconcile.
 alter table public.payments
@@ -282,17 +282,23 @@ drop policy if exists exercise_prescriptions_write on public.exercise_prescripti
 create policy exercise_prescriptions_read on public.exercise_prescriptions for select to authenticated
 using (
  workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.patients pt where pt.id=exercise_prescriptions.patient_id and pt.workspace_id=exercise_prescriptions.workspace_id)
+ and exists(select 1 from public.profiles t where t.id=exercise_prescriptions.therapist_id and t.workspace_id=exercise_prescriptions.workspace_id and t.role in ('admin','physiotherapist') and t.is_active)
  and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id)
- or (app_private.current_staff_can('manage_exercises') and exists(select 1 from public.profiles p join public.patients pt on pt.workspace_id=p.workspace_id where p.id=(select auth.uid()) and p.role='physiotherapist' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id and pt.id=exercise_prescriptions.patient_id and (pt.assigned_therapist=p.id or exists(select 1 from public.appointments a where a.patient_id=pt.id and a.workspace_id=p.workspace_id and a.therapist_id=p.id and a.status<>'cancelled')))))
+ or (app_private.current_staff_can('manage_exercises') and exists(select 1 from public.profiles p join public.patients pt on pt.workspace_id=p.workspace_id where p.id=(select auth.uid()) and p.role='physiotherapist' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id and pt.id=exercise_prescriptions.patient_id and (pt.assigned_therapist=p.id or exists(select 1 from public.appointments a where a.patient_id=pt.id and a.workspace_id=p.workspace_id and a.therapist_id=p.id and a.status<>'cancelled'))))
 );
 create policy exercise_prescriptions_write on public.exercise_prescriptions for all to authenticated
 using (
  workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.patients pt where pt.id=exercise_prescriptions.patient_id and pt.workspace_id=exercise_prescriptions.workspace_id)
+ and exists(select 1 from public.profiles t where t.id=exercise_prescriptions.therapist_id and t.workspace_id=exercise_prescriptions.workspace_id and t.role in ('admin','physiotherapist') and t.is_active)
  and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id)
  or (therapist_id=(select auth.uid()) and app_private.current_staff_can('manage_exercises') and exists(select 1 from public.profiles p join public.patients pt on pt.workspace_id=p.workspace_id where p.id=(select auth.uid()) and p.role='physiotherapist' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id and pt.id=exercise_prescriptions.patient_id and (pt.assigned_therapist=p.id or exists(select 1 from public.appointments a where a.patient_id=pt.id and a.workspace_id=p.workspace_id and a.therapist_id=p.id and a.status<>'cancelled'))))
 )
 with check (
  workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.patients pt where pt.id=exercise_prescriptions.patient_id and pt.workspace_id=exercise_prescriptions.workspace_id)
+ and exists(select 1 from public.profiles t where t.id=exercise_prescriptions.therapist_id and t.workspace_id=exercise_prescriptions.workspace_id and t.role in ('admin','physiotherapist') and t.is_active)
  and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id)
  or (therapist_id=(select auth.uid()) and app_private.current_staff_can('manage_exercises') and exists(select 1 from public.profiles p join public.patients pt on pt.workspace_id=p.workspace_id where p.id=(select auth.uid()) and p.role='physiotherapist' and p.is_active and p.workspace_id=exercise_prescriptions.workspace_id and pt.id=exercise_prescriptions.patient_id and (pt.assigned_therapist=p.id or exists(select 1 from public.appointments a where a.patient_id=pt.id and a.workspace_id=p.workspace_id and a.therapist_id=p.id and a.status<>'cancelled'))))
 );
@@ -326,6 +332,7 @@ using (
  workspace_id=(select app_private.current_workspace_id())
  and (provider_profile_id is null or exists(select 1 from public.profiles pp where pp.id=provider_payouts.provider_profile_id and pp.workspace_id=provider_payouts.workspace_id and pp.role in ('admin','physiotherapist')))
  and (session_record_id is null or exists(select 1 from public.session_records sr where sr.id=provider_payouts.session_record_id and sr.workspace_id=provider_payouts.workspace_id))
+ and (provider_profile_id is null or session_record_id is null or exists(select 1 from public.session_records sr where sr.id=provider_payouts.session_record_id and sr.therapist_id=provider_payouts.provider_profile_id))
  and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=provider_payouts.workspace_id)
 )
 with check (
@@ -342,7 +349,7 @@ using (workspace_id=(select app_private.current_workspace_id()) and app_private.
 -- Keep package access workspace-scoped. Package purchase and manual changes require billing capability.
 drop policy if exists packages_workspace_all on public.patient_packages;
 create policy patient_packages_read on public.patient_packages for select to authenticated
-using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_packages.workspace_id) or app_private.current_staff_can('manage_billing')));
+using (workspace_id=(select app_private.current_workspace_id()) and exists(select 1 from public.patients pt where pt.id=patient_packages.patient_id and pt.workspace_id=patient_packages.workspace_id) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=patient_packages.workspace_id) or app_private.current_staff_can('manage_billing')));
 create policy patient_packages_billing_write on public.patient_packages for all to authenticated
 using (
  workspace_id=(select app_private.current_workspace_id())
@@ -356,7 +363,15 @@ with check (
 );
 drop policy if exists allocations_workspace_all on public.payment_allocations;
 create policy payment_allocations_read on public.payment_allocations for select to authenticated
-using (workspace_id=(select app_private.current_workspace_id()) and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing')));
+using (
+ workspace_id=(select app_private.current_workspace_id())
+ and exists(select 1 from public.payments pay where pay.id=payment_allocations.payment_id and pay.workspace_id=payment_allocations.workspace_id)
+ and (
+  (payment_allocations.patient_package_id is not null and exists(select 1 from public.patient_packages pp join public.payments pay on pay.id=payment_allocations.payment_id where pp.id=payment_allocations.patient_package_id and pp.workspace_id=payment_allocations.workspace_id and pp.patient_id=pay.patient_id))
+  or (payment_allocations.session_record_id is not null and exists(select 1 from public.session_records sr join public.payments pay on pay.id=payment_allocations.payment_id where sr.id=payment_allocations.session_record_id and sr.workspace_id=payment_allocations.workspace_id and sr.patient_id=pay.patient_id))
+ )
+ and (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin' and p.is_active and p.workspace_id=payment_allocations.workspace_id) or app_private.current_staff_can('manage_billing'))
+);
 create policy payment_allocations_write on public.payment_allocations for all to authenticated
 using (
  workspace_id=(select app_private.current_workspace_id())
