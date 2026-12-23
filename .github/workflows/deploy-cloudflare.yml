@@ -11,6 +11,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,13 +25,13 @@ jobs:
         run: npm run build
 
       - name: Deploy to Cloudflare Workers
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        if: env.CLOUDFLARE_API_TOKEN != ''
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          apiToken: ${{ env.CLOUDFLARE_API_TOKEN }}
           accountId: 33e05907390f72cac5af1511739d4d1c
           command: deploy --config wrangler.jsonc
 
       - name: Report skipped deployment
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN == '' }}
+        if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "Build succeeded. Deployment skipped because CLOUDFLARE_API_TOKEN is not configured."
