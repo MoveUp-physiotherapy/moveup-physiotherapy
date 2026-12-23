@@ -13,22 +13,55 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 33e05907390f72cac5af1511739d4d1c
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+      # Vite copies these two values into the browser files, so both are public by design.
+      # They live in the Cloudflare KV namespace "moveup-build-settings", not in this repository.
+      - name: Load database settings
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Add the repository secret CLOUDFLARE_API_TOKEN."
+            exit 1
+          fi
+          for name in VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY; do
+            if ! value=$(curl -fsS --retry 3 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$SETTINGS_URL/$name") || [ -z "$value" ]; then
+              echo "::error::Could not read $name from Cloudflare KV. Without it login and booking do not work, so nothing was deployed. The API token needs Workers KV Storage access."
+              exit 1
+            fi
+            case "$value" in
+              sb_secret_*) echo "::error::$name holds a secret key. Use the publishable key, because this value is visible in the browser."; exit 1;;
+            esac
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+        env:
+          SETTINGS_URL: https://api.cloudflare.com/client/v4/accounts/${{ env.CLOUDFLARE_ACCOUNT_ID }}/storage/kv/namespaces/db0403a4009245968c5e0bff5cd78e50/values
       - name: Install dependencies
         run: npm install
       - name: Build production assets
         run: npm run build
       - name: Deploy to Cloudflare Workers
-        if: env.CLOUDFLARE_API_TOKEN != ''
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ env.CLOUDFLARE_API_TOKEN }}
-          accountId: 33e05907390f72cac5af1511739d4d1c
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          # Wrangler 3 ignores run_worker_first in wrangler.jsonc.
+          wranglerVersion: "4"
           command: deploy --config wrangler.jsonc
-      - name: Report skipped deployment
-        if: env.CLOUDFLARE_API_TOKEN == ''
-        run: echo "Build succeeded. Deployment skipped because CLOUDFLARE_API_TOKEN is not configured."
+      - name: Check the live site uses this build
+        run: |
+          asset=$(grep -o '/assets/index-[^"]*\.js' dist/index.html)
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsS "$LIVE_URL/" | grep -F "$asset" > /dev/null && curl -fsS "$LIVE_URL$asset" | grep -F "$VITE_SUPABASE_URL" > /dev/null; then
+              echo "Live site serves $asset with the database address."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The live site does not serve this build."
+          exit 1
+        env:
+          LIVE_URL: https://moveup-web-app.explicitnilesh.workers.dev
