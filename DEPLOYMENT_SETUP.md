@@ -30,16 +30,22 @@ https://github.com/MoveUp-Physio/moveup-physiotherapy/settings/secrets/actions
 
 The Cloudflare account ID is already configured in the workflow, so no second secret is required.
 
-### 3. Run the first deployment
+### 3. Database settings
+
+The workflow reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from the Cloudflare KV namespace `moveup-build-settings`. To change one, edit it in Cloudflare under **Storage & databases > Workers KV**, then run the workflow again.
+
+Both values are visible in the browser by design. Never put the Supabase secret key there. Without these values, login and the booking form do not work, so the workflow stops before deploying.
+
+### 4. Run the first deployment
 
 Open the repository's **Actions** tab, select **Deploy MoveUp to Cloudflare Workers**, choose **Run workflow**, select `main`, and run it.
 
-The workflow installs dependencies, runs `npm run build`, then deploys the `dist` assets and Worker configuration.
+The workflow installs dependencies, runs `npm run build`, deploys the `dist` assets and Worker configuration, then checks that the live site serves the new build.
 
 ## Future deployments
 
 Every push or merge to `main` automatically runs the same build and deployment workflow.
 
-If the API token has not yet been added, the production build still runs but the deployment step is safely skipped. Add the secret and manually run the workflow once.
+If the API token is missing, the workflow stops with an error and nothing is deployed.
 
 The existing Worker secret `SUPABASE_SECRET_KEY` is not stored in GitHub. Wrangler deployments preserve existing Worker secrets unless they are explicitly deleted.
