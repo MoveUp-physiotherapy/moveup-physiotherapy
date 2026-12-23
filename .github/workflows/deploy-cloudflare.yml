@@ -18,12 +18,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
       - name: Install dependencies
         run: npm install
       - name: Build production assets
         run: npm run build
-
       - name: Deploy to Cloudflare Workers
         if: env.CLOUDFLARE_API_TOKEN != ''
         uses: cloudflare/wrangler-action@v3
@@ -31,7 +29,6 @@ jobs:
           apiToken: ${{ env.CLOUDFLARE_API_TOKEN }}
           accountId: 33e05907390f72cac5af1511739d4d1c
           command: deploy --config wrangler.jsonc
-
       - name: Report skipped deployment
         if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "Build succeeded. Deployment skipped because CLOUDFLARE_API_TOKEN is not configured."
