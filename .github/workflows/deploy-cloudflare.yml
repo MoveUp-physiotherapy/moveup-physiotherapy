@@ -1,0 +1,35 @@
+name: Deploy MoveUp to Cloudflare Workers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Build production assets
+        run: npm run build
+
+      - name: Deploy to Cloudflare Workers
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 33e05907390f72cac5af1511739d4d1c
+          command: deploy --config wrangler.jsonc
+
+      - name: Report skipped deployment
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN == '' }}
+        run: echo "Build succeeded. Deployment skipped because CLOUDFLARE_API_TOKEN is not configured."
