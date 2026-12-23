@@ -264,3 +264,52 @@ input,select,textarea,button{max-width:100%}
 @media(prefers-reduced-motion:reduce){
   .admin-sidebar,.admin-sidebar-backdrop,.patient-calendar-day{transition:none!important}
 }
+
+/* B3: appointments toolbar uses a search row and a separate action row. */
+@media(min-width:761px){.admin-toolbar:has(.monthly-toolbar-month){display:grid;grid-template-columns:minmax(280px,1fr) auto auto auto auto;align-items:center;gap:10px}.admin-toolbar:has(.monthly-toolbar-month) .admin-search{grid-column:1/-1;width:100%;max-width:none}.admin-toolbar:has(.monthly-toolbar-month)>button{min-height:42px;white-space:nowrap}.admin-toolbar:has(.monthly-toolbar-month) .monthly-toolbar-month{white-space:nowrap}}
+@media(max-width:760px){.admin-toolbar:has(.monthly-toolbar-month){display:flex;flex-wrap:wrap;align-items:stretch}.admin-toolbar:has(.monthly-toolbar-month) .admin-search{flex:1 1 100%;width:100%;max-width:none}.admin-toolbar:has(.monthly-toolbar-month) .appt-filter{flex:1 1 145px}.admin-toolbar:has(.monthly-toolbar-month)>button{flex:1 1 180px;min-height:44px;white-space:normal;line-height:1.25}.admin-toolbar:has(.monthly-toolbar-month) .monthly-toolbar-month{flex:1 1 120px;min-width:0}}
+
+
+/* B11: phone-sized admin layout refinements (360–430 px). */
+@media(max-width:560px){
+  .admin-header-actions{gap:6px}
+  .admin-profile-menu>summary{width:42px;height:42px;min-height:42px;padding:0;justify-content:center;font-size:0}
+  .admin-profile-menu>summary span{font-size:15px}
+  .admin-profile-menu>div{right:-48px}
+  .admin-top{align-items:flex-start}
+  .admin-toast{align-items:flex-start;gap:8px}
+  .admin-toast .admin-mini{flex:0 0 auto}
+  .admin-table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+  .admin-table{width:max-content;min-width:780px}
+  .rep-filters{gap:9px}
+  .rep-filters label,.report-patient-filter{min-width:0}
+  .rep-filters label input,.rep-filters label select{min-height:44px;font-size:16px}
+  .admin-app input,.admin-app select,.admin-app textarea{font-size:16px}
+}
+@media(max-width:380px){
+  .admin-profile-menu>summary{width:39px;height:39px;min-height:39px}
+  .admin-header-actions{gap:5px}
+}
+
+
+/* C1: mobile Today route is the primary therapist workspace. */
+@media(max-width:560px){
+  .today-visits-screen{gap:10px}
+  .today-visits-heading{align-items:stretch;flex-direction:column;padding:14px;gap:12px}
+  .today-visits-heading h2{font-size:20px}
+  .today-header-actions{width:100%;display:grid;grid-template-columns:1fr;justify-content:stretch}
+  .today-header-actions .admin-mini{width:100%;min-height:46px}
+  .today-therapist-filter{min-width:0;width:100%}
+  .today-route-link{width:100%;min-height:46px}
+  .today-visit-card{padding:14px;border-radius:12px}
+  .today-visit-top{gap:9px;flex-wrap:wrap}
+  .today-stop-number{width:31px;height:31px}
+  .today-visit-time strong{font-size:15px}
+  .today-progress{margin-left:auto;font-size:10px}
+  .today-visit-patient{align-items:flex-start;flex-direction:column;gap:4px;margin-top:12px}
+  .today-visit-patient h3{font-size:17px}
+  .today-visit-actions,.today-visit-step-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .today-visit-actions a,.today-visit-step-actions button{width:100%;min-width:0;min-height:46px;padding:8px 6px;font-size:12px}
+  .today-visit-step-actions button{grid-column:1/-1}
+  .today-empty{padding:24px 16px}
+}
