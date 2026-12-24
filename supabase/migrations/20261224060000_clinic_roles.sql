@@ -493,6 +493,39 @@ exception when exclusion_violation then
 end;
 $$;
 
+-- The owner may put two visits at the same time, with a reason that goes to the audit log.
+-- The older save_appointment allows this only for the 'admin' profile role and does not know staff therapists or the visit place.
+create function app_private.owner_book_overlap(p_appointment_id uuid, p_patient_id uuid, p_therapist_id uuid,
+  p_start timestamptz, p_end timestamptz, p_visit_type text, p_address text, p_treatment text, p_reason text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  v_workspace uuid := app_private.require_owner(auth.uid());
+  v_id uuid := p_appointment_id;
+begin
+  if length(trim(coalesce(p_reason, ''))) < 5 then raise exception 'Write a reason of at least 5 characters.' using errcode = '22023'; end if;
+  if p_therapist_id is null then raise exception 'Choose a therapist.' using errcode = '22023'; end if;
+  if not exists (select 1 from public.patients pt where pt.id = p_patient_id and pt.workspace_id = v_workspace) then
+    raise exception 'Choose a patient.' using errcode = '22023';
+  end if;
+  if p_end is null or p_start is null or p_end <= p_start then raise exception 'Choose a date and time.' using errcode = '22023'; end if;
+  perform set_config('app.allow_appointment_overlap_reason', trim(p_reason), true);
+  perform set_config('app.audit_reason', trim(p_reason), true);
+  if v_id is null then
+    insert into public.appointments (workspace_id, patient_id, therapist_id, scheduled_start, scheduled_end, visit_type, visit_address, service_type, status)
+    values (v_workspace, p_patient_id, p_therapist_id, p_start, p_end, p_visit_type, trim(p_address), trim(p_treatment), 'confirmed')
+    returning id into v_id;
+  else
+    update public.appointments set patient_id = p_patient_id, therapist_id = p_therapist_id, scheduled_start = p_start, scheduled_end = p_end,
+      visit_type = p_visit_type, visit_address = trim(p_address), service_type = trim(p_treatment), updated_at = now()
+    where id = v_id and workspace_id = v_workspace;
+    if not found then raise exception 'Appointment not found.' using errcode = 'P0002'; end if;
+  end if;
+  perform set_config('app.allow_appointment_overlap_reason', '', true);
+  perform set_config('app.audit_reason', '', true);
+  return v_id;
+end;
+$$;
+
 create function app_private.reception_set_appointment_status(p_appointment_id uuid, p_status text, p_reason text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -645,6 +678,9 @@ create function public.reception_save_patient(p_patient_id uuid, p_details jsonb
 create function public.reception_save_appointment(p_appointment_id uuid, p_patient_id uuid, p_therapist_id uuid, p_start timestamptz, p_end timestamptz, p_visit_type text, p_address text, p_treatment text)
   returns uuid language sql set search_path = '' as $$
   select app_private.reception_save_appointment(p_appointment_id, p_patient_id, p_therapist_id, p_start, p_end, p_visit_type, p_address, p_treatment) $$;
+create function public.owner_book_overlap(p_appointment_id uuid, p_patient_id uuid, p_therapist_id uuid, p_start timestamptz, p_end timestamptz, p_visit_type text, p_address text, p_treatment text, p_reason text)
+  returns uuid language sql set search_path = '' as $$
+  select app_private.owner_book_overlap(p_appointment_id, p_patient_id, p_therapist_id, p_start, p_end, p_visit_type, p_address, p_treatment, p_reason) $$;
 create function public.reception_set_appointment_status(p_appointment_id uuid, p_status text, p_reason text default null) returns void language sql set search_path = '' as $$
   select app_private.reception_set_appointment_status(p_appointment_id, p_status, p_reason) $$;
 create function public.reception_set_booking_status(p_booking_id uuid, p_status text) returns void language sql set search_path = '' as $$
@@ -667,17 +703,17 @@ begin
     where (n.nspname = 'app_private' and p.proname in (
         'is_workspace_owner', 'require_owner', 'must_change_password', 'role_allows', 'require_role', 'therapist_role_for', 'log_staff_action',
         'enforce_therapist_assignment', 'write_staff_roles', 'my_access', 'team_overview', 'set_role_permission', 'save_staff_member',
-        'reception_data', 'reception_save_patient', 'reception_save_appointment', 'reception_set_appointment_status', 'reception_set_booking_status',
+        'owner_book_overlap', 'reception_data', 'reception_save_patient', 'reception_save_appointment', 'reception_set_appointment_status', 'reception_set_booking_status',
         'reception_record_payment', 'therapist_visits', 'therapist_patients', 'therapist_complete_visit'))
       or (n.nspname = 'public' and p.proname in (
         'staff_admin_check', 'staff_admin_register', 'staff_admin_password_issued', 'my_access', 'team_overview', 'set_role_permission', 'save_staff_member',
-        'reception_data', 'reception_save_patient', 'reception_save_appointment', 'reception_set_appointment_status', 'reception_set_booking_status',
+        'owner_book_overlap', 'reception_data', 'reception_save_patient', 'reception_save_appointment', 'reception_set_appointment_status', 'reception_set_booking_status',
         'reception_record_payment', 'therapist_visits', 'therapist_patients', 'therapist_complete_visit'))
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f.sig);
     if f.proname like 'staff\_admin\_%' then
       execute format('grant execute on function %s to service_role', f.sig);
-    elsif f.proname in ('my_access', 'team_overview', 'set_role_permission', 'save_staff_member') or f.proname like 'reception\_%'
+    elsif f.proname in ('my_access', 'owner_book_overlap', 'team_overview', 'set_role_permission', 'save_staff_member') or f.proname like 'reception\_%'
        or f.proname in ('therapist_visits', 'therapist_patients', 'therapist_complete_visit') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
