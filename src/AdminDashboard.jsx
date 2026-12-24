@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
+import TodayVisits from './TodayVisits'
+import { useTableCards } from './lib/useTableCards'
 import './admin-patients.css'
 
 const blankPatient = { full_name: '', phone: '', address: '', date_of_birth: '', referral_source: '', referral_source_other: '', referring_doctor: '', default_session_fee: '' }
@@ -226,6 +228,7 @@ function PatientSearchSelect({ patients, value, onChange, disabled = false, plac
 }
 
 export default function AdminDashboard() {
+  useTableCards()
   const [session, setSession] = useState(null)
   const [authReady, setAuthReady] = useState(false)
   const [email, setEmail] = useState('')
@@ -263,7 +266,7 @@ export default function AdminDashboard() {
   const [calendarMonth, setCalendarMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [leaveBusy, setLeaveBusy] = useState(false)
   const [staff, setStaff] = useState([])
-  const [apptFilter, setApptFilter] = useState('all')
+  const [apptFilter, setApptFilter] = useState('open')
   const [aForm, setAForm] = useState(null)
   const [aBusy, setABusy] = useState(false)
   const [aError, setAError] = useState('')
@@ -1180,6 +1183,7 @@ export default function AdminDashboard() {
 
 
       {activeTab==='dashboard'&&<>
+        <TodayVisits appts={appts} patientById={patientById} busy={dataBusy} onOpenProfile={openProfile} onComplete={openComplete} onSchedule={()=>openAppt('')} onShowOpen={()=>{setApptFilter('open');goTab('appointments')}}/>
         <div className="stage-bar"><button type="button" className="stage-chip" onClick={()=>{setReqFilter('open');goTab('requests')}}>New requests <b>{pendingCount}</b></button>{stageOrder.map(k=><button key={k} type="button" className="stage-chip" onClick={()=>{setStageFilter(k);goTab('patients')}}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}</div>
         {birthdaysToday.length>0&&<div className="bday"><strong>🎂 Birthdays today</strong>{birthdaysToday.map(x=><span key={x.id}>{x.full_name} <button type="button" className="admin-mini primary" onClick={()=>openMsg(x,'birthday')}>Send wishes</button></span>)}</div>}
         <div className="admin-toolbar"><select className="appt-filter first" value={dashPeriod} onChange={e=>setDashPeriod(e.target.value)} aria-label="Period">{Object.entries(periodOptions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
@@ -1244,6 +1248,9 @@ export default function AdminDashboard() {
 
       <p className="admin-footnote"><CheckCircle2 size={15}/> Signed in as {session.user.email}. Records are isolated to your practice workspace and visible only to its authorised users.</p>
     </main>
+    <nav className="admin-tabbar" aria-label="Quick navigation">
+      {[['dashboard','Home',LayoutDashboard],['requests','Bookings',ClipboardList,pendingCount],['appointments','Visits',CalendarDays],['patients','Patients',Users],['payments','Payments',Wallet]].map(([tab,label,Icon,count])=><button key={tab} type="button" aria-current={activeTab===tab?'page':undefined} onClick={()=>{goTab(tab);window.scrollTo(0,0)}}><Icon size={21}/><span>{label}</span>{count>0&&<b aria-label={`${count} new`}>{count}</b>}</button>)}
+    </nav>
 
     {pForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm()}}><form className="pf-modal" onSubmit={savePatient}>
       <button type="button" className="pf-close" onClick={closeForm} aria-label="Close"><X size={18}/></button>
