@@ -64,7 +64,7 @@
 .role-checks{margin:0;padding:0;border:0}
 .role-checks legend{margin-bottom:6px;padding:0;font-size:13px;font-weight:600}
 .pf-grid .role-checks label{flex-direction:row;align-items:flex-start;gap:12px;padding:12px 0;border-top:1px solid #edf1ec;cursor:pointer}
-.role-checks input{flex:none;width:22px;height:22px;min-height:0!important;margin:1px 0 0;accent-color:#17664f}
+.pf-grid .role-checks input{flex:none;width:22px;height:22px;min-height:0!important;margin:1px 0 0;accent-color:#17664f}
 .role-checks strong{display:block;font-size:15px}
 .role-checks small{color:#56695f;font-weight:400}
 .login-details{display:grid;gap:2px;margin:0 0 8px;padding:16px;border-radius:12px;background:#f3f7f3}
