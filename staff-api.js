@@ -1,3 +1,5 @@
+import { isPhone, PHONE_ERROR } from "./src/lib/phone.js";
+
 // Creates staff logins and temporary passwords. This runs on the server because it needs the secret key.
 const roles = ["receptionist", "clinical_therapist", "visiting_therapist"];
 
@@ -83,7 +85,7 @@ export async function handleStaffRequest(request, env) {
     const phone = typeof body?.phone === "string" ? body.phone.trim() : "";
     if (name.length < 2 || name.length > 100) throw new ApiError(400, "Enter the full name.");
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(400, "Enter a valid email address.");
-    if (phone && !/^[+0-9() -]{7,20}$/.test(phone)) throw new ApiError(400, "Enter a valid phone number.");
+    if (phone && !isPhone(phone)) throw new ApiError(400, PHONE_ERROR);
     if (!Array.isArray(body.roles) || !body.roles.length || !body.roles.every(role => roles.includes(role))) throw new ApiError(400, "Choose at least one role.");
 
     await rpc("staff_admin_check", { p_actor: actor });
