@@ -6,7 +6,7 @@ const OTHER = '__other__'
 
 // Diagnosis first, then the treatments that fit it.
 // current: the patient's saved diagnosis. value: { diagnosis, fixDiagnosis, treatment }.
-export default function TreatmentPicker({ current = '', value, onChange, showDiagnosis = true }) {
+export default function TreatmentPicker({ current = '', value, onChange, showDiagnosis = true, label = 'Diagnosis' }) {
   const { diagnosis, fixDiagnosis, treatment } = value
   const sources = sourcesFor(diagnosis)
   const [typing, setTyping] = useState(false)
@@ -32,7 +32,7 @@ export default function TreatmentPicker({ current = '', value, onChange, showDia
   const handWritten = selected.filter(isHandWritten)
 
   return <div className="treatment-picker">
-    {showDiagnosis && <label>Diagnosis
+    {showDiagnosis && <label>{label}
       <select value={other ? OTHER : diagnosis} onChange={e => { const next = e.target.value; setTyping(next === OTHER); pickDiagnosis(next === OTHER ? '' : next) }}>
         {!current && <option value="">Not assessed yet</option>}
         {diagnosisGroups.map(group => <optgroup key={group.label} label={group.label}>{group.items.map(item => <option key={item.name}>{item.name}</option>)}</optgroup>)}
