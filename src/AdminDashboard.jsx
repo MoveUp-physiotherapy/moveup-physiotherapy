@@ -11,6 +11,7 @@ import TeamSettings from './TeamSettings'
 import TeamActivity from './TeamActivity'
 import NotificationBell from './NotificationBell'
 import { matchesSearch } from './lib/search'
+import { phoneProblem, typePhone } from './lib/phone'
 import { langLabels, savedWaLang, saveWaLang, waLink, waTemplates, waText } from './lib/whatsapp'
 import { canTreat, visitTypeLabels, CLINIC_ADDRESS } from './lib/roles'
 import { joinTreatments, splitTreatments, treatmentsFor } from './lib/treatments'
@@ -407,7 +408,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     e.preventDefault(); setPError('')
     const f=pForm, name=f.full_name.trim(), phone=f.phone.trim()
     if(name.length<2){setPError('Enter the patient’s full name.');return}
-    if(phone.length<7||phone.length>20){setPError('Enter a valid phone number.');return}
+    const badPhone=phoneProblem(f.phone,patients.find(p=>p.id===f.id)?.phone)
+    if(badPhone){setPError(badPhone);return}
     if(!f.address.trim()){setPError('Enter the home visit address.');return}
     if(!f.referral_source){setPError('Choose how they found MoveUp.');return}
     if(f.referral_source==='Doctor'&&!f.referring_doctor.trim()){setPError('Enter the referring doctor’s name.');return}
@@ -1121,7 +1123,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       <p className="pf-sub">{fromRequest?'Details are copied from the request. Saving registers the patient and closes the request.':'All fields are required, except the doctor’s name when the source is not a doctor.'}</p>
       <div className="pf-grid">
         <label>Full name<input required value={pForm.full_name} onChange={e=>setF('full_name',e.target.value)} maxLength={100}/></label>
-        <label>Phone number<input required type="tel" value={pForm.phone} onChange={e=>setF('phone',e.target.value)} maxLength={20}/></label>
+        <label>Phone number<input required type="tel" value={pForm.phone} onChange={e=>setF('phone',typePhone(e.target.value))} maxLength={20}/></label>
         <label className="pf-wide">Home visit address<input required value={pForm.address} onChange={e=>setF('address',e.target.value)} placeholder="Full address or area"/></label>
         <label>How did they find MoveUp?<select required value={pForm.referral_source} onChange={e=>setF('referral_source',e.target.value)}><option value="">Choose one</option>{referralOptions.map(o=><option key={o}>{o}</option>)}</select></label>
         <label>Referring doctor<input required={pForm.referral_source==='Doctor'} value={pForm.referring_doctor} onChange={e=>setF('referring_doctor',e.target.value)} placeholder={pForm.referral_source==='Doctor'?'Doctor’s name':'If any'}/></label>
