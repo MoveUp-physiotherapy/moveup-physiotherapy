@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, ChevronRight, ClipboardList, House, LayoutDashboard, Stethoscope } from 'lucide-react'
+import { AlertCircle, ChevronRight, ClipboardList, Eye, EyeOff, House, LayoutDashboard, Stethoscope } from 'lucide-react'
 import AdminDashboard from './AdminDashboard'
 import ReceptionDesk from './ReceptionDesk'
 import TherapistDesk from './TherapistDesk'
@@ -54,12 +54,18 @@ function NewPasswordForm({ eyebrow, title, intro, onSaved, onSignOut }) {
   }
   return <Card onSubmit={save}>
     <span className="admin-eyebrow">{eyebrow}</span><h1>{title}</h1><p>{intro}</p>
-    <label>New password<input type="password" autoComplete="new-password" minLength={8} required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
-    <label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} required value={repeat} onChange={e => setRepeat(e.target.value)} placeholder="Enter it again"/></label>
+    <PasswordField label="New password" autoComplete="new-password" minLength={8} required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/>
+    <PasswordField label="Confirm new password" autoComplete="new-password" minLength={8} required value={repeat} onChange={e => setRepeat(e.target.value)} placeholder="Enter it again"/>
     <ErrorLine>{error}</ErrorLine>
     <button className="admin-primary" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</button>
     {onSignOut && <button type="button" className="admin-text-button" onClick={onSignOut}>Sign out</button>}
   </Card>
+}
+
+function PasswordField({ label, ...input }) {
+  const [shown, setShown] = useState(false)
+  return <label>{label}<span className="password-field"><input type={shown ? 'text' : 'password'} aria-label={label} {...input}/>
+    <button type="button" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>{shown ? <EyeOff size={20}/> : <Eye size={20}/>}</button></span></label>
 }
 
 function SignIn({ message }) {
@@ -85,7 +91,7 @@ function SignIn({ message }) {
     <h1>{resetMode ? 'Reset your password' : 'MoveUp workspace sign in'}</h1>
     <p>{resetMode ? 'Enter your account email address. We will email a secure password reset link. Staff can also ask the clinic owner for a new temporary password.' : 'Clinic owners, reception and therapists all sign in here.'}</p>
     <label>Email address<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label>
-    {!resetMode && <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/></label>}
+    {!resetMode && <PasswordField label="Password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/>}
     <ErrorLine>{error}</ErrorLine>
     {sent && <div className="admin-success">{sent}</div>}
     <button className="admin-primary" disabled={busy}>{busy ? 'Please wait…' : resetMode ? 'Send reset link' : 'Sign in securely'}</button>

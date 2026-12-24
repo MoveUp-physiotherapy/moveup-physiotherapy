@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { fmtClock } from './lib/dates'
 
@@ -8,6 +8,7 @@ export const weekStart = day => addDays(day, -((day.getDay() + 6) % 7))
 export const sameDay = (value, day) => +startOfDay(value) === +day
 const statusLabels = { requested: 'Requested', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const isClosed = visit => ['cancelled', 'no_show', 'rescheduled'].includes(visit.status)
+const legend = [['requested', ['requested']], ['confirmed', ['confirmed']], ['completed', ['completed']], ['cancelled', ['cancelled', 'no_show', 'rescheduled']]]
 const hourLabel = hour => new Date(2000, 0, 1, hour).toLocaleTimeString('en-IN', { hour: 'numeric' })
 
 // Two visits of one therapist at the same time go on two lines, so no visit hides another.
@@ -22,22 +23,68 @@ function stack(visits) {
   })
 }
 
-// A week to choose from, and the chosen day with one line for each therapist.
-// visits: { id, start, end, patient, therapistId, therapist, status }
-export default function DayBoard({ visits, day, onDay, selected, onPick }) {
+function useNow() {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => { const timer = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(timer) }, [])
+  return now
+}
+
+export function ViewSwitch({ view, onView }) {
+  return <div className="activity-views view-switch" role="group" aria-label="View">{[['day', 'Day'], ['week', 'Week'], ['list', 'List']].map(([key, label]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => onView(key)}>{label}</button>)}</div>
+}
+
+// Seven days side by side. Each day lists its visits in order of time.
+export function WeekBoard({ visits, day, onDay, onOpenDay, onPick }) {
+  const today = startOfDay(useNow()), monday = weekStart(day), sunday = addDays(monday, 6)
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map(date => ({ date, rows: visits.filter(x => sameDay(x.start, date)).sort((a, b) => new Date(a.start) - new Date(b.start)) }))
+  const all = days.flatMap(x => x.rows)
+  // On a phone the days are below each other, so start at today and not at Monday.
+  const board = useRef(null)
+  useEffect(() => { if (window.innerWidth <= 760) board.current.querySelector('.is-today')?.scrollIntoView() }, [])
+  const month = date => date.toLocaleDateString('en-IN', { month: 'long' })
+  return <section className="board" aria-label="Week board" ref={board}>
+    <div className="board-head week-head">
+      <button type="button" className="board-step" aria-label="Previous week" onClick={() => onDay(addDays(day, -7))}><ChevronLeft size={20}/></button>
+      <h2>{monday.getDate()}{month(monday) === month(sunday) ? '' : ` ${month(monday)}`} to {sunday.getDate()} {month(sunday)}</h2>
+      <button type="button" className="board-step" aria-label="Next week" onClick={() => onDay(addDays(day, 7))}><ChevronRight size={20}/></button>
+      {+monday !== +weekStart(today) && <button type="button" className="admin-mini" onClick={() => onDay(today)}>Go to this week</button>}
+      <p className="week-legend">{legend.map(([key, group]) => <span key={key} className={`admin-status ${key}`}>{key === 'cancelled' ? 'Cancelled or no-show' : statusLabels[key]} {all.filter(x => group.includes(x.status)).length}</span>)}</p>
+    </div>
+    <div className="week-grid">{days.map(({ date, rows }) => { const total = rows.filter(x => !isClosed(x)).length; return <div key={+date} className={+date === +today ? 'week-day is-today' : 'week-day'}>
+      <button type="button" className="week-date" aria-label={`Open ${date.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}`} onClick={() => onOpenDay(date)}><span>{date.toLocaleDateString('en-IN', { weekday: 'short' })}</span><strong>{date.getDate()}</strong><small>{total ? `${total} ${total === 1 ? 'visit' : 'visits'}` : ''}</small></button>
+      {rows.map(x => <button key={x.id} type="button" className={`board-visit ${x.status}`} title={`${x.patient}, ${fmtClock(x.start)} – ${fmtClock(x.end)}, ${x.therapist || 'not assigned'}, ${statusLabels[x.status] || x.status}`} onClick={() => onPick(x)}><small>{fmtClock(x.start)}</small><b>{x.patient}</b><em>{x.therapist || 'Not assigned'}</em></button>)}
+      {!rows.length && <p>Nothing booked</p>}
+    </div> })}</div>
+  </section>
+}
+
+// A week to choose from, and the chosen day with one line for each therapist.
+// visits: { id, start, end, patient, therapistId, therapist, status }
+// therapists: { id, full_name }, so a therapist without a visit also has a line.
+// onBook(therapistId, start): called when an empty time is pressed. Leave it out if the person may not book.
+export default function DayBoard({ visits, day, onDay, selected, onPick, therapists = [], onBook }) {
+  const now = useNow()
+  const [free, setFree] = useState(null) // the empty time under the pointer
   const today = startOfDay(now), monday = weekStart(day)
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i))
   const list = visits.filter(x => sameDay(x.start, day)).sort((a, b) => new Date(a.start) - new Date(b.start))
   const count = test => list.filter(test).length
-  const lanes = [...list.reduce((map, x) => map.set(x.therapistId || '', { name: x.therapist || 'Not assigned', rows: [...(map.get(x.therapistId || '')?.rows || []), x] }), new Map()).entries()]
-    .map(([id, lane]) => ({ id, name: lane.name, rows: stack(lane.rows) })).sort((a, b) => a.name.localeCompare(b.name))
+  const empty = +day >= +today ? therapists.map(x => [x.id, { name: x.full_name, rows: [] }]) : []
+  const lanes = [...list.reduce((map, x) => map.set(x.therapistId || '', { name: x.therapist || 'Not assigned', rows: [...(map.get(x.therapistId || '')?.rows || []), x] }), new Map(empty)).entries()]
+    .map(([id, lane]) => ({ id, name: lane.name, rows: stack(lane.rows), booked: lane.rows.filter(x => !isClosed(x)).length })).sort((a, b) => a.name.localeCompare(b.name))
   const hourOf = value => (new Date(value) - day) / 3600000
   const from = Math.max(0, Math.min(9, ...list.map(x => Math.floor(hourOf(x.start)))))
   const to = Math.min(24, Math.max(18, ...list.map(x => Math.ceil(hourOf(x.end)))))
   const at = value => Math.min(100, Math.max(0, (hourOf(value) - from) / (to - from) * 100))
   const hours = Array.from({ length: to - from }, (_, i) => from + i)
+  // The quarter hour under the pointer, if it is still to come and this therapist has no visit then.
+  const freeAt = (lane, event) => {
+    if (!onBook || !lane.id || event.target !== event.currentTarget) return null
+    const box = event.currentTarget.getBoundingClientRect()
+    const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), from, Math.floor((event.clientX - box.left) / box.width * (to - from) * 4) * 15)
+    const taken = lane.rows.some(x => x.status !== 'cancelled' && new Date(x.start) < +start + 900000 && new Date(x.end) > start)
+    return start < now || taken ? null : { lane: lane.id, start }
+  }
   const showNow = +day === +today && hourOf(now) > from && hourOf(now) < to
 
   return <section className="board" aria-label="Day board">
@@ -52,15 +99,19 @@ export default function DayBoard({ visits, day, onDay, selected, onPick }) {
       <p><span><b>{count(x => !isClosed(x))}</b> booked</span> <span><b>{count(x => x.status === 'completed')}</b> completed</span> <span><b>{count(isClosed)}</b> cancelled or no-show</span></p>
       {+day !== +today && <button type="button" className="admin-mini" onClick={() => onDay(today)}>Go to today</button>}
     </div>
-    {list.length > 0 && <div className="board-scroll"><div className="board-grid" style={{ '--hours': to - from }}>
+    {lanes.length > 0 && <div className="board-scroll"><div className="board-grid" style={{ '--hours': to - from }}>
       <div className="board-hours" aria-hidden="true">{hours.map(hour => <span key={hour}>{hourLabel(hour)}</span>)}</div>
       {lanes.map(lane => <div key={lane.id} className="board-lane">
-        <strong>{lane.name}<small>{lane.rows.filter(x => !isClosed(x)).length} {lane.rows.filter(x => !isClosed(x)).length === 1 ? 'visit' : 'visits'}</small></strong>
-        <div className="board-track" style={{ height: (Math.max(...lane.rows.map(x => x.line)) + 1) * 70 + 10 }}>
+        <strong>{lane.name}<small>{lane.booked ? `${lane.booked} ${lane.booked === 1 ? 'visit' : 'visits'}` : 'Nothing booked'}</small></strong>
+        <div className={free?.lane === lane.id ? 'board-track is-free' : 'board-track'} style={{ height: (Math.max(0, ...lane.rows.map(x => x.line)) + 1) * 70 + 10 }}
+          onPointerMove={event => { const next = freeAt(lane, event); if (next?.lane !== free?.lane || +next?.start !== +free?.start) setFree(next) }} onPointerLeave={() => setFree(null)}
+          onClick={event => { const next = freeAt(lane, event); setFree(null); if (next) onBook(next.lane, next.start) }}>
+          {free?.lane === lane.id && <span className="board-free" style={{ left: `${at(free.start)}%` }}>+ {fmtClock(free.start)}</span>}
           {lane.rows.map(x => <button key={x.id} type="button" className={`board-visit ${x.status}`} aria-pressed={selected === x.id} title={`${x.patient}, ${fmtClock(x.start)} – ${fmtClock(x.end)}, ${statusLabels[x.status] || x.status}`}
             style={{ left: `${at(x.start)}%`, width: `calc(${at(x.end) - at(x.start)}% - 3px)`, top: x.line * 70 + 8 }} onClick={() => onPick(x.id)}><b>{x.patient}</b><small>{fmtClock(x.start)}</small></button>)}
         </div></div>)}
       {showNow && <div className="board-now" style={{ '--at': at(now) / 100 }}><span>{fmtClock(now)}</span></div>}
     </div></div>}
+    {onBook && +day >= +today && lanes.length > 0 && <p className="board-hint">Press an empty time to book it.</p>}
   </section>
 }
