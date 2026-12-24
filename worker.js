@@ -1,6 +1,6 @@
 import { handleStaffRequest } from "./staff-api.js";
-import { isPhone, PHONE_ERROR } from "./src/lib/phone.js";
 import { bookingChoices } from "./src/lib/treatments.js";
+import { isPhone, PHONE_ERROR } from "./src/lib/phone.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
