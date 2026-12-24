@@ -8,56 +8,58 @@ import {
   Users, X, Dumbbell, Footprints
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { bookingChoices, treatmentAreas } from './lib/treatments'
 import './styles.css'
 import './homepage-v2.css'
 
-const services = [
+const areaCards = [
   {
     id: 'msk',
     icon: Activity,
-    title: 'Musculoskeletal physiotherapy',
     short: 'For pain, stiffness and movement problems that make everyday activities harder.',
     description: 'A focused assessment of how you move, what aggravates your symptoms and what you want to get back to. Your plan is built around practical goals and reviewed as you progress.',
     image: 'https://images.pexels.com/photos/31234755/pexels-photo-31234755.jpeg?cs=srgb&dl=pexels-andrea-prochilo-3062027-31234755.jpg&fm=jpg',
-    alt: 'Physiotherapist working with a patient during a rehabilitation session',
-    conditions: ['Back pain', 'Neck pain', 'Shoulder pain', 'Knee pain', 'Hip and joint pain', 'Sciatica', 'Muscle and tendon injuries']
+    alt: 'Physiotherapist working with a patient during a rehabilitation session'
   },
   {
     id: 'postop',
     icon: HeartPulse,
-    title: 'Post-operative rehabilitation',
     short: 'A structured return to movement after orthopaedic surgery or injury.',
     description: 'Rehabilitation is planned around your procedure, current function and the instructions from your surgical team. Progression is adjusted to your recovery and tolerance.',
     image: 'https://images.pexels.com/photos/20860582/pexels-photo-20860582.jpeg?cs=srgb&dl=pexels-funkcines-terapijos-centras-927573878-20860582.jpg&fm=jpg',
-    alt: 'Physiotherapist assisting a patient with a lower-limb movement exercise',
-    conditions: ['Knee or hip replacement', 'ACL and ligament surgery', 'Fracture rehabilitation', 'Orthopaedic surgery', 'Post-injury mobility']
+    alt: 'Physiotherapist assisting a patient with a lower-limb movement exercise'
   },
   {
     id: 'neuro',
     icon: Users,
-    title: 'Neurological rehabilitation',
     short: 'Support for movement, balance and daily function after neurological conditions.',
     description: 'Care focuses on the activities that matter to you: transfers, standing, walking, balance and practical tasks at home. Goals and progression are individualised.',
     image: 'https://images.pexels.com/photos/7551611/pexels-photo-7551611.jpeg?cs=srgb&dl=pexels-kampus-7551611.jpg&fm=jpg',
-    alt: 'Older adult practising a supported movement exercise at home',
-    conditions: ['Stroke rehabilitation', 'Walking and balance difficulties', 'Reduced mobility', 'Functional movement retraining']
+    alt: 'Older adult practising a supported movement exercise at home'
   },
   {
     id: 'sports',
     icon: Dumbbell,
-    title: 'Sports physiotherapy',
     short: 'Rehabilitation that helps you return to training, sport and the activities you enjoy.',
     description: 'From injury assessment to progressive strength, movement and return-to-sport preparation, the focus stays on the demands of your sport and your current capacity.',
     image: 'https://images.pexels.com/photos/34085834/pexels-photo-34085834.jpeg?cs=srgb&dl=pexels-olliecraig1-34085834.jpg&fm=jpg',
-    alt: 'Sports therapist assisting an injured football player on the field',
-    conditions: ['Sports injuries', 'Running-related pain', 'Muscle strains', 'Ligament injuries', 'Return-to-sport preparation', 'Strength and conditioning']
+    alt: 'Sports therapist assisting an injured football player on the field'
   }
 ]
+
+const areas = treatmentAreas.map(area => ({ ...areaCards.find(card => card.id === area.id), ...area }))
+
+function TreatmentOptions() {
+  return areas.map(area => <optgroup key={area.id} label={area.group}>
+    {area.conditions.map(name => <option key={name}>{name}</option>)}
+    <option value={area.title}>{area.other}</option>
+  </optgroup>)
+}
 
 const faqItems = [
   {
     q: 'How does a home visit work?',
-    a: 'Send a request with your phone number, locality and the service you need. The MoveUp team will contact you to understand what support you are looking for, check availability and agree a suitable time before the visit is confirmed.'
+    a: 'Send a request with your phone number, locality and what you need treatment for. The MoveUp team will contact you to understand what support you are looking for, check availability and agree a suitable time before the visit is confirmed.'
   },
   {
     q: 'Which areas do you cover?',
@@ -112,10 +114,10 @@ export default function App() {
   const [openFaq, setOpenFaq] = useState(0)
   const [hash, setHash] = useState(window.location.hash)
   const [quickArea, setQuickArea] = useState('')
-  const [quickService, setQuickService] = useState('')
+  const [quickTreatment, setQuickTreatment] = useState('')
   const [quickError, setQuickError] = useState('')
-  const [serviceSearch, setServiceSearch] = useState('')
-  const [serviceFilter, setServiceFilter] = useState('all')
+  const [areaSearch, setAreaSearch] = useState('')
+  const [areaFilter, setAreaFilter] = useState('all')
   const [finderChoice, setFinderChoice] = useState(null)
 
   useEffect(() => {
@@ -135,11 +137,11 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [bookingOpen, busy])
 
-  const filteredServices = useMemo(() => services.filter(item => {
-    const matchesQuery = [item.title, item.short, item.description, ...item.conditions].join(' ').toLowerCase().includes(serviceSearch.toLowerCase())
-    const matchesFilter = serviceFilter === 'all' || item.id === serviceFilter
+  const filteredAreas = useMemo(() => areas.filter(item => {
+    const matchesQuery = [item.title, item.short, item.description, ...item.conditions].join(' ').toLowerCase().includes(areaSearch.toLowerCase())
+    const matchesFilter = areaFilter === 'all' || item.id === areaFilter
     return matchesQuery && matchesFilter
-  }), [serviceSearch, serviceFilter])
+  }), [areaSearch, areaFilter])
 
   const finderResult = finderChoices.find(item => item.id === finderChoice)
   const faqDescription = 'Answers to the questions people commonly ask before arranging physiotherapy at home.'
@@ -165,8 +167,8 @@ export default function App() {
     e.preventDefault()
     setQuickError('')
     if (!quickArea.trim()) { setQuickError('Enter your area or locality to continue.'); return }
-    if (!quickService) { setQuickError('Choose the service you need.'); return }
-    openBooking({ area: quickArea.trim(), service: quickService })
+    if (!quickTreatment) { setQuickError('Choose what you need treatment for.'); return }
+    openBooking({ area: quickArea.trim(), service: quickTreatment })
   }
 
   async function submitBooking(e) {
@@ -187,7 +189,7 @@ export default function App() {
     if (name.length < 2 || name.length > 100) { setMessageType('error'); setMessage('Please enter a valid name.'); return }
     if (phone.length < 7 || phone.length > 20 || !/^[+\d\s()-]+$/.test(phone) || digits < 7 || digits > 15) { setMessageType('error'); setMessage('Please enter a valid phone number.'); return }
     if (area.length < 2 || area.length > 120) { setMessageType('error'); setMessage('Please enter a valid area or locality.'); return }
-    if (!services.some(item => item.title === form.service)) { setMessageType('error'); setMessage('Please choose one of the listed services.'); return }
+    if (!bookingChoices.includes(form.service)) { setMessageType('error'); setMessage('Please choose one of the listed treatments.'); return }
     if (notes.length > 1000) { setMessageType('error'); setMessage('Your note must not exceed 1000 characters.'); return }
 
     setBusy(true)
@@ -225,7 +227,7 @@ export default function App() {
         {menuOpen ? <X size={22}/> : <Menu size={22}/>}
       </button>
       <nav className={menuOpen ? 'mu-nav is-open' : 'mu-nav'} aria-label="Main navigation">
-        <a href="#services" onClick={() => setMenuOpen(false)}>Services</a>
+        <a href="#treatments" onClick={() => setMenuOpen(false)}>Treatments</a>
         <a href="#conditions" onClick={() => setMenuOpen(false)}>Conditions</a>
         <a href="#first-visit" onClick={() => setMenuOpen(false)}>Your first visit</a>
         <a href="#about" onClick={() => setMenuOpen(false)}>Our approach</a>
@@ -242,7 +244,7 @@ export default function App() {
           <p className="mu-hero-lead">Personalised home-visit physiotherapy for pain, injury, post-operative recovery and better everyday movement.</p>
           <div className="mu-hero-actions">
             <button className="mu-button mu-button-dark mu-button-large" type="button" onClick={() => openBooking()}>Request a home visit <ArrowUpRight size={18}/></button>
-            <a className="mu-text-link" href="#services">Explore our services <ArrowRight size={17}/></a>
+            <a className="mu-text-link" href="#treatments">Explore our treatments <ArrowRight size={17}/></a>
           </div>
           <div className="mu-hero-notes">
             <span><Check size={15}/> Care shaped around your goals</span>
@@ -261,7 +263,7 @@ export default function App() {
         <form className="mu-availability" onSubmit={startAvailabilityCheck}>
           <div className="mu-availability-intro"><span className="mu-availability-icon"><MapPin size={19}/></span><div><strong>Check home-visit availability</strong><small>Tell us where you are and what support you need.</small></div></div>
           <label className="mu-quick-field"><span>Your area or locality</span><input value={quickArea} onChange={e => setQuickArea(e.target.value)} placeholder="Enter your area in Ahmedabad" autoComplete="address-level2"/></label>
-          <label className="mu-quick-field"><span>Service</span><select value={quickService} onChange={e => setQuickService(e.target.value)}><option value="">Choose a service</option>{services.map(item => <option key={item.id} value={item.title}>{item.title}</option>)}</select></label>
+          <label className="mu-quick-field"><span>Treatment for</span><select value={quickTreatment} onChange={e => setQuickTreatment(e.target.value)}><option value="">Choose a condition</option><TreatmentOptions/></select></label>
           <button className="mu-button mu-button-dark" type="submit">Check availability <ArrowUpRight size={16}/></button>
           {quickError && <p className="mu-quick-error" role="alert">{quickError}</p>}
         </form>
@@ -276,21 +278,21 @@ export default function App() {
         </div>
       </section>
 
-      <section className="mu-section mu-services-section" id="services">
+      <section className="mu-section mu-services-section" id="treatments">
         <div className="mu-section-heading">
           <div><div className="mu-eyebrow"><span/> HOW WE CAN HELP</div><h2>Find the care<br/><em>that fits your needs.</em></h2></div>
-          <p>Start with the concern that brought you here. Each service begins with an assessment and a plan shaped around your needs and goals.</p>
+          <p>Start with the concern that brought you here. Each treatment begins with an assessment and a plan shaped around your needs and goals.</p>
         </div>
 
         <div className="mu-service-tools">
-          <label className="mu-service-search"><Search size={18}/><input value={serviceSearch} onChange={e => setServiceSearch(e.target.value)} placeholder="Search a service or condition" aria-label="Search services and conditions"/></label>
-          <div className="mu-filter-chips" aria-label="Filter services">
-            {[['all','All services'],['msk','Pain & joints'],['postop','After surgery'],['neuro','Movement & mobility'],['sports','Sport & performance']].map(([id,label]) => <button type="button" key={id} className={serviceFilter===id?'active':''} onClick={() => setServiceFilter(id)}>{label}</button>)}
+          <label className="mu-service-search"><Search size={18}/><input value={areaSearch} onChange={e => setAreaSearch(e.target.value)} placeholder="Search a condition or treatment" aria-label="Search conditions and treatments"/></label>
+          <div className="mu-filter-chips" aria-label="Filter treatments">
+            {[['all','All treatments'],['msk','Pain & joints'],['postop','After surgery'],['neuro','Movement & mobility'],['sports','Sport & performance']].map(([id,label]) => <button type="button" key={id} className={areaFilter===id?'active':''} onClick={() => setAreaFilter(id)}>{label}</button>)}
           </div>
         </div>
 
         <div className="mu-service-grid">
-          {filteredServices.map((item,index) => {
+          {filteredAreas.map((item,index) => {
             const Icon = item.icon
             return <article className="mu-service-card" key={item.id}>
               <div className="mu-service-image"><img src={item.image} alt={item.alt} loading="lazy"/><span>0{index+1}</span></div>
@@ -298,12 +300,13 @@ export default function App() {
                 <div className="mu-service-icon"><Icon size={20}/></div>
                 <h3>{item.title}</h3>
                 <p>{item.short}</p>
-                <details className="mu-service-details"><summary>Explore this service <ArrowUpRight size={15}/></summary><div><p>{item.description}</p><strong>Common areas of support</strong><ul>{item.conditions.map(condition=><li key={condition}>{condition}</li>)}</ul></div></details>
-                <button type="button" className="mu-inline-link" onClick={() => openBooking({ service: item.title })}>Enquire about this service <ArrowRight size={16}/></button>
+                <div className="mu-condition-list" role="group" aria-label={`${item.title}: choose a condition`}>{item.conditions.map(name => <button type="button" key={name} onClick={() => openBooking({ service: name })}>{name}</button>)}</div>
+                <details className="mu-service-details"><summary>How we work <ArrowUpRight size={15}/></summary><div><p>{item.description}</p></div></details>
+                <button type="button" className="mu-inline-link" onClick={() => openBooking({ service: item.title })}>Enquire about this treatment <ArrowRight size={16}/></button>
               </div>
             </article>
           })}
-          {!filteredServices.length && <div className="mu-no-results"><strong>No matching service found.</strong><span>Try another term or contact the team to discuss your concern.</span><button type="button" className="mu-text-link" onClick={() => {setServiceSearch('');setServiceFilter('all')}}>Clear search</button></div>}
+          {!filteredAreas.length && <div className="mu-no-results"><strong>No matching treatment found.</strong><span>Try another term or contact the team to discuss your concern.</span><button type="button" className="mu-text-link" onClick={() => {setAreaSearch('');setAreaFilter('all')}}>Clear search</button></div>}
         </div>
         <p className="mu-service-disclaimer">The conditions listed are examples of concerns that may be assessed. Your physiotherapist will determine whether physiotherapy is appropriate for your situation.</p>
       </section>
@@ -312,11 +315,11 @@ export default function App() {
         <div className="mu-finder-copy">
           <div className="mu-eyebrow mu-eyebrow-light"><span/> NOT SURE WHERE TO START?</div>
           <h2>Let’s find a<br/><em>starting point.</em></h2>
-          <p>Choose the description that comes closest to what you’re experiencing. This is a simple service guide, not a diagnosis.</p>
+          <p>Choose the description that comes closest to what you’re experiencing. This is a simple guide, not a diagnosis.</p>
           <a className="mu-finder-secondary" href="#faq">Still unsure? Read the FAQs <ArrowRight size={16}/></a>
         </div>
         <div className="mu-finder-panel">
-          <div className="mu-finder-panel-head"><span>MOVEUP SERVICE FINDER</span><small>Choose one option</small></div>
+          <div className="mu-finder-panel-head"><span>MOVEUP TREATMENT FINDER</span><small>Choose one option</small></div>
           <div className="mu-finder-options">
             {finderChoices.map(choice => {
               const Icon = choice.icon
@@ -327,7 +330,7 @@ export default function App() {
               </button>
             })}
           </div>
-          {finderResult && <div className="mu-finder-result" aria-live="polite"><span>YOUR STARTING POINT</span><strong>{finderResult.service}</strong><p>Share a few details and the team can discuss whether this is the right service for you.</p><button className="mu-button mu-button-paper" type="button" onClick={() => openBooking({ service: finderResult.service })}>Enquire about this service <ArrowRight size={16}/></button></div>}
+          {finderResult && <div className="mu-finder-result" aria-live="polite"><span>YOUR STARTING POINT</span><strong>{finderResult.service}</strong><p>Share a few details and the team can discuss whether this is the right treatment for you.</p><button className="mu-button mu-button-paper" type="button" onClick={() => openBooking({ service: finderResult.service })}>Enquire about this treatment <ArrowRight size={16}/></button></div>}
         </div>
       </section>
 
@@ -401,7 +404,7 @@ export default function App() {
     <footer className="mu-footer">
       <div className="mu-footer-main">
         <div className="mu-footer-brand"><a href="#home"><img src={moveupLogo} alt="MoveUp Physiotherapy"/></a><p>Home-visit physiotherapy, centred on what matters to you.</p></div>
-        <div className="mu-footer-col"><strong>Explore</strong><a href="#services">Services</a><a href="#conditions">Conditions</a><a href="#first-visit">Your first visit</a><a href="#faq">FAQs</a></div>
+        <div className="mu-footer-col"><strong>Explore</strong><a href="#treatments">Treatments</a><a href="#conditions">Conditions</a><a href="#first-visit">Your first visit</a><a href="#faq">FAQs</a></div>
         <div className="mu-footer-col"><strong>MoveUp</strong><a href="#about">Our approach</a><a href="#privacy">Privacy policy</a><a href="#terms">Terms of use</a><a href="#admin" className="mu-admin-link">Admin sign in</a></div>
         <div className="mu-footer-contact"><strong>Ready to talk?</strong><p>Share your area and what you need help with. We’ll take it from there.</p><button type="button" className="mu-button mu-button-dark" onClick={() => openBooking()}>Request a visit <ArrowUpRight size={16}/></button></div>
       </div>
@@ -419,7 +422,7 @@ export default function App() {
             <label>Full name<input required name="name" value={form.name} onChange={changeForm} placeholder="Your full name" minLength={2} maxLength={100} autoComplete="name"/></label>
             <label>Phone number<input required name="phone" type="tel" value={form.phone} onChange={changeForm} placeholder="Mobile number" maxLength={20} autoComplete="tel"/></label>
             <label className="wide">Area / locality<input required name="area" value={form.area} onChange={changeForm} placeholder="e.g. Motera, Ahmedabad" minLength={2} maxLength={120} autoComplete="address-level2"/></label>
-            <label className="wide">Service required<select required name="service" value={form.service} onChange={changeForm}><option value="">Choose a service</option>{services.map(item => <option key={item.id} value={item.title}>{item.title}</option>)}</select></label>
+            <label className="wide">Treatment for<select required name="service" value={form.service} onChange={changeForm}><option value="">Choose a condition</option><TreatmentOptions/></select></label>
             <label className="wide">Preferred date <span className="mu-optional">(optional)</span><input type="date" name="preferredDate" value={form.preferredDate} onChange={changeForm} min={localDate()}/></label>
             <label className="wide">Brief note <span className="mu-optional">(optional)</span><textarea name="notes" value={form.notes} onChange={changeForm} maxLength={1000} rows={3} placeholder="Briefly describe the support you are looking for"/></label>
           </div>

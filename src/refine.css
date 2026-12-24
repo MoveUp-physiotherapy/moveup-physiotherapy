@@ -132,3 +132,19 @@ body:has(.pf-backdrop){overflow:hidden}
   .admin-app .admin-table td:first-child :is(strong,small:not(.due)){white-space:nowrap}
 }
 .admin-app .admin-table td .linklike + small{white-space:nowrap}
+
+/* ---------- Diagnosis, then treatment ---------- */
+.treatment-picker{grid-column:1/-1;display:grid;gap:14px;min-width:0}
+.treatment-list>span{display:block;margin-bottom:8px;font-size:14px;font-weight:600}
+.treatment-list small{margin-left:6px;color:#56695f;font-size:13px;font-weight:400}
+.treatment-list>div{display:flex;flex-wrap:wrap;gap:8px}
+.treatment-list .weekday-chip{min-height:42px!important;padding:8px 14px;font-size:14px;font-weight:600;text-align:left}
+.treatment-change{display:grid;gap:4px;margin:0;padding:12px 14px;border:1px solid #ecd9a8;border-radius:12px;background:#fdf8ea}
+.treatment-change legend{float:left;padding:0;font-size:14px;font-weight:600}
+.treatment-picker .treatment-change label{display:flex;flex-direction:row;align-items:center;gap:9px;min-height:36px;font-size:14px;font-weight:400}
+.treatment-picker .treatment-change input{flex:none;width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:#173f38}
+.treatment-list p{margin:10px 0 0;color:#56695f;font-size:14px}
+.treatment-list details{margin-top:12px;font-size:14px;color:#405b54}
+.treatment-list summary{min-height:32px;font-weight:600;cursor:pointer}
+.treatment-list ul{display:grid;gap:8px;margin:4px 0 0;padding-left:18px;line-height:1.45}
+.treatment-list a{color:#17564a;font-weight:600}

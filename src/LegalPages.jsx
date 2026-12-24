@@ -9,7 +9,7 @@ const UPDATED = '29 November 2026'
 const privacy = [
   ['Who we are', [`MoveUp Physiotherapy (“MoveUp”, “we”, “us”) provides physiotherapy and rehabilitation at patients’ homes in Ahmedabad, Gujarat, India. This policy explains what personal information we collect through this website and during care, why we collect it, and the choices you have. We handle your information in line with the Digital Personal Data Protection Act, 2023 and other Indian laws that apply to us.`]],
   ['Information we collect', [
-    'When you send an appointment request: your name, phone number, area or locality, the service you want, an optional preferred date, an optional short note, and whether you agree to be contacted on WhatsApp.',
+    'When you send an appointment request: your name, phone number, area or locality, the condition or treatment you want help with, an optional preferred date, an optional short note, and whether you agree to be contacted on WhatsApp.',
     'When you become a patient: your home address, date of birth (optional), how you heard about us, the name of a referring doctor (if any), session fees and payments, and records of your visits.',
     'During treatment: health information that your therapist records to care for you, such as assessments, treatment plans and session notes.',
     'Website use: our hosting provider may keep basic technical logs (such as IP address and browser type) for security. We do not currently run advertising or analytics trackers on this website.']],
