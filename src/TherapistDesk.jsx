@@ -88,6 +88,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     {tab === 'hours' ? <TimeClock reloadKey={clockReload}/> : tab === 'patients' ? <ul className="visit-list">{rows.map(x => <li key={x.id} className="visit-card">
       <div className="visit-card-main"><h2>{x.full_name}</h2>
         <p>{[x.age != null && `${x.age} years`, x.diagnosis].filter(Boolean).join(' · ')}</p>
+        {x.course_planned && <p><strong>{x.course_done} of {x.course_planned}</strong> planned sessions done</p>}
         <p>{x.sessions_done} {x.sessions_done === 1 ? 'session' : 'sessions'} with you{x.next_visit ? ` · Next: ${fmtDay(x.next_visit)}, ${fmtClock(x.next_visit)}` : ''}</p></div>
       {(x.phone || permissions.has('treatments.edit')) && <div className="visit-card-actions">
         {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call {x.phone}</a>}
@@ -99,6 +100,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       <div className="visit-card-main"><h2>{x.patient_name}</h2>
         <p>{x.treatment}</p>
         {x.diagnosis && <p>Diagnosis: {x.diagnosis}</p>}
+        {x.session_number ? <p>Session {x.session_number}{x.sessions_planned && ` of ${x.sessions_planned}`}</p> : isOpen(x) && x.sessions_planned && <p>{x.sessions_done} of {x.sessions_planned} planned sessions done</p>}
         {x.checked_in_at && <p className={x.gps_captured ? 'visit-arrived' : 'visit-arrived no-gps'}><CheckCircle2 size={16}/> Checked in at {fmtClock(x.checked_in_at)}{!x.gps_captured && ', no GPS location'}</p>}
         {home && x.visit_address && isOpen(x) && <p className="visit-address"><MapPin size={16}/> {x.visit_address}</p>}</div>
       {isOpen(x) && <div className="visit-card-actions">
