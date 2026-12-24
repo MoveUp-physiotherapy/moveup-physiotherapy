@@ -1,0 +1,48 @@
+/* The owner's Analytics page. */
+.analytics-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;margin:0 0 18px}
+.analytics-filters label{display:grid;gap:5px;flex:0 1 210px;min-width:0;color:#3f554d;font-size:14px;font-weight:600}
+.analytics-filters :is(select,input){width:100%;min-height:46px;padding:8px 12px;border:1px solid #d5dfd8;border-radius:11px;background:#fff;color:#18322e;font:inherit;font-size:16px;font-weight:400}
+.analytics-filters .admin-mini{min-height:46px}
+.analytics .activity-views{flex-wrap:wrap}
+.analytics .is-loading{opacity:.55}
+.analytics-answer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin:0 0 16px;padding:18px 20px;border:1px solid #cfe2d9;border-radius:16px;background:#eaf4ef;color:#18322e}
+.analytics-answer p{flex:1 1 320px;margin:0;font-size:17px;line-height:1.5}
+.analytics-answer strong{font-size:24px}
+.analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:0 14px}
+.analytics-card{min-width:0;margin:0 0 14px;padding:18px 20px;border:1px solid #e3e8e1;border-radius:16px;background:#fff;color:#18322e}
+.analytics-grid>div{min-width:0}
+.analytics-card h2{margin:0 0 10px;font-size:18px}
+.analytics-card>p:not(.analytics-note){max-width:70ch;margin:0 0 14px;color:#3f554d;line-height:1.55}
+.analytics-card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin-bottom:8px}
+.analytics-card-head h2{margin:0}
+.analytics-note{margin:12px 0 0;color:#56695f;font-size:14px;line-height:1.5}
+.analytics-gate{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:18px 20px;border:1px solid #e3e8e1;border-radius:16px;background:#fff}
+.analytics-card .analytics-gate{padding:0;border:0}
+.analytics-gate p{flex:1 1 300px;max-width:70ch;margin:0;color:#3f554d;line-height:1.55}
+
+.bar-table{width:100%;border-collapse:collapse;font-size:15px}
+.bar-table thead th{padding:4px 0 8px;color:#56695f;font-size:13px;font-weight:600;text-align:left}
+.bar-table :is(thead th:not(:first-child),td){width:1%;padding-left:18px;text-align:right;white-space:nowrap}
+.bar-table :is(tbody th,td){padding-top:8px;padding-bottom:8px;border-top:1px solid #edf1ec;vertical-align:top}
+.bar-table tbody th{font-weight:500;text-align:left;overflow-wrap:anywhere}
+.bar-table td{font-variant-numeric:tabular-nums}
+.bar-table td:nth-child(2){font-weight:700}
+.bar-table i{display:block;height:8px;margin-top:6px}
+.bar-table i b{display:block;height:100%;min-width:2px;border-radius:0 4px 4px 0;background:#279b85}
+.bar-table button{min-height:28px;margin:-3px 0;padding:3px 0;border:0;background:none;color:#17564a;font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.bar-table button:hover{text-decoration:underline}
+.analytics-card>.admin-mini{margin-top:12px}
+
+.month-chart{overflow-x:auto}
+.month-chart ol{display:flex;align-items:flex-end;gap:8px;min-height:212px;margin:0;padding:0;list-style:none}
+.month-chart li{display:flex;flex:1 0 46px;flex-direction:column;align-items:center;font-variant-numeric:tabular-nums}
+.month-chart span{font-size:14px;font-weight:700}
+.month-chart i{width:22px;margin-top:4px;border-radius:4px 4px 0 0;background:#279b85}
+.month-chart small{width:100%;padding-top:6px;border-top:1px solid #d5dfd8;color:#56695f;font-size:12px;text-align:center;white-space:nowrap}
+
+.pf-grid label.consent-check{display:flex;flex-direction:row;align-items:flex-start;gap:10px;font-weight:500;line-height:1.45}
+.pf-grid .consent-check input{flex:none;width:20px;height:20px;min-height:0;margin:0;accent-color:#173f38}
+
+@media screen and (min-width:1101px){.admin-app .team-numbers :is(th,td){padding-inline:10px}.admin-app .team-numbers th{white-space:normal;letter-spacing:.02em;vertical-align:bottom}}
+@media(max-width:900px){.analytics-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.analytics-filters label{flex:1 1 140px}.analytics .activity-views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-card,.analytics-answer{padding:16px}.bar-table :is(thead th:not(:first-child),td){padding-left:12px}}
