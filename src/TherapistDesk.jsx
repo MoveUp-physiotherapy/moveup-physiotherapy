@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarDays, CheckCircle2, History, MapPin, MessageCircle, Phone, Sun, Users } from 'lucide-react'
+import { CalendarDays, CheckCircle2, History, MapPin, MessageCircle, Pencil, Phone, Sun, Users } from 'lucide-react'
 import DeskShell, { Sheet } from './DeskShell'
+import TreatmentSheet from './TreatmentSheet'
 import { supabase } from './lib/supabase'
 import { langLabels, savedWaLang, saveWaLang, waLink, waText } from './lib/whatsapp'
 import { dayStart, fmtClock, fmtDay } from './lib/dates'
@@ -26,6 +27,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState(null)
+  const [treating, setTreating] = useState(null)
 
   const load = useCallback(async () => {
     setBusy(true)
@@ -51,6 +53,9 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   }
   const setLang = lang => { saveWaLang(message.visit.patient_id, lang); setMessage(m => ({ ...m, lang, text: waText('sessionDone', lang, m.visit.patient_name, m.visit, access.name, m.number) })) }
 
+  const treatmentButton = (id, name) => permissions.has('treatments.edit') &&
+    <button type="button" className="admin-mini" onClick={() => { setNotice(''); setTreating({ id, name }) }}><Pencil size={16}/> Edit treatment</button>
+
   const tabs = [
     { key: 'today', label: 'Today', Icon: Sun }, { key: 'upcoming', label: 'Upcoming', Icon: CalendarDays },
     ...(permissions.has('patients.view') ? [{ key: 'patients', label: 'Patients', Icon: Users }] : []),
@@ -71,7 +76,9 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       <div className="visit-card-main"><h2>{x.full_name}</h2>
         <p>{[x.age != null && `${x.age} years`, x.diagnosis].filter(Boolean).join(' · ')}</p>
         <p>{x.sessions_done} {x.sessions_done === 1 ? 'session' : 'sessions'} with you{x.next_visit ? ` · Next: ${fmtDay(x.next_visit)}, ${fmtClock(x.next_visit)}` : ''}</p></div>
-      {x.phone && <div className="visit-card-actions"><a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call {x.phone}</a></div>}
+      {(x.phone || permissions.has('treatments.edit')) && <div className="visit-card-actions">
+        {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call {x.phone}</a>}
+        {treatmentButton(x.id, x.full_name)}</div>}
     </li>)}</ul>
     : <ul className="visit-list">{rows.map((x, index) => <li key={x.id} className={`visit-card ${x === next ? 'is-next' : ''}`}>
       {tab !== 'today' && (index === 0 || fmtDay(rows[index - 1].scheduled_start) !== fmtDay(x.scheduled_start)) && <h3 className="visit-day">{fmtDay(x.scheduled_start)}</h3>}
@@ -83,12 +90,15 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       {isOpen(x) && <div className="visit-card-actions">
         {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call</a>}
         {home && x.visit_address && <a className="admin-mini" href={mapLink(x.visit_address)} target="_blank" rel="noreferrer"><MapPin size={16}/> Map</a>}
+        {treatmentButton(x.patient_id, x.patient_name)}
         {permissions.has('visits.complete') && new Date(x.scheduled_start) <= now && <button type="button" className="admin-mini primary" onClick={() => { setError(''); setClosing(x) }}><CheckCircle2 size={16}/> {word.done}</button>}
       </div>}
     </li>)}</ul>}
 
     {!rows.length && <div className="desk-empty">{busy ? 'Loading…' : tab === 'patients' ? 'No patients are assigned to you yet.' : tab === 'history' ? `No ${word.many} in the last 90 days.` : `No ${word.many} ${tab === 'today' ? 'for you today' : 'planned yet'}.`}</div>}
 
+    {treating && <TreatmentSheet role={role} patientId={treating.id} patientName={treating.name} onClose={() => setTreating(null)}
+      onSaved={async text => { setTreating(null); await load(); setNotice(text) }}/>}
     {closing && <Sheet title={`${word.done}?`} intro={`${closing.patient_name} · ${fmtDay(closing.scheduled_start)}, ${fmtClock(closing.scheduled_start)}. The session is added to the patient’s record.`} onClose={() => setClosing(null)} onSubmit={complete} busy={saving} error={error} submitLabel="Yes, completed"/>}
 
     {message && <div className="pf-backdrop"><div className="pf-modal" role="dialog" aria-label="WhatsApp message">

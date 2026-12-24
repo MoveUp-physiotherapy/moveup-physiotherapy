@@ -135,9 +135,14 @@ body:has(.pf-backdrop){overflow:hidden}
 
 /* ---------- Diagnosis, then treatment ---------- */
 .treatment-picker{grid-column:1/-1;display:grid;gap:14px;min-width:0}
-.treatment-list>span{display:block;margin-bottom:8px;font-size:14px;font-weight:600}
+.treatment-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin-bottom:8px;font-size:14px;font-weight:600}
+.treatment-pencil{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 4px;border:0;background:none;color:#17564a;font:inherit;cursor:pointer}
+.treatment-pencil:hover{text-decoration:underline}
+.treatment-write{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.treatment-write input{flex:1 1 200px;min-width:0}
+.treatment-write .admin-mini{min-height:44px}
 .treatment-list small{margin-left:6px;color:#56695f;font-size:13px;font-weight:400}
-.treatment-list>div{display:flex;flex-wrap:wrap;gap:8px}
+.treatment-chips{display:flex;flex-wrap:wrap;gap:8px}
 .treatment-list .weekday-chip{min-height:42px!important;padding:8px 14px;font-size:14px;font-weight:600;text-align:left}
 .treatment-change{display:grid;gap:4px;margin:0;padding:12px 14px;border:1px solid #ecd9a8;border-radius:12px;background:#fdf8ea}
 .treatment-change legend{float:left;padding:0;font-size:14px;font-weight:600}
@@ -148,3 +153,5 @@ body:has(.pf-backdrop){overflow:hidden}
 .treatment-list summary{min-height:32px;font-weight:600;cursor:pointer}
 .treatment-list ul{display:grid;gap:8px;margin:4px 0 0;padding-left:18px;line-height:1.45}
 .treatment-list a{color:#17564a;font-weight:600}
+.profile-care{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:8px 0}
+.profile-care .admin-mini{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px}

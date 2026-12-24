@@ -149,6 +149,9 @@ export const treatmentsFor = diagnosis => byName.get(diagnosis)?.treatments || (
 export const splitTreatments = text => String(text || '').split(', ').filter(Boolean)
 export const joinTreatments = names => names.join(', ')
 
+// Typed text can hold several treatments. The comma separates them, as in the stored text.
+export const parseTyped = text => text.split(',').map(name => name.trim().replace(/\s+/g, ' ')).filter(Boolean)
+
 // The public website groups the same names under MoveUp's four areas of care. The area titles are
 // also the values of older bookings and visits, so they must stay valid.
 export const treatmentAreas = [
@@ -163,3 +166,9 @@ export const treatmentAreas = [
 ]
 
 export const bookingChoices = treatmentAreas.flatMap(area => [...area.conditions, area.title])
+
+// Written by hand by the owner or a therapist: not in the list above, and not a service name of older visits.
+const listedNames = new Set([...diagnosisGroups.flatMap(group => group.items).flatMap(item => item.treatments), ...generalTreatments, ...bookingChoices])
+export const isHandWritten = name => !listedNames.has(name)
+// Hand-written treatments stay when the diagnosis changes, because only the therapist can judge them.
+export const suitsDiagnosis = (name, diagnosis) => isHandWritten(name) || treatmentsFor(diagnosis).includes(name)
