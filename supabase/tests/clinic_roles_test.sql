@@ -114,7 +114,7 @@ select public.reception_set_appointment_status(id, 'cancelled', 'Patient travell
 select pg_temp.ok('reception cancelled with reason', exists (select 1 from jsonb_array_elements(public.reception_data(now(), now() + interval '9 day')->'appointments') a where a->>'status' = 'cancelled' and a->>'reason' = 'Patient travelling'));
 select pg_temp.denied('closed appointment stays closed', format($q$select public.reception_set_appointment_status(%L, 'confirmed')$q$, id), 'open appointment') from made;
 create temp table reg as select public.reception_save_patient(null, '{"full_name":"Web Person","phone":"3333333","address":"Area","referral_source":"Doctor","referring_doctor":"Dr. Test","default_session_fee":"600"}', '00000000-0000-4000-8000-000000000301') id;
-select pg_temp.ok('registering closes the booking', jsonb_array_length(public.reception_data(now(), now())->'bookings') = 0);
+select pg_temp.ok('a registered person without an appointment stays in Bookings', d->0->>'patient_id' = id::text and jsonb_array_length(d) = 1) from reg, (select public.reception_data(now(), now())->'bookings' d) x;
 
 -- Visiting therapist
 select pg_temp.act_as('00000000-0000-4000-8000-000000000004');

@@ -509,3 +509,20 @@
 }
 @media screen and (max-width:760px){.admin-app .period-bar .activity-views{display:flex;flex:1 1 100%}.period-bar .activity-views button{flex:1;min-height:46px;padding-inline:6px}}
 @media print{.dial,.course-bar{display:none}progress.print-only{width:520px}.profile-meta.print-only{margin:2px 0;font-weight:400}.profile-id h2.print-only{margin:0;font-weight:700}}
+
+/* Booking form and call list */
+.admin-app .side-pick{display:flex;flex-wrap:wrap;gap:8px}
+.admin-app .side-pick .weekday-chip{flex:1 0 auto;min-height:48px;padding:8px 14px;font-size:16px}
+.admin-app .next-step{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 20px}
+.admin-app .next-step button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:56px;padding:10px;border:1px solid var(--edge);border-radius:16px;background:#fff;color:var(--ink);font:inherit;font-size:17px;font-weight:600;cursor:pointer}
+.admin-app .next-step button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:#fff}
+.admin-app .next-step button:focus-visible{outline:3px solid #1c7ed6;outline-offset:2px}
+.admin-app .known-person{display:grid;gap:10px;padding:14px 16px;border-radius:16px;background:#fff3cf}
+.admin-app .known-person div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.admin-app .known-person p{margin:0;font-size:16px}
+.admin-app .pf-grid .known-person label{flex-direction:row;align-items:center;gap:9px;font-weight:450}
+.admin-app .known-person input[type=checkbox]{flex:none;width:20px;height:20px}
+.admin-app .pf-search-field .linklike{align-self:flex-start;min-height:44px}
+.admin-app .side-pick .weekday-chip{min-width:0}
+.admin-app .pf-modal h2:has(+.pf-grid){margin-bottom:16px}
+.admin-app .pf-grid .monthly-setup-toggle{flex-direction:row}

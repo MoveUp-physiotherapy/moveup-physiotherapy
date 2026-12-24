@@ -6,6 +6,7 @@ import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
 import { supabase } from './lib/supabase'
 import { langLabels, savedWaLang, saveWaLang, waLink, waText } from './lib/whatsapp'
+import { problemText } from './lib/bookings'
 import { calendarPeriods, calendarRange, dayStart, fmtClock, fmtDay } from './lib/dates'
 
 // The two therapist roles share this frame, but each one gets only its own kind of visit from the database.
@@ -26,6 +27,9 @@ const dateText = ([from, to]) => {
 const statusLabels = { requested: 'To be confirmed', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const isOpen = visit => visit.status === 'requested' || visit.status === 'confirmed'
 const mapLink = address => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+
+// Written at booking, in the patient's words.
+const Complaint = ({ of: x }) => x.problem ? <p>Problem: {problemText(x.problem, x.body_side)}{x.complaint && `. “${x.complaint}”`}</p> : null
 
 export default function TherapistDesk({ access, role, permissions, reloadAccess, onSignOut, onSwitchRole }) {
   const word = words[role]
@@ -103,6 +107,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     {tab === 'hours' ? <TimeClock reloadKey={clockReload}/> : tab === 'patients' ? <ul className="visit-list">{rows.map(x => <li key={x.id} className="visit-card">
       <div className="visit-card-main"><h2>{x.full_name}</h2>
         <p>{[x.age != null && `${x.age} years`, x.diagnosis].filter(Boolean).join(' · ')}</p>
+        <Complaint of={x}/>
         {x.course_planned && <p><strong>{x.course_done} of {x.course_planned}</strong> planned sessions done</p>}
         <p>{x.sessions_done} {x.sessions_done === 1 ? 'session' : 'sessions'} with you{x.next_visit ? ` · Next: ${fmtDay(x.next_visit)}, ${fmtClock(x.next_visit)}` : ''}</p></div>
       {(x.phone || permissions.has('treatments.edit')) && <div className="visit-card-actions">
@@ -114,6 +119,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       <div className="visit-card-time"><time dateTime={x.scheduled_start}>{fmtClock(x.scheduled_start)}</time>{x === next ? <em>Next</em> : <span className={`admin-status ${x.status}`}>{statusLabels[x.status]}</span>}</div>
       <div className="visit-card-main"><h2>{x.patient_name}</h2>
         <p>{x.treatment}</p>
+        <Complaint of={x}/>
         {x.diagnosis && <p>Diagnosis: {x.diagnosis}</p>}
         {x.session_number ? <p>Session {x.session_number}{x.sessions_planned && ` of ${x.sessions_planned}`}</p> : isOpen(x) && x.sessions_planned && <p>{x.sessions_done} of {x.sessions_planned} planned sessions done</p>}
         {x.checked_in_at && <p className={x.gps_captured ? 'visit-arrived' : 'visit-arrived no-gps'}><CheckCircle2 size={16}/> Checked in at {fmtClock(x.checked_in_at)}{!x.gps_captured && ', no GPS location'}</p>}
