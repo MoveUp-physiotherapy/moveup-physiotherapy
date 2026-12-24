@@ -9,6 +9,7 @@ import {
   Users, X, Dumbbell, Footprints
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { isPhone, PHONE_ERROR, typePhone } from './lib/phone'
 import { bookingChoices, treatmentAreas } from './lib/treatments'
 import './styles.css'
 import './homepage-v2.css'
@@ -161,7 +162,7 @@ export default function App() {
 
   function changeForm(e) {
     const { name, value, type, checked } = e.target
-    setForm(current => ({ ...current, [name]: type === 'checkbox' ? checked : value }))
+    setForm(current => ({ ...current, [name]: type === 'checkbox' ? checked : name === 'phone' ? typePhone(value) : value }))
   }
 
   function startAvailabilityCheck(e) {
@@ -185,10 +186,9 @@ export default function App() {
     const phone = form.phone.trim()
     const area = form.area.trim()
     const notes = form.notes.trim()
-    const digits = (phone.match(/\d/g) || []).length
 
     if (name.length < 2 || name.length > 100) { setMessageType('error'); setMessage('Please enter a valid name.'); return }
-    if (phone.length < 7 || phone.length > 20 || !/^[+\d\s()-]+$/.test(phone) || digits < 7 || digits > 15) { setMessageType('error'); setMessage('Please enter a valid phone number.'); return }
+    if (!isPhone(phone)) { setMessageType('error'); setMessage(PHONE_ERROR); return }
     if (area.length < 2 || area.length > 120) { setMessageType('error'); setMessage('Please enter a valid area or locality.'); return }
     if (!bookingChoices.includes(form.service)) { setMessageType('error'); setMessage('Please choose one of the listed treatments.'); return }
     if (notes.length > 1000) { setMessageType('error'); setMessage('Your note must not exceed 1000 characters.'); return }
