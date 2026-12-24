@@ -73,3 +73,7 @@
 .login-details code{font-size:19px;letter-spacing:.04em}
 @media(max-width:760px){.team-list{padding:0 16px}.team-list li{grid-template-columns:1fr}.team-list .appt-actions{justify-content:flex-start}.team-list .admin-mini{flex:1 1 130px;min-height:44px}.team-head .admin-add{width:100%;justify-content:center}}
 @media(prefers-reduced-motion:reduce){.switch-row input[role=switch],.switch-row input[role=switch]::after{transition:none}}
+
+.update-notice{position:fixed;z-index:90;left:50%;bottom:20px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;width:max-content;max-width:calc(100vw - 24px);padding:8px 8px 8px 18px;border-radius:14px;background:#18322e;color:#fff;font-size:15px;line-height:1.35;box-shadow:0 10px 30px rgba(24,50,46,.28)}
+.update-notice button{display:inline-flex;flex:none;align-items:center;gap:7px;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:#fff;color:#18322e;font:inherit;font-weight:700;cursor:pointer}
+@media(max-width:760px){.update-notice{bottom:calc(84px + env(safe-area-inset-bottom))}}
