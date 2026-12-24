@@ -8,7 +8,8 @@ const fmtDate = value => new Date(value).toLocaleDateString('en-IN', { day: 'num
 const dayOf = value => toDateInput(new Date(value))
 const localDay = value => new Date(`${value}T00:00:00`)
 
-// One patient's treatment history for printing or "Save as PDF". start: { patientId, from, to }, from and to may be empty.
+// One patient's treatment history for printing or "Save as PDF". The patient reads this paper: no tips or staff notes inside .session-report.
+// start: { patientId, from, to }, from and to may be empty.
 export default function SessionReport({ start, clinicName, settings, patients, sessions, plans, payments, appts, staffById, diagnosisOf }) {
   const today = toDateInput(new Date())
   const mine = (rows, id) => rows.filter(row => row.patient_id === id)
@@ -65,23 +66,22 @@ export default function SessionReport({ start, clinicName, settings, patients, s
         {showDiagnosis && diagnosis && <div><dt>Diagnosis</dt><dd>{diagnosis}</dd></div>}
       </dl>
       <dl className="report-counts">
-        <div><dt>Total sessions planned</dt><dd>{progress.planned ?? 'Not set'}</dd></div><div><dt>Completed{to < today ? ` by ${fmtDate(localDay(to))}` : ''}</dt><dd>{progress.done}</dd></div>
-        <div><dt>Remaining</dt><dd>{progress.left ?? '—'}</dd></div>
+        {progress.planned != null && <div><dt>Total sessions planned</dt><dd>{progress.planned}</dd></div>}<div><dt>Completed{to < today ? ` by ${fmtDate(localDay(to))}` : ''}</dt><dd>{progress.done}</dd></div>
+        {progress.left != null && <div><dt>Remaining</dt><dd>{progress.left}</dd></div>}
         {showMoney && <div><dt>{balance < 0 ? 'Advance today' : 'Balance due today'}</dt><dd>{money(Math.abs(balance))}</dd></div>}
       </dl>
       <h3>Sessions</h3>
       {rows.length ? <div className="report-scroll"><table><thead><tr><th>Session</th><th>Date</th><th>Therapist</th><th>Treatment</th>{showMoney && <><th className="num">Charge</th><th>Payment</th></>}</tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}><td>{numberText(numbers.get(row.id))}</td><td>{fmtDate(row.session_date)}<small>{fmtClock(row.session_date)}</small></td>
           <td>{staffById.get(row.therapist_id)?.full_name || '—'}</td><td>{appts.find(a => a.id === row.appointment_id)?.service_type || '—'}</td>
-          {showMoney && <><td className="num">{chargeText(row)}</td><td>{settled.get(row.id) || '—'}</td></>}</tr>)}</tbody>
+          {showMoney && <><td className="num">{isCharged(row.billing_status) && row.session_charge == null ? '—' : chargeText(row)}</td><td>{settled.get(row.id) || '—'}</td></>}</tr>)}</tbody>
         {showMoney && <tfoot><tr><th colSpan="4">Charges for {rows.length} {rows.length === 1 ? 'session' : 'sessions'}</th><td className="num">{money(charged)}</td><td/></tr></tfoot>}</table></div>
         : <p className="report-none">No completed session in these dates.</p>}
       {showMoney && <><h3>Payments received</h3>
         {receipts.length ? <div className="report-scroll"><table><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th className="num">Amount</th></tr></thead>
           <tbody>{receipts.map(row => <tr key={row.id}><td>{fmtDate(row.payment_date)}</td><td>{methodLabels[row.payment_method] || row.payment_method}</td><td>{row.transaction_reference || '—'}</td><td className="num">{money(row.amount)}</td></tr>)}</tbody>
           <tfoot><tr><th colSpan="3">Total received</th><td className="num">{money(sum(receipts, 'amount'))}</td></tr></tfoot></table></div>
-          : <p className="report-none">No payment in these dates.</p>}
-        <p className="report-note">Payments are counted against the oldest sessions first.</p></>}
+          : <p className="report-none">No payment in these dates.</p>}</>}
       <footer><span>Printed on {fmtDate(new Date())}</span><span className="report-sign">Signature</span></footer>
     </article>}
   </>
