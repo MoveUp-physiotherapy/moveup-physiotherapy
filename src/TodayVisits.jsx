@@ -1,3 +1,4 @@
+import SessionDial from './SessionDial'
 import { AlertCircle, CheckCircle2, MapPin, Phone } from 'lucide-react'
 
 const isOpen = visit => visit.status === 'requested' || visit.status === 'confirmed'
@@ -19,12 +20,10 @@ export default function TodayVisits({ appts, patientById, busy, onOpenProfile, o
   return <section className="today-card" aria-labelledby="today-card-title">
     <header className="today-card-head">
       <div>
-        <span>{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
         <h2 id="today-card-title">Today’s visits</h2>
       </div>
-      {visits.length > 0 && <strong>{done} of {visits.length} done</strong>}
+      {visits.length > 0 && <div className="today-card-dial"><SessionDial done={done} total={visits.length} label={`${done} of ${visits.length} visits done`}/><span>visits done</span></div>}
     </header>
-    {visits.length > 0 && <div className="today-card-bar" aria-hidden="true"><i style={{ width: `${(done / visits.length) * 100}%` }}/></div>}
     {visits.length > 0 ? <ol>{visits.map(visit => {
       const patient = patientById.get(visit.patient_id)
       const phone = String(patient?.phone || '').replace(/[^\d+]/g, '')

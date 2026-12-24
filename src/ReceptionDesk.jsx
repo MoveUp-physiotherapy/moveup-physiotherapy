@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ClipboardList, Plus, Search, Users } from 'lucide-react'
+import DayBoard, { addDays, sameDay, startOfDay, weekStart } from './DayBoard'
+import RowMenu from './RowMenu'
 import DeskShell, { Sheet } from './DeskShell'
 import PatientSearchSelect from './PatientSearchSelect'
 import { durationOptions } from './AdminDashboard'
@@ -21,6 +23,10 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
   const can = name => permissions.has(name)
   const [tab, setTab] = useState('appointments')
   const [range, setRange] = useState('today')
+  const [view, setView] = useState('day')
+  const [day, setDay] = useState(() => startOfDay(new Date()))
+  const [picked, setPicked] = useState(null)
+  const monday = view === 'day' ? +weekStart(day) : 0
   const [therapist, setTherapist] = useState('')
   const [search, setSearch] = useState('')
   const [data, setData] = useState(nothing)
@@ -32,12 +38,13 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
 
   const load = useCallback(async () => {
     setBusy(true)
-    const [, from, to] = ranges[range]
-    const { data: next, error: failed } = await supabase.rpc('reception_data', { p_from: dayStart(from).toISOString(), p_to: dayStart(to).toISOString() })
+    // The day board needs the whole week, because it shows the number of visits on each day.
+    const [from, to] = monday ? [new Date(monday), addDays(new Date(monday), 7)] : ranges[range].slice(1).map(dayStart)
+    const { data: next, error: failed } = await supabase.rpc('reception_data', { p_from: from.toISOString(), p_to: to.toISOString() })
     setBusy(false)
     if (failed) setNotice(`Could not load: ${failed.message}`)
     else setData(next)
-  }, [range])
+  }, [range, monday])
   useEffect(() => { load() }, [load])
 
   async function run(name, args, done) {
@@ -87,7 +94,8 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     run('reception_save_patient', { p_patient_id: form.id, p_details: Object.fromEntries(patientFields.map(key => [key, String(form[key])])), p_booking_id: form.booking_id }, `${form.full_name.trim()} saved.`)
   }
 
-  const visits = data.appointments.filter(x => (!therapist || x.therapist_id === therapist) && matchesSearch(search, x.patient_name, x.phone, x.therapist_name, x.treatment, x.visit_address))
+  const matching = data.appointments.filter(x => (!therapist || x.therapist_id === therapist) && matchesSearch(search, x.patient_name, x.phone, x.therapist_name, x.treatment, x.visit_address))
+  const visits = view === 'day' ? matching.filter(x => sameDay(x.scheduled_start, day)) : matching
   const patients = data.patients.filter(x => matchesSearch(search, x.full_name, patientNo(x), x.phone, x.address))
   const tabs = [
     { key: 'appointments', label: 'Appointments', Icon: CalendarDays },
@@ -102,17 +110,21 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     <div className="admin-toolbar">
       {active !== 'bookings' && <div className="admin-search"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} aria-label="Search" placeholder={active === 'patients' ? 'Search name, phone or address' : 'Search patient, phone or therapist'}/></div>}
       {active === 'appointments' && <>
-        <select className="appt-filter" value={range} onChange={e => setRange(e.target.value)} aria-label="Dates">{Object.entries(ranges).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}</select>
+        {view === 'list' && <select className="appt-filter" value={range} onChange={e => setRange(e.target.value)} aria-label="Dates">{Object.entries(ranges).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}</select>}
         <select className="appt-filter" value={therapist} onChange={e => setTherapist(e.target.value)} aria-label="Therapist"><option value="">All therapists</option>{data.therapists.map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select>
+        <div className="activity-views view-switch" role="group" aria-label="View"><button type="button" aria-pressed={view === 'day'} onClick={() => setView('day')}>Day board</button><button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button></div>
         {can('appointments.create') && <button type="button" className="admin-primary admin-add" onClick={() => openVisit(null)}><Plus size={16}/> Add appointment</button>}
       </>}
       {active === 'patients' && can('patients.manage') && <button type="button" className="admin-primary admin-add" onClick={() => openPatient(null)}><Plus size={16}/> Add patient</button>}
     </div>
 
+    {active === 'appointments' && view === 'day' && <DayBoard day={day} onDay={next => { setDay(next); setPicked(null) }} selected={picked} onPick={id => { setPicked(id); document.getElementById(`visit-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }}
+      visits={matching.map(x => ({ id: x.id, start: x.scheduled_start, end: x.scheduled_end, patient: x.patient_name, therapistId: x.therapist_id, therapist: x.therapist_name, status: x.status }))}/>}
+
     {active === 'appointments' && <div className="admin-table-wrap"><table className="admin-table">
       <thead><tr><th>When</th><th>Patient</th><th>Treatment</th><th>Therapist</th><th>Place</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>{visits.map(x => { const actions = isOpen(x) && (can('appointments.edit') || can('appointments.cancel')); return <tr key={x.id}>
-        <td><strong>{fmtDay(x.scheduled_start)}</strong><small>{fmtClock(x.scheduled_start)} – {fmtClock(x.scheduled_end)}</small></td>
+      <tbody>{visits.map(x => { const actions = isOpen(x) && (can('appointments.edit') || can('appointments.cancel')); return <tr key={x.id} id={`visit-${x.id}`} className={picked === x.id ? 'is-picked' : ''}>
+        <td>{view === 'day' ? <><strong>{fmtClock(x.scheduled_start)}</strong><small>to {fmtClock(x.scheduled_end)}</small></> : <><strong>{fmtDay(x.scheduled_start)}</strong><small>{fmtClock(x.scheduled_start)} – {fmtClock(x.scheduled_end)}</small></>}</td>
         <td><strong>{x.patient_name}</strong><small><a href={`tel:${x.phone}`}>{x.phone}</a></small></td>
         <td>{x.treatment}</td><td>{x.therapist_name || 'Not assigned'}</td>
         <td>{visitTypeLabels[x.visit_type]}{x.visit_type === 'home' && <small>{x.visit_address}</small>}</td>
@@ -120,8 +132,9 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
         <td>{actions ? <div className="appt-actions">
           {can('appointments.edit') && x.status === 'requested' && <button type="button" className="admin-mini primary" disabled={saving} onClick={() => run('reception_set_appointment_status', { p_appointment_id: x.id, p_status: 'confirmed' }, 'Appointment confirmed.')}>Confirm</button>}
           {can('appointments.edit') && <button type="button" className="admin-mini" onClick={() => openVisit(x)}>Reschedule</button>}
-          {can('appointments.cancel') && <button type="button" className="admin-mini danger" onClick={() => open({ kind: 'close', visit: x, status: 'cancelled', reason: '' })}>Cancel</button>}
-          {can('appointments.cancel') && new Date(x.scheduled_start) <= new Date() && <button type="button" className="admin-mini danger" onClick={() => open({ kind: 'close', visit: x, status: 'no_show', reason: '' })}>No-show</button>}
+          {can('appointments.cancel') && <RowMenu label={x.patient_name} items={[
+            { label: 'Cancel appointment', danger: true, onClick: () => open({ kind: 'close', visit: x, status: 'cancelled', reason: '' }) },
+            new Date(x.scheduled_start) <= new Date() && { label: 'Mark no-show', danger: true, onClick: () => open({ kind: 'close', visit: x, status: 'no_show', reason: '' }) }]}/>}
         </div> : '—'}</td>
       </tr> })}{!visits.length && <tr><td colSpan="7" className="admin-empty">{busy ? 'Loading appointments…' : 'No appointments for these dates.'}</td></tr>}</tbody>
     </table></div>}

@@ -5,6 +5,7 @@ import './styles.css'
 import './theme.css'
 import './responsive.css'
 import './refine.css'
+import './look.css'
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode><App /></React.StrictMode>
