@@ -100,7 +100,7 @@ select pg_temp.ok('reception sees only own clinic bookings', jsonb_array_length(
 select pg_temp.ok('reception gets no diagnosis or payment data', d::text not ilike '%diagnosis%' and d::text not like '%1234%') from rec;
 select pg_temp.denied('payments are off by default', $q$select public.reception_record_payment('00000000-0000-4000-8000-000000000101', 10, 'cash')$q$, 'switched this off');
 select pg_temp.denied('reception cannot use another clinic''s patient', $q$select public.reception_save_appointment(null, '00000000-0000-4000-8000-000000000109', '00000000-0000-4000-8000-000000000004', now() + interval '2 day', now() + interval '49 hour', 'home', 'Address', 'Exercise')$q$, 'Choose a patient');
-select pg_temp.denied('reception cannot edit another clinic''s patient', $q$select public.reception_save_patient('00000000-0000-4000-8000-000000000109', '{"full_name":"Changed","phone":"1234567","referral_source":"Doctor","default_session_fee":"1"}')$q$, 'not found');
+select pg_temp.denied('reception cannot edit another clinic''s patient', $q$select public.reception_save_patient('00000000-0000-4000-8000-000000000109', '{"full_name":"Changed","phone":"1234567","referral_source":"Doctor","referring_doctor":"Dr. Test","default_session_fee":"1"}')$q$, 'not found');
 select pg_temp.denied('reception cannot close another clinic''s booking', $q$select public.reception_set_booking_status('00000000-0000-4000-8000-000000000309', 'cancelled')$q$, 'not found');
 select pg_temp.denied('home visit needs a visiting therapist', $q$select public.reception_save_appointment(null, '00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000003', now() + interval '2 day', now() + interval '49 hour', 'home', 'Address', 'Exercise')$q$, 'visiting therapist');
 select pg_temp.denied('receptionist is not a therapist', $q$select public.reception_save_appointment(null, '00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000002', now() + interval '2 day', now() + interval '49 hour', 'clinic', 'Address', 'Exercise')$q$, 'clinical therapist');
@@ -113,7 +113,7 @@ select pg_temp.denied('reception cannot complete a visit', format($q$select publ
 select public.reception_set_appointment_status(id, 'cancelled', 'Patient travelling') from made;
 select pg_temp.ok('reception cancelled with reason', exists (select 1 from jsonb_array_elements(public.reception_data(now(), now() + interval '9 day')->'appointments') a where a->>'status' = 'cancelled' and a->>'reason' = 'Patient travelling'));
 select pg_temp.denied('closed appointment stays closed', format($q$select public.reception_set_appointment_status(%L, 'confirmed')$q$, id), 'open appointment') from made;
-create temp table reg as select public.reception_save_patient(null, '{"full_name":"Web Person","phone":"3333333","address":"Area","referral_source":"Doctor","default_session_fee":"600"}', '00000000-0000-4000-8000-000000000301') id;
+create temp table reg as select public.reception_save_patient(null, '{"full_name":"Web Person","phone":"3333333","address":"Area","referral_source":"Doctor","referring_doctor":"Dr. Test","default_session_fee":"600"}', '00000000-0000-4000-8000-000000000301') id;
 select pg_temp.ok('registering closes the booking', jsonb_array_length(public.reception_data(now(), now())->'bookings') = 0);
 
 -- Visiting therapist
