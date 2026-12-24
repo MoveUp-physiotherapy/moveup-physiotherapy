@@ -21,16 +21,16 @@ export default function DeskShell({ access, role, tabs, tab, onTab, title, notic
     <button type="button" className={open ? 'admin-sidebar-backdrop is-open' : 'admin-sidebar-backdrop'} aria-label="Close menu" aria-hidden={!open} tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}/>
     <aside id="desk-menu" className={open ? 'admin-sidebar is-open' : 'admin-sidebar'} aria-label="Menu">
       <img src={moveupLogo} alt="MoveUp Physiotherapy"/>
-      <span className="admin-eyebrow">{roleLabels[role].toUpperCase()}</span>
-      {tabs.map(({ key, label, Icon, count }) => <button key={key} type="button" className={tab === key ? 'selected' : ''} onClick={() => go(key)}><Icon size={18}/> {label}{count > 0 && <b>{count}</b>}</button>)}
+      {tabs.map(({ key, label, Icon, count }) => <button key={key} type="button" className={tab === key ? 'selected' : ''} onClick={() => go(key)}><Icon size={18}/> {label}{count > 0 && <b className="is-waiting">{count}</b>}</button>)}
       {onSwitchRole && <button type="button" onClick={onSwitchRole}><Repeat2 size={18}/> Switch role</button>}
+      <div className="nav-person"><strong>{access.name}</strong><small>{roleLabels[role]}</small></div>
       <button type="button" className="admin-logout" onClick={onSignOut}><LogOut size={17}/> Sign out</button>
     </aside>
     <main className="admin-main">
       <header className="admin-top">
         <div className="admin-top-heading">
           <button type="button" className="admin-menu-toggle" aria-label="Open menu" aria-expanded={open} aria-controls="desk-menu" onClick={() => setOpen(v => !v)}>{open ? <X size={21}/> : <Menu size={21}/>}</button>
-          <div><span className="admin-eyebrow">{access.clinic_name}</span><h1>{title}</h1><p>{access.name} · {roleLabels[role]}</p></div>
+          <div><h1>{title}</h1><p>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · {access.clinic_name}</p></div>
         </div>
         <button type="button" className="admin-refresh" aria-label="Refresh" onClick={onRefresh} disabled={busy}><RefreshCw size={16} className={busy ? 'spin' : ''}/> <span>Refresh</span></button>
       </header>

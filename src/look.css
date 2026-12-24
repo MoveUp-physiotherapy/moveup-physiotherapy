@@ -1,0 +1,511 @@
+/* The look of the clinic app: colours, type, shapes and page layout. Loaded last.
+   Screen only. Printed papers keep their own styles. The public website is not touched. */
+@import '@fontsource-variable/anek-latin/wdth.css';
+@import '@fontsource-variable/anek-gujarati/wght.css';
+@import '@fontsource-variable/anek-devanagari/wght.css';
+
+@media screen{
+.admin-app,.admin-shell{
+  --canvas:#e8ece7;--card:#fff;--well:#f2f5f1;--ink:#11211c;--soft:#4a5b54;--line:#d9e0d9;--edge:#84938b;
+  --rail:#0f2b25;--rail-text:#c6d6cf;--rail-line:#27453d;
+  --act:#0d5c4a;--act-dark:#09483a;--act-tint:#e0efe9;
+  --now:#ffc13d; /* only for "now" and "next" */
+  --wait-bg:#ffefc9;--wait:#694500;--plan-bg:#dfeafb;--plan:#1b4a8a;--done-bg:#d8f0e1;--done:#12593a;--stop-bg:#fbe1db;--stop:#92301c;--rest-bg:#e6eae6;--rest:#44534d;
+  --mu-ink:var(--ink);--mu-deep:var(--act);--mu-soft:var(--soft);--mu-line:var(--line);--mu-tint:var(--act-tint);
+  background:var(--canvas);color:var(--ink);font-family:'Anek Latin Variable','Anek Gujarati Variable','Anek Devanagari Variable',system-ui,sans-serif;font-size:17px;line-height:1.45;font-variant-numeric:tabular-nums
+}
+.admin-app :is(h1,h2,h3),.admin-shell h1{color:var(--ink);font-family:inherit;font-stretch:108%;font-weight:650;letter-spacing:-.012em}
+.admin-app :is(button,a,input,select,textarea,summary):focus-visible,.admin-shell :is(button,a,input):focus-visible{outline:3px solid #1c7ed6;outline-offset:2px}
+
+/* ---------- Menu ---------- */
+.admin-app .admin-sidebar{gap:2px;padding:22px 14px 14px;border:0;background:var(--rail);color:var(--rail-text)}
+.admin-app .admin-sidebar>img{width:112px;max-height:none;margin:0 0 12px 12px;filter:brightness(0) invert(1)}
+.nav-group{margin:12px 12px 4px;color:#92aba1;font-size:14px;line-height:1.3}
+.admin-app .admin-sidebar :is(button,>a){min-height:44px;padding:8px 12px;border-radius:12px;color:var(--rail-text);font-size:16.5px;font-weight:480;line-height:1.2}
+.admin-app .admin-sidebar>a{min-height:44px;margin-top:8px;padding:8px 12px;border-radius:12px;color:var(--rail-text);font-size:15px}
+.admin-app .admin-sidebar :is(button,a):hover{background:#1b3d35;color:#fff}
+.admin-app .admin-sidebar button.selected{background:#fff;color:var(--ink);font-weight:650}
+.admin-app .admin-sidebar button.selected svg{color:var(--act)}
+.admin-app .admin-sidebar button b{padding:1px 9px;background:#27453d;color:#dbe7e2;font-size:14px;font-weight:500}
+.admin-app .admin-sidebar button.selected b{background:var(--act-tint);color:var(--act-dark)}
+.admin-app .admin-sidebar button b.is-waiting{background:var(--now);color:var(--ink);font-weight:700}
+.nav-person{margin-top:auto;padding:14px 12px 4px;border-top:1px solid var(--rail-line)}
+.nav-person strong{display:block;color:#fff;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.nav-person small{color:#a9beb5;font-size:14px}
+.admin-app .admin-sidebar .admin-logout{margin-top:0;padding-top:8px;border:0;border-radius:12px}
+
+/* ---------- Page head ---------- */
+.admin-app .admin-top{margin-bottom:20px}
+.admin-app .admin-top h1{margin:0;font-size:32px;line-height:1.15}
+.admin-app .admin-top p{margin-top:2px;color:var(--soft);font-size:16px}
+.admin-app :is(.admin-refresh,.bell-button,.admin-menu-toggle){min-height:46px;border:1px solid transparent;border-radius:23px;background:var(--card);color:var(--ink);font-size:16px}
+.admin-app .bell-button{border-radius:50%}
+.admin-app .bell-button b{background:var(--now);color:var(--ink)}
+.admin-app :is(.admin-refresh,.bell-button):hover{border-color:var(--edge)}
+.admin-app .bell-list{border:0;border-radius:20px;box-shadow:0 18px 50px rgba(15,43,37,.22)}
+.admin-app .bell-list li button.is-new{background:var(--act-tint)}
+.admin-app .bell-list li button:hover{background:var(--well)}
+
+/* ---------- Buttons and fields ---------- */
+.admin-app .admin-mini{min-height:42px;padding:7px 16px;border:1px solid var(--line);border-radius:21px;background:var(--card);color:var(--ink);font-size:15.5px;font-weight:560}
+.admin-app .admin-mini:hover{border-color:var(--edge);background:var(--well)}
+.admin-app :is(.admin-mini.primary,.admin-table .admin-mini.primary){border-color:var(--act);background:var(--act);color:#fff}
+.admin-app :is(.admin-mini.primary,.admin-table .admin-mini.primary):hover{border-color:var(--act-dark);background:var(--act-dark)}
+.admin-app :is(.admin-mini.danger,.admin-table .admin-mini.danger){color:var(--stop)}
+.admin-app .admin-mini.danger:hover{border-color:var(--stop);background:var(--stop-bg)}
+.admin-app .admin-primary,.admin-shell .admin-primary{border-radius:25px;background:var(--act);color:#fff;font-size:16.5px;font-weight:600}
+.admin-app .admin-primary:hover,.admin-shell .admin-primary:hover{background:var(--act-dark)}
+.admin-app .pf-cancel{border-color:var(--line);border-radius:25px;color:var(--ink)}
+.admin-app .linklike{color:var(--ink);font-size:16.5px;font-weight:620;text-decoration-color:#9db5ab}
+.admin-app .linklike:hover{color:var(--act)}
+.admin-app .admin-table a{color:var(--act)}
+.admin-app :is(.appt-filter,.admin-search,.pf-grid input,.pf-grid select,.pf-grid textarea,.rep-filters input,.rep-filters select,.analytics-filters select,.analytics-filters input,.daily-date-filter input,.monthly-toolbar-month input,.monthly-setup-fields input,.monthly-setup-fields select,.patient-picker-control){border:1px solid #b9c5bd;border-radius:13px;background-color:#fff;color:var(--ink);font-size:16px}
+.admin-app .admin-toolbar .appt-filter{font-size:16px}
+.admin-app .admin-search{padding:0 16px;border-color:transparent;border-radius:23px;color:var(--soft)}
+.admin-app .admin-search input{font-size:16.5px}
+.admin-app .admin-search input::placeholder,.admin-app .patient-picker-control input::placeholder{color:#5b6b64;opacity:1}
+.admin-app .admin-search:focus-within,.admin-app .patient-picker-control:focus-within{border-color:var(--act);box-shadow:0 0 0 3px rgba(13,92,74,.18)}
+.admin-app .admin-search input:focus-visible,.admin-app .patient-picker-control input:focus-visible{outline:0}
+.admin-app :is(.appt-filter,.rep-filters input,.rep-filters select){min-height:46px}
+.admin-app select:is(.appt-filter,.pf-grid select,.rep-filters select,.analytics-filters select,.monthly-setup-fields select){appearance:none;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%2311211c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 15px center}
+.admin-app .admin-toolbar{margin:0 0 16px;color:var(--soft);font-size:15px}
+.admin-app .admin-toolbar .admin-add{padding-inline:20px}
+.admin-app .toolbar-second{display:flex;flex:1 1 100%;flex-wrap:wrap;align-items:center;gap:10px}
+.admin-app :is(.monthly-toolbar-month,.daily-date-filter,.rep-filters label,.report-patient-filter,.analytics-filters label){color:var(--soft);font-size:15px;font-weight:500}
+.admin-app .stage-chip{min-height:42px;border-color:transparent;font-size:15.5px;font-weight:540}
+.admin-app .stage-chip b{background:var(--well);font-size:14.5px}
+.admin-app .stage-chip:hover{border-color:var(--edge)}
+.admin-app .stage-chip.on{border-color:var(--ink);background:var(--ink);color:#fff}
+.admin-app .stage-chip.on b{background:#33463f;color:#fff}
+.admin-app :is(.admin-mini,.admin-primary) svg{flex:none}
+.admin-app :is(.period-kinds,.activity-views){padding:4px;border-radius:24px;background:#d5dcd5}
+.admin-app :is(.period-kinds,.activity-views) button{border-radius:20px;color:#33443d;font-size:15.5px;font-weight:540}
+.admin-app :is(.period-kinds,.activity-views) button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:640}
+.admin-app .admin-toolbar .view-switch{margin:0}
+.admin-app .view-switch button{min-height:38px}
+.admin-app .period-move button{border-color:transparent;border-radius:50%}
+.admin-app .weekday-chip{border-color:#b9c5bd;color:var(--ink);font-size:15px}
+.admin-app .weekday-chip.selected{border-color:var(--ink);background:var(--ink);color:#fff}
+.admin-app .switch-row input[role=switch]:checked{background:var(--act)}
+
+/* ---------- Cards ---------- */
+.admin-app :is(.today-card,.admin-table-wrap,.kpi,.profile-card,.progress-card,.patient-calendar-card,.daily-close-sheet,.analytics-card,.analytics-gate,.team-list,.switch-card,.visit-card,.clock,.session-report,.board,.dash-card){border:0;border-radius:20px;background:var(--card);color:var(--ink)}
+.admin-app .kpi{padding:16px 20px;border-radius:18px}
+.admin-app .kpi small{color:var(--soft);font-size:15.5px}
+.admin-app .kpi strong{color:var(--ink);font-size:27px;font-weight:640;font-stretch:108%;line-height:1.1}
+.admin-app .kpi.kpi-due strong,.admin-app .due{color:var(--stop)}
+.admin-app .admin-stats{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.admin-app .admin-stats article{flex:0 1 auto;gap:0;padding:9px 20px;border:0;border-radius:18px}
+.admin-app .admin-stats article>span{display:none}
+.admin-app .admin-stats article>div{display:flex;flex-direction:row-reverse;align-items:baseline;gap:9px}
+.admin-app .admin-stats small{margin:0;color:var(--soft);font-size:15.5px}
+.admin-app .admin-stats strong{color:var(--ink);font-size:23px;font-weight:650;font-stretch:108%}
+.admin-app .rep-h{margin:26px 0 10px;font-size:20px}
+.admin-app .admin-notice,.admin-app .admin-error,.admin-shell .admin-error{border-radius:14px;background:var(--stop-bg);color:#7c2513;font-size:16px}
+.admin-app .admin-notice.ok,.admin-shell .admin-success{background:var(--done-bg);color:var(--done);font-size:16px}
+.admin-app .admin-footnote{color:var(--soft);font-size:14.5px}
+.admin-app .bday{border-radius:18px;background:var(--wait-bg);color:var(--wait)}
+.admin-app :is(.desk-empty){border-color:#b3c0b7;border-radius:20px;color:var(--soft)}
+
+/* ---------- Tables ---------- */
+.admin-app .admin-table{font-size:16px}
+.admin-app .admin-table th{padding:14px 16px 10px;border-bottom:1px solid var(--line);background:var(--card);color:var(--soft);font-size:14.5px;font-weight:540;letter-spacing:0;text-transform:none}
+.admin-app .admin-table td{padding:12px 16px;border-color:#e6ebe6;color:#26372f;line-height:1.35}
+.admin-app .admin-table td strong{color:var(--ink);font-size:16.5px;font-weight:620}
+.admin-app .admin-table td strong.due{color:var(--stop)}
+.admin-app .admin-table td small{margin-top:2px;color:var(--soft);font-size:14.5px}
+.admin-app .admin-table td small.due{color:var(--stop)}
+.admin-app .admin-table tr.is-picked td{background:#fff6de}
+.admin-app .admin-table .admin-mini{font-size:15px;min-height:40px;padding:6px 14px}
+.admin-app .admin-table .row-menu-button{min-width:42px;padding:6px 9px}
+.row-menu-button span{display:none}
+.admin-app .row-menu{position:fixed;z-index:60;display:grid;min-width:176px;padding:6px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px var(--line),0 16px 40px rgba(15,43,37,.24)}
+.admin-app .row-menu button{min-height:46px;padding:8px 14px;border:0;border-radius:11px;background:none;color:var(--ink);font:inherit;font-size:16px;font-weight:540;text-align:left;cursor:pointer}
+.admin-app .row-menu button.danger{color:var(--stop)}
+.admin-app .row-menu button:is(:hover,:focus-visible){background:var(--stop-bg);outline-offset:-3px}
+.admin-app .month-table tfoot :is(th,td){border-color:var(--line);background:var(--well);font-size:16.5px}
+.admin-app .admin-empty{color:var(--soft)!important}
+.course-bar{display:block;width:92px;height:6px;margin-top:6px;border-radius:6px;background:#dfe5df;overflow:hidden}
+.course-bar b{display:block;height:100%;border-radius:6px;background:var(--act)}
+
+/* One colour for one meaning, on every page */
+.admin-app .admin-status,.admin-app .role-tag{padding:4px 12px;border-radius:14px;font-size:14.5px;font-weight:580;line-height:1.3;white-space:nowrap}
+.admin-app .admin-status,.admin-app .admin-table .admin-status:is(.requested,.s-new),.admin-app .admin-status.s-new,.admin-app .role-tag.wait{background:var(--wait-bg);color:var(--wait)}
+.admin-app :is(.admin-status,.admin-table .admin-status):is(.confirmed,.s-scheduled,.contacted){background:var(--plan-bg);color:var(--plan)}
+.admin-app :is(.admin-status,.admin-table .admin-status):is(.completed,.s-active){background:var(--done-bg);color:var(--done)}
+.admin-app :is(.admin-status,.admin-table .admin-status):is(.cancelled,.no_show){background:var(--stop-bg);color:var(--stop)}
+.admin-app :is(.admin-status,.admin-table .admin-status):is(.s-inactive,.rescheduled){background:var(--rest-bg);color:var(--rest)}
+.admin-app .role-tag{background:var(--rest-bg);color:var(--ink)}
+.admin-app .role-tag.owner{background:var(--ink);color:#fff}
+.admin-app .role-tag.off{background:var(--stop-bg);color:var(--stop)}
+
+/* ---------- Dial ---------- */
+.dial{display:block;flex:none;width:132px;height:auto}
+.dial path{fill:none;stroke:#d3dbd4;stroke-width:11}
+.dial .is-done{stroke:var(--act)}
+.dial .is-next{stroke:#f0a900}
+.dial text{fill:var(--ink);font-size:27px;font-weight:650;font-stretch:104%}
+.dial tspan{fill:var(--soft);font-size:16px;font-weight:500}
+
+/* ---------- Day board ---------- */
+.board{margin:0 0 16px;padding:14px 18px 12px}
+.board-week{display:grid;grid-template-columns:44px repeat(7,minmax(0,1fr)) 44px;align-items:center;gap:6px}
+.board-week button{border:0;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.board-step{display:grid;place-items:center;width:44px;height:44px;border-radius:50%}
+.board-day{display:flex;align-items:baseline;justify-content:center;gap:7px;min-height:46px;padding:4px 8px;border-radius:15px}
+.board-day span{color:var(--soft);font-size:15px}.board-day strong{font-size:19px;font-weight:640}
+.board-day small{min-width:22px;padding:1px 6px;border-radius:10px;background:var(--well);color:var(--soft);font-size:14px;text-align:center}
+.board-day small:empty{visibility:hidden}
+.board-day small{min-height:21px}
+.board-week button:hover{background:var(--well)}
+.board-day.is-today strong{box-shadow:inset 0 -.36em 0 var(--now)}
+.board-week .board-day[aria-pressed=true]{background:var(--ink);color:#fff}
+.board-day[aria-pressed=true] span{color:#cfdad4}
+.board-day[aria-pressed=true] small{background:#33463f;color:#fff}
+.board-day.is-today[aria-pressed=true] strong{box-shadow:none;color:var(--now)}
+.board-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 22px;margin:14px 0 6px}
+.board-head h2{margin:0;font-size:20px}
+.board-head p{margin:0;color:var(--soft);font-size:16px}
+.board-head p{display:flex;flex-wrap:wrap;gap:0 14px}
+.board-head p b{color:var(--ink);font-size:19px;font-weight:650}
+.board-scroll{overflow-x:auto}
+.board-grid{--name:142px;position:relative;min-width:calc(var(--name) + var(--hours)*78px)}
+.board-hours{display:flex;height:30px;margin-left:var(--name);color:var(--soft);font-size:14px}
+.board-hours span{flex:1;transform:translateX(-50%);text-align:center;white-space:nowrap;width:0}
+.board-hours span:first-child{transform:none;text-align:left}
+.board-lane{display:grid;grid-template-columns:var(--name) minmax(0,1fr);border-top:1px solid var(--line)}
+.board-lane>strong{padding:14px 10px 10px 2px;font-size:16px;font-weight:600;line-height:1.2}
+.board-lane>strong small{display:block;margin-top:3px;color:var(--soft);font-size:14.5px;font-weight:450}
+.board-track{position:relative;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px calc(100%/var(--hours)))}
+.board-visit{--tone:var(--rest);--fill:var(--rest-bg);position:absolute;z-index:1;display:flex;flex-direction:column;justify-content:center;min-width:64px;height:64px;padding:4px 4px 4px 11px;overflow:hidden;border:0;border-radius:11px;background:var(--fill);color:var(--ink);box-shadow:inset 4px 0 0 var(--tone);font:inherit;line-height:1.15;text-align:left;cursor:pointer}
+.board-visit b{display:-webkit-box;overflow:hidden;font-size:15px;font-weight:620;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.board-visit small{color:var(--tone);font-size:14px;font-weight:540;white-space:nowrap}
+.board-visit.requested{--tone:var(--wait);--fill:var(--wait-bg)}
+.board-visit.confirmed{--tone:var(--plan);--fill:var(--plan-bg)}
+.board-visit.completed{--tone:var(--done);--fill:var(--done-bg)}
+.board-visit:is(.cancelled,.no_show){--tone:var(--stop);--fill:var(--stop-bg)}
+.board-visit:is(.cancelled,.no_show) b{text-decoration:line-through}
+.board-visit:is(:hover,[aria-pressed=true]){outline:2px solid var(--tone);outline-offset:0}
+.board-now{position:absolute;top:26px;bottom:0;left:calc(var(--name) + (100% - var(--name))*var(--at));width:2px;margin-left:-1px;background:#e09a00;pointer-events:none}
+.board-now span{position:absolute;top:-25px;left:50%;transform:translateX(-50%);padding:2px 9px;border-radius:12px;background:var(--now);color:var(--ink);font-size:14px;font-weight:650;white-space:nowrap}
+
+/* ---------- Dashboard ---------- */
+.dash{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);align-items:start;gap:16px}
+.dash-side{display:grid;gap:16px;min-width:0}
+.admin-app .today-card{margin:0;padding:18px 24px 10px}
+.admin-app .today-card-head{align-items:center}
+.admin-app .today-card-head h2{font-size:23px}
+.today-card-dial{display:flex;align-items:center;gap:10px}
+.admin-app .today-card-dial>span{order:-1;font-size:16px}
+.today-card-dial .dial{width:104px}
+.admin-app .today-card li{grid-template-columns:86px minmax(0,1fr) auto;gap:14px;padding:12px 0;border-color:#e6ebe6}
+.admin-app .today-card li.is-next{margin-inline:-14px;padding-inline:14px;border-radius:16px;border-color:transparent;background:#fff6de}
+.admin-app .today-card time{font-size:17px;font-weight:620;line-height:1.35}
+.admin-app .today-card time em{margin-top:3px;background:var(--now);color:var(--ink);font-size:14px;font-weight:650}
+.admin-app .today-card-who small{font-size:15px}
+.admin-app .today-card-done{color:var(--done);font-size:15.5px;font-weight:600}
+.admin-app .today-card-alert{border-radius:14px;background:var(--wait-bg);color:var(--wait);font-size:16px}
+.dash-card{padding:18px 22px}
+.dash-card header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dash-card h2{margin:0;font-size:20px}
+.dash-big{margin:10px 0 12px}
+.dash-big strong{display:block;font-size:44px;font-weight:650;font-stretch:112%;letter-spacing:-.02em;line-height:1.1}
+.dash-big span{color:var(--soft);font-size:16px}
+.dash-card dl{margin:0}
+.dash-card dl div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #e6ebe6}
+.dash-card dt{color:var(--soft);font-size:16px}.dash-card dd{margin:0;font-size:18px;font-weight:620}
+.dash-card .is-due dd{color:var(--stop)}
+.dash-card ul{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.dash-card li{padding:10px 14px;border-radius:14px;background:var(--well);color:var(--soft);font-size:15px;line-height:1.25}
+.dash-card li strong{display:block;color:var(--ink);font-size:21px;font-weight:640}
+.admin-app .stage-list{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}
+.admin-app .stage-list .stage-chip{flex-direction:column-reverse;align-items:flex-start;justify-content:flex-end;gap:2px;padding:10px 14px;border-radius:14px;background:var(--well);color:var(--soft);font-size:15px;font-weight:450;line-height:1.25;text-align:left}
+.admin-app .stage-list b{padding:0;background:none;color:var(--ink);font-size:23px;font-weight:650}
+.admin-app .dash-side .admin-table{min-width:0}
+.admin-app .dash-side .admin-table-wrap table :is(th,td){padding-inline:22px 8px}
+.dash-main{display:grid;gap:16px;min-width:0}
+.dash-card .admin-table{margin-top:6px}
+
+/* ---------- Patient page ---------- */
+.admin-app .profile-id h2{font-size:26px}
+.admin-app .profile-meta{color:var(--soft);font-size:16px}
+.admin-app .profile-meta strong{color:var(--ink);font-weight:600}
+.admin-app .monthly-profile-meta{color:var(--act)!important}
+.admin-app .profile-card,.admin-app .progress-card,.admin-app .patient-calendar-card{margin:0 0 16px;padding:20px 24px}
+.admin-app .profile>.no-print:first-child{margin-bottom:14px}
+.admin-app .progress-card h3{font-size:20px}.admin-app .progress-card p{font-size:16px;color:var(--soft)}
+.admin-app .patient-calendar-eyebrow{display:none}
+.admin-app .patient-calendar-heading h3{font-size:20px}
+.admin-app :is(.patient-calendar-heading p,.patient-calendar-stats span,.patient-calendar-legend,.patient-calendar-help,.patient-calendar-weekdays span){color:var(--soft);font-size:14.5px}
+.admin-app .patient-calendar-nav strong{font-size:17px}
+.admin-app .patient-calendar-nav button{width:44px;height:44px;border-color:transparent;background:var(--well);color:var(--ink)}
+.admin-app .patient-calendar-stats>div{border:0;border-radius:14px;background:var(--well)}
+.admin-app .patient-calendar-stats strong{color:var(--ink)}
+.admin-app .patient-calendar-day{border-color:var(--line);color:var(--ink);font-size:15.5px}
+.admin-app :is(.patient-calendar-day.visit,.visit-dot){border-color:transparent;background:var(--done-bg);color:var(--done);font-weight:680}
+.admin-app :is(.patient-calendar-day.leave,.leave-dot){border-color:transparent;background:var(--stop-bg);color:var(--stop)}
+.admin-app .patient-calendar-day.today{box-shadow:0 0 0 3px var(--now)}
+.admin-app .patient-calendar-day small{background:var(--act);font-size:12px;min-width:18px;height:18px}
+
+/* ---------- Payments: day closing ---------- */
+.admin-app .daily-close-heading p,.admin-app :is(.daily-kpi small,.daily-kpi span,.daily-method-card span,.daily-method-card small,.daily-section-title>span,.daily-accounting-note){color:var(--soft);font-size:14.5px}
+.admin-app :is(.daily-kpi,.daily-method-card){border:0;border-radius:14px;background:var(--well)}
+.admin-app .daily-kpi-primary{background:var(--done-bg)}
+.admin-app :is(.daily-kpi,.daily-method-card) strong,.admin-app .daily-close-heading h2{color:var(--ink)}
+.admin-app .daily-close-heading .admin-eyebrow{display:none}
+.admin-app .daily-close-total{border-radius:14px;background:var(--rail)}.admin-app .daily-close-total span{font-size:16px}
+.admin-app .daily-accounting-note{border:0;border-radius:14px;background:var(--wait-bg);color:var(--wait)}
+
+/* ---------- Analytics ---------- */
+.admin-app .analytics-answer{border:0;border-radius:20px;background:var(--rail);color:#fff}
+.admin-app .analytics-answer p{font-size:18px;color:#d5e2dc}.admin-app .analytics-answer strong{color:#fff;font-size:28px;font-stretch:108%}
+.admin-app :is(.analytics-card h2,.switch-card h3,.team-head h2,.clock strong){font-size:20px}
+.admin-app :is(.analytics-note,.bar-table thead th,.month-chart small,.switch-card>p,.team-who small){color:var(--soft);font-size:14.5px}
+.admin-app .bar-table{font-size:16px}
+.admin-app .bar-table button{color:var(--ink)}
+.admin-app :is(.bar-table i b,.month-chart i){background:var(--act)}
+.admin-app .month-chart i{width:34px;border-radius:9px 9px 0 0}
+.admin-app .month-chart span{font-size:16px}
+.admin-app .switch-row strong{font-size:16.5px;font-weight:600}.admin-app .switch-row small{color:var(--soft);font-size:15px}
+.admin-app .team-who strong{font-size:17px}
+
+/* ---------- Therapist ---------- */
+.desk .visit-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));align-items:start;max-width:none;gap:14px}
+.desk :is(.clock,.admin-notice){max-width:none}
+.desk .visit-card{gap:6px 18px;padding:20px 22px}
+.desk .visit-card.is-next{padding:20px 22px;border:0;box-shadow:0 0 0 3px var(--now)}
+.desk .visit-card-time time{font-size:20px;font-weight:650}
+.desk .visit-card-time em{background:var(--now);color:var(--ink);font-size:14.5px}
+.desk .visit-card-main h2{font-size:21px}
+.desk .visit-card-main p{color:var(--soft);font-size:16.5px}
+.desk .visit-day{color:var(--ink);font-size:16px;font-weight:620}
+.desk .visit-card-actions .admin-mini{min-height:50px;border-radius:25px;font-size:16.5px}
+.desk .desk-count{color:var(--soft);font-size:17px}
+.admin-app .clock.is-in{background:var(--done-bg)}
+.admin-app .clock p{color:var(--soft);font-size:16px}.admin-app .clock .admin-primary{border-radius:28px}
+
+/* ---------- Forms ---------- */
+.admin-app .pf-backdrop{background:rgba(9,28,23,.55);backdrop-filter:none}
+.admin-app .pf-modal{padding:28px 30px;border-radius:26px;color:var(--ink)}
+.admin-app .pf-modal h2{font-size:25px}
+.admin-app .pf-sub{color:var(--soft);font-size:16px}
+.admin-app .pf-grid :is(label,.pf-search-field){font-size:15.5px;font-weight:560}
+.admin-app .pf-grid :is(input,select,textarea){min-height:48px;font-size:16.5px}
+.admin-app .pf-grid input:is([type=checkbox],[type=radio],[role=switch]){min-height:0}
+.admin-app .pf-close{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--well);color:var(--ink)}
+.admin-app .monthly-setup-panel{border:0;border-radius:16px;background:var(--well)}
+.admin-app :is(.monthly-setup-toggle small,.monthly-setup-note,.patient-picker-hint,.patient-picker-option small,.patient-picker-empty,.pf-grid label>small){color:var(--soft);font-size:14.5px}
+.admin-app :is(.patient-picker-option strong,.monthly-setup-toggle strong){font-size:16.5px}
+
+/* ---------- Sign in ---------- */
+.admin-shell{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;padding:14px}
+.signin-art{position:relative;align-self:stretch;justify-self:stretch;overflow:hidden;border-radius:28px;background:#0f2b25;color:#fff}
+.signin-art svg{position:absolute;inset:4% 4% 20%;width:92%;height:76%;overflow:visible}
+.signin-art line{stroke:#38594f;stroke-width:4;stroke-linecap:round}
+.signin-art line.is-done{stroke:#86c9b2}
+.art-limb{fill:none;stroke:#dfeae5;stroke-width:46;stroke-linecap:round}
+.art-limb.is-ghost{stroke:#234a40}.art-limb.is-now{stroke:var(--now)}
+.art-joint{fill:#0f2b25;stroke:#dfeae5;stroke-width:12}.art-joint-in{fill:var(--now)}
+.signin-art p{position:absolute;right:40px;bottom:34px;left:40px;max-width:19em;margin:0;font-size:clamp(20px,2vw,28px);font-weight:560;font-stretch:106%;line-height:1.25}
+.admin-shell .admin-card{padding:38px;border:0;border-radius:28px;box-shadow:none}
+.admin-shell .admin-card h1{font-size:31px;line-height:1.15;letter-spacing:-.015em}
+.admin-shell .admin-card p{color:var(--soft);font-size:17px}
+.admin-shell .admin-eyebrow{color:var(--act);font-size:15px;font-weight:560;letter-spacing:0;text-transform:lowercase}
+.admin-shell .admin-eyebrow::first-letter{text-transform:uppercase}
+.admin-shell .admin-login label{color:var(--ink);font-size:16px;font-weight:560}
+.admin-shell .admin-login input{min-height:52px;border-color:#b9c5bd;border-radius:14px;font-size:17px}
+.admin-shell :is(.admin-back,.admin-text-button){min-height:44px;color:var(--act);font-size:16px}
+.admin-shell .role-choice{border-color:var(--line);border-radius:18px;color:var(--ink)}
+.admin-shell .role-choice:hover{border-color:var(--act);background:var(--act-tint)}
+.admin-shell .role-choice-icon{background:var(--act-tint);color:var(--act)}
+.admin-shell .role-choice strong{font-size:18px}.admin-shell .role-choice small{color:var(--soft);font-size:15px}
+.admin-app .update-notice{border-radius:26px;background:var(--rail)}
+}
+
+@media screen and (min-width:961px){
+  .admin-app{grid-template-columns:236px minmax(0,1fr)}
+  .admin-app .admin-main{max-width:1560px;padding:26px 28px 40px}
+  .admin-app .admin-sidebar{scrollbar-width:thin;scrollbar-color:#38594f transparent}
+}
+@media screen and (min-width:1500px){.admin-app .admin-main{padding:30px 40px 48px}}
+@media screen and (min-width:961px) and (max-height:820px){
+  .admin-app .admin-sidebar{padding-top:16px;gap:0}
+  .admin-app .admin-sidebar>img{width:92px;margin-bottom:4px}
+  .admin-app .admin-sidebar :is(button,>a){min-height:39px;padding-block:5px}
+  .admin-app .admin-sidebar>a{min-height:39px;margin-top:2px;padding-block:5px}
+  .nav-group{margin-top:8px;margin-bottom:2px}.nav-person{padding-top:9px}
+}
+@media screen and (min-width:1101px){
+  .admin-app .admin-table tbody tr:not(.is-picked):hover td{background:#f6f8f5}
+  .admin-app .profile{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 16px}
+  .admin-app .profile>*{grid-column:1/-1}
+  .admin-app .profile>.patient-calendar-card{grid-column:1;grid-row:3/5}
+  .admin-app .profile>.progress-card{grid-column:2;grid-row:3;align-content:center}
+  .admin-app .profile>.kpi-grid{grid-column:2;grid-row:4;grid-template-columns:1fr 1fr;align-content:stretch;margin:0 0 16px}
+  .admin-app .profile .kpi{justify-content:center}
+  .admin-app .patient-calendar-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .admin-app .admin-table td:is(:first-child,:nth-child(2)) :is(strong,.linklike,small:not(.due)){white-space:nowrap}
+  .admin-app .admin-table .appt-actions{flex-wrap:nowrap;justify-content:flex-start}
+  .admin-app .admin-table{min-width:0}
+}
+@media screen and (max-width:1100px){
+  .admin-app .admin-table:not(.is-compact) tbody tr{border:0;border-radius:18px}
+  .admin-app .admin-table:not(.is-compact) td{font-size:16px}
+  .admin-app .admin-table:not(.is-compact) td[data-label]::before{color:var(--soft);font-size:14px}
+  .admin-app .admin-table:not(.is-compact) tbody tr.is-picked{box-shadow:0 0 0 3px var(--now)}
+  .admin-app .admin-table:not(.is-compact) tbody tr.is-picked td{background:none}
+  .dash{grid-template-columns:minmax(0,1fr)}
+  .dash-side{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+}
+@media screen and (max-width:900px){
+  .admin-shell{grid-template-columns:minmax(0,1fr);align-content:start}
+  .signin-art{min-height:200px}.signin-art svg{inset:14px auto auto 50%;width:300px;height:300px;transform:translateX(-50%)}
+  .signin-art p{display:none}
+  .admin-shell .admin-card{width:100%;max-width:560px;margin:0 auto;padding:26px 22px}
+}
+@media screen and (max-width:760px){
+  .admin-app .admin-top h1{font-size:26px}
+  .admin-app .admin-top p{font-size:15px}
+  .admin-app .admin-refresh{width:46px;height:46px}
+  .admin-app .admin-tabbar{inset:auto 10px calc(10px + env(safe-area-inset-bottom));padding:5px;border:0;border-radius:24px;background:var(--rail);box-shadow:0 10px 28px rgba(9,28,23,.32)}
+  .admin-app .admin-tabbar button{min-height:54px;border-radius:19px;color:#d0ded8;font-size:13px;font-weight:500}
+  .admin-app .admin-tabbar button[aria-current]{background:#fff;color:var(--ink);font-weight:640}
+  .admin-app .admin-tabbar b{background:var(--now);color:var(--ink);font-size:13px}
+  .admin-app .admin-main{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+  .admin-app .admin-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .admin-app .admin-stats article{padding:10px 12px}
+  .admin-app .admin-stats article>div{display:block}
+  .admin-app .admin-stats :is(small){display:block;font-size:14px;line-height:1.2}
+  .admin-app .admin-stats strong{font-size:22px}
+  .admin-app .kpi small{font-size:14.5px}.admin-app .kpi strong{font-size:23px}
+  .admin-app .admin-table td small,.admin-app .profile-meta{font-size:15px}
+  .admin-app .admin-table.is-compact th{font-size:14px}
+  .admin-app .admin-table .admin-mini{min-height:46px;font-size:16px}
+  .row-menu-button span{display:inline}
+  .admin-app .admin-table .row-menu-button{padding-inline:14px}
+  .admin-app .admin-toolbar .view-switch{flex:1 1 100%;order:-1}
+  .admin-app .view-switch button{min-height:44px}
+  .board{padding:10px 8px 12px}
+  .board-week{grid-template-columns:30px repeat(7,minmax(0,1fr)) 30px;gap:2px}
+  .board-step{width:30px}
+  .board-day{flex-direction:column;align-items:center;gap:0;min-height:68px;padding:5px 0}
+  .board-day span,.board-day small{font-size:14px}.board-day small{background:none;padding:0}
+  .board-day[aria-pressed=true] small{background:none}
+  .board-head{margin:12px 8px 2px}.board-head h2{flex:1 1 100%}
+  .board-scroll{display:none} /* the visits of the day follow as cards with their buttons */
+  .admin-app .today-card{padding:16px 16px 8px}
+  .today-card-dial>span{display:none}
+  .admin-app .today-card li{grid-template-columns:78px minmax(0,1fr)}
+  .admin-app .today-card-actions .admin-mini{min-height:48px}
+  .admin-app .stage-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash-big strong{font-size:38px}
+  .desk .visit-card{grid-template-columns:96px minmax(0,1fr);padding:18px}
+  .desk .visit-card.is-next{padding:18px}
+  .admin-app .pf-modal{padding:24px 18px 0;border-radius:26px 26px 0 0}
+  .admin-app .progress-card .dial{margin:0 auto}
+}
+@media screen{.admin-app .dash-side .rep-h{margin-top:6px}}
+@media screen{
+  .admin-app :is(.report-sheet>p,.rep-total){color:var(--soft);font-size:16px}
+  .admin-app .bar-table button{min-height:38px;margin:-7px 0}
+  .admin-app .admin-table a[href^='tel:']{display:inline-block;margin:-6px 0;padding:6px 0}
+}
+@media screen{
+  .admin-app .appt-filter{padding-left:16px}
+  .admin-shell .admin-card>img{width:112px;max-height:none;margin:0 0 26px;object-position:left}
+  .board-grid{min-width:calc(var(--name) + var(--hours)*100px)}
+}
+@media screen and (max-width:1100px) and (min-width:761px){
+  .board-day{flex-direction:column;align-items:center;gap:0;padding:6px 0}
+  .board-day small{background:none}.board-week .board-day[aria-pressed=true] small{background:none}
+}
+@media screen and (max-width:900px){.signin-art svg{width:236px;height:236px}}
+@media screen{.admin-app .progress-card progress{display:none}}
+/* ---------- Free time and week board ---------- */
+@media screen{
+  .board-track.is-free{cursor:pointer}
+  .board-free{position:absolute;top:8px;display:grid;place-items:center;height:64px;padding:0 12px;border:2px dashed var(--act);border-radius:11px;background:#fff;color:var(--act);font-size:15px;font-weight:620;white-space:nowrap;pointer-events:none}
+  .board-hint{margin:6px 0 0;color:var(--soft);font-size:14.5px}
+  .admin-app .week-head{margin-top:0;gap:6px}
+  .week-head h2{min-width:210px;text-align:center}
+  .week-head .board-step{border:0;background:var(--well);color:var(--ink);cursor:pointer}
+  .week-head .board-step:hover{background:var(--act-tint)}
+  .board-head .week-legend{gap:6px;margin-left:auto}
+  .week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:12px}
+  .week-day{display:flex;flex-direction:column;gap:6px;min-width:0;padding:6px;border-radius:15px;background:var(--well)}
+  .week-day>p{margin:0;padding:8px 4px;color:var(--soft);font-size:14.5px;text-align:center}
+  .week-date{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 7px;min-height:48px;padding:5px 9px;border:0;border-radius:11px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+  .week-date:hover{background:#fff}
+  .week-date span,.week-date small{color:var(--soft);font-size:14.5px}
+  .week-date strong{font-size:21px;font-weight:650}
+  .week-date small{flex:1 1 100%;min-height:20px}
+  .week-day.is-today .week-date{background:var(--now)}.week-day.is-today .week-date :is(span,small){color:var(--ink)}
+  .week-day .board-visit{position:static;flex:none;min-width:0;height:auto;padding:7px 6px 8px 12px;gap:1px}
+  .week-day .board-visit b{-webkit-line-clamp:1}
+  .week-day .board-visit em{overflow:hidden;color:var(--soft);font-size:14px;font-style:normal;text-overflow:ellipsis;white-space:nowrap}
+
+  /* Patient page */
+  .crumbs{margin:-6px 0 12px}
+  .crumbs button{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 8px 0 0;border:0;background:none;color:var(--act);font:inherit;font-size:16px;font-weight:580;cursor:pointer}
+  .crumbs button:hover{text-decoration:underline}
+  .admin-app .profile-id strong{font-size:18px;font-weight:640}
+  .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 24px;margin:14px 0 18px}
+  .facts dt{color:var(--soft);font-size:14.5px}
+  .facts dd{margin:1px 0 0;color:var(--ink);font-size:16.5px;font-weight:560;line-height:1.35;overflow-wrap:anywhere}
+  .facts dd a{display:inline-block;margin:-9px 0;padding:9px 0;color:var(--act)}
+  .admin-app .facts .linklike{display:block;margin-top:2px;color:var(--act);font-size:15.5px;font-weight:560}
+  .admin-app .coming-card{margin:0 0 16px;padding:18px 24px;border-radius:20px;background:var(--card)}
+  .coming-card h3{margin:0 0 4px;font-size:20px}
+  .coming-card ul{margin:0;padding:0;list-style:none}
+  .coming-card li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:14px;padding:9px 0}
+  .coming-card li+li{border-top:1px solid #e6ebe6}
+  .coming-card time{display:grid;padding:5px 0;border-radius:12px;background:var(--plan-bg);color:var(--plan);font-size:14px;line-height:1.15;text-align:center}
+  .coming-card time b{font-size:20px;font-weight:660}
+  .coming-card strong{display:block;font-size:16.5px;font-weight:600}
+  .coming-card small,.coming-card p{margin:0;color:var(--soft);font-size:15px}
+
+  /* Payments */
+  .pay-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+  .pay-sum div{padding:15px 22px;border-radius:18px;background:var(--card)}
+  .pay-sum small,.pay-sum span{display:block;color:var(--soft);font-size:15px}
+  .pay-sum strong{display:block;font-size:30px;font-weight:650;font-stretch:108%;line-height:1.2}
+  .pay-sum .is-due strong{color:var(--stop)}
+  .admin-app .pay-chart{margin-bottom:16px;padding:18px 22px}
+  .pay-chart .month-chart li{flex:1 0 64px;max-width:120px}
+
+  /* Password */
+  .password-field{position:relative;display:block}
+  .admin-shell .password-field input{width:100%;padding-right:56px}
+  .password-field button{position:absolute;top:50%;right:4px;display:grid;place-items:center;width:44px;height:44px;margin-top:-22px;border:0;border-radius:11px;background:none;color:var(--soft);cursor:pointer}
+  .password-field button:hover{color:var(--ink)}
+}
+@media screen and (min-width:1101px){
+  .admin-app .profile>.patient-calendar-card{grid-row:3/6}
+  .admin-app .profile>.coming-card{grid-column:2;grid-row:4}
+  .admin-app .profile>.kpi-grid{grid-row:5;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .admin-app .profile .kpi{padding:12px 14px}.admin-app .profile .kpi strong{font-size:24px}
+}
+@media screen and (min-width:761px) and (max-width:1240px){.week-day .board-visit b{-webkit-line-clamp:2}}
+@media screen and (max-width:1100px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media screen and (max-width:760px){
+  .board-hint{display:none}
+  .week-head h2{flex:1 1 0;min-width:0;font-size:18px}
+  .admin-app .week-head{margin-inline:0}
+  .board-head .week-legend{margin:4px 0 0}
+  .week-grid{grid-template-columns:minmax(0,1fr)}.week-day{scroll-margin-top:90px}
+  .week-date{align-items:center}.week-date small{flex:0 1 auto;margin-left:auto;min-height:0}
+  .week-day>p{padding:0 9px 8px;text-align:left}
+  .week-day .board-visit{display:grid;grid-template-columns:78px minmax(0,1fr);min-height:52px;column-gap:8px}
+  .week-day .board-visit em{grid-column:2}
+  .facts{gap:12px 16px}
+  .admin-app .coming-card{padding:16px}
+  .pay-sum{grid-template-columns:1fr 1fr;gap:8px}.pay-sum .is-due{grid-column:1/-1}
+  .pay-sum div{padding:12px 16px}.pay-sum strong{font-size:25px}
+}
+@media screen{
+  .period-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-bottom:16px}
+  .admin-app .period-bar .activity-views{margin:0}
+  .period-bar p{margin:0;color:var(--soft);font-size:16px}.period-bar p strong{color:var(--ink);font-weight:620}
+}
+@media screen and (max-width:760px){.admin-app .period-bar .activity-views{display:flex;flex:1 1 100%}.period-bar .activity-views button{flex:1;min-height:46px;padding-inline:6px}}
+@media print{.dial,.course-bar{display:none}progress.print-only{width:520px}.profile-meta.print-only{margin:2px 0;font-weight:400}.profile-id h2.print-only{margin:0;font-weight:700}}

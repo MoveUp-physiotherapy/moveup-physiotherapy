@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalendarDays, Camera, CheckCircle2, Clock, History, MapPin, MessageCircle, Pencil, Phone, Sun, Users } from 'lucide-react'
 import DeskShell, { Sheet } from './DeskShell'
 import CheckIn from './CheckIn'
@@ -6,14 +6,23 @@ import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
 import { supabase } from './lib/supabase'
 import { langLabels, savedWaLang, saveWaLang, waLink, waText } from './lib/whatsapp'
-import { dayStart, fmtClock, fmtDay } from './lib/dates'
+import { calendarPeriods, calendarRange, dayStart, fmtClock, fmtDay } from './lib/dates'
 
 // The two therapist roles share this frame, but each one gets only its own kind of visit from the database.
 const words = {
   visiting_therapist: { one: 'home visit', many: 'home visits', done: 'Mark visit completed' },
   clinical_therapist: { one: 'clinic session', many: 'clinic sessions', done: 'Mark session completed' }
 }
-const windows = { today: [0, 1], upcoming: [1, 31], history: [-90, 0] }
+// Upcoming starts from today, because the days before are in History.
+const datesOf = (tab, period) => {
+  if (tab !== 'upcoming') return (tab === 'today' ? [0, 1] : [-90, 0]).map(dayStart)
+  const [from, to] = calendarRange(period)
+  return [new Date(Math.max(from, dayStart())), to]
+}
+const dateText = ([from, to]) => {
+  const last = new Date(to.getFullYear(), to.getMonth(), to.getDate() - 1), day = d => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
+  return +from === +last ? day(from) : `${day(from)} to ${day(last)}`
+}
 const statusLabels = { requested: 'To be confirmed', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const isOpen = visit => visit.status === 'requested' || visit.status === 'confirmed'
 const mapLink = address => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
@@ -22,6 +31,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const word = words[role]
   const home = role === 'visiting_therapist'
   const [tab, setTab] = useState('today')
+  const [period, setPeriod] = useState('week')
   const [rows, setRows] = useState([])
   const [busy, setBusy] = useState(true)
   const [notice, setNotice] = useState('')
@@ -33,15 +43,18 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const [arriving, setArriving] = useState(null)
   const [clockReload, setClockReload] = useState(0)
 
+  const lastLoad = useRef(0)
   const load = useCallback(async () => {
+    const mine = ++lastLoad.current
     if (tab === 'hours') { setBusy(false); return }
     setBusy(true)
     const { data, error: failed } = tab === 'patients'
       ? await supabase.rpc('therapist_patients', { p_role: role })
-      : await supabase.rpc('therapist_visits', { p_role: role, p_from: dayStart(windows[tab][0]).toISOString(), p_to: dayStart(windows[tab][1]).toISOString() })
+      : await supabase.rpc('therapist_visits', { p_role: role, ...(([from, to]) => ({ p_from: from.toISOString(), p_to: to.toISOString() }))(datesOf(tab, period)) })
+    if (mine !== lastLoad.current) return // another page or period was opened in the meantime
     setBusy(false)
     if (failed) { setRows([]); setNotice(`Could not load: ${failed.message}`) } else setRows(tab === 'history' ? data.reverse() : data)
-  }, [tab, role])
+  }, [tab, role, period])
   useEffect(() => { load() }, [load])
 
   async function complete() {
@@ -73,7 +86,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     ...(!home && permissions.has('attendance.record') ? [{ key: 'hours', label: 'Hours', Icon: Clock }] : []),
     { key: 'history', label: 'History', Icon: History }
   ]
-  const titles = { today: home ? 'Today’s home visits' : 'Today’s clinic sessions', upcoming: 'Next 30 days', patients: 'My patients', hours: 'My clinic hours', history: 'Last 90 days' }
+  const titles = { today: home ? 'Today’s home visits' : 'Today’s clinic sessions', upcoming: home ? 'Upcoming home visits' : 'Upcoming clinic sessions', patients: 'My patients', hours: 'My clinic hours', history: 'Last 90 days' }
   const now = new Date()
   const next = tab === 'today' ? rows.find(x => isOpen(x) && new Date(x.scheduled_end) >= now) : null
   const done = rows.filter(x => x.status === 'completed').length
@@ -83,6 +96,8 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     onRefresh={() => { setNotice(''); reloadAccess(); load(); setClockReload(n => n + 1) }} onSignOut={onSignOut} onSwitchRole={onSwitchRole}>
 
     {tab === 'today' && !home && permissions.has('attendance.record') && <TimeClock brief reloadKey={clockReload}/>}
+    {tab === 'upcoming' && <div className="period-bar"><div className="activity-views" role="group" aria-label="Period">{['week', 'month', 'nextMonth'].map(key => <button key={key} type="button" aria-pressed={period === key} onClick={() => { if (key !== period) { setRows([]); setPeriod(key) } }}>{calendarPeriods[key]}</button>)}</div>
+      <p><strong>{dateText(datesOf(tab, period))}</strong>{!busy && ` · ${rows.length} ${rows.length === 1 ? word.one : word.many}`}</p></div>}
     {tab === 'today' && rows.length > 0 && <p className="desk-count"><strong>{done} of {rows.length}</strong> completed</p>}
 
     {tab === 'hours' ? <TimeClock reloadKey={clockReload}/> : tab === 'patients' ? <ul className="visit-list">{rows.map(x => <li key={x.id} className="visit-card">
@@ -112,7 +127,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       </div>}
     </li>)}</ul>}
 
-    {tab !== 'hours' && !rows.length && <div className="desk-empty">{busy ? 'Loading…' : tab === 'patients' ? 'No patients are assigned to you yet.' : tab === 'history' ? `No ${word.many} in the last 90 days.` : `No ${word.many} ${tab === 'today' ? 'for you today' : 'planned yet'}.`}</div>}
+    {tab !== 'hours' && !rows.length && <div className="desk-empty">{busy ? 'Loading…' : tab === 'patients' ? 'No patients are assigned to you yet.' : tab === 'history' ? `No ${word.many} in the last 90 days.` : `No ${word.many} ${tab === 'today' ? 'for you today' : 'planned in these dates'}.`}</div>}
 
     {treating && <TreatmentSheet role={role} patientId={treating.id} patientName={treating.name} onClose={() => setTreating(null)}
       onSaved={async text => { setTreating(null); await load(); setNotice(text) }}/>}

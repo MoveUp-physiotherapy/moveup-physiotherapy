@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, ClipboardList, Plus, Search, Users } from 'lucide-react'
+import DayBoard, { ViewSwitch, WeekBoard, addDays, sameDay, startOfDay, weekStart } from './DayBoard'
+import RowMenu from './RowMenu'
 import DeskShell, { Sheet } from './DeskShell'
 import PatientSearchSelect from './PatientSearchSelect'
 import { durationOptions } from './AdminDashboard'
@@ -9,9 +11,8 @@ import { supabase } from './lib/supabase'
 import { phoneProblem, typePhone } from './lib/phone'
 import { matchesSearch } from './lib/search'
 import { CLINIC_ADDRESS, visitTypeLabels } from './lib/roles'
-import { dayStart, fmtClock, fmtDay, toDateInput, toTimeInput } from './lib/dates'
+import { calendarPeriods, calendarRange, fmtClock, fmtDay, toDateInput, toTimeInput } from './lib/dates'
 
-const ranges = { today: ['Today', 0, 1], tomorrow: ['Tomorrow', 1, 2], week: ['Next 7 days', 0, 7], month: ['Next 30 days', 0, 30], past: ['Last 30 days', -30, 0] }
 const statusLabels = { requested: 'Requested', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const isOpen = visit => visit.status === 'requested' || visit.status === 'confirmed'
 const nothing = { clinic_session_fee: null, appointments: [], patients: [], therapists: [], bookings: [] }
@@ -21,6 +22,10 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
   const can = name => permissions.has(name)
   const [tab, setTab] = useState('appointments')
   const [range, setRange] = useState('today')
+  const [view, setView] = useState('day')
+  const [day, setDay] = useState(() => startOfDay(new Date()))
+  const [picked, setPicked] = useState(null)
+  const monday = view !== 'list' ? +weekStart(day) : 0
   const [therapist, setTherapist] = useState('')
   const [search, setSearch] = useState('')
   const [data, setData] = useState(nothing)
@@ -30,14 +35,18 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  const lastLoad = useRef(0)
   const load = useCallback(async () => {
+    const mine = ++lastLoad.current
     setBusy(true)
-    const [, from, to] = ranges[range]
-    const { data: next, error: failed } = await supabase.rpc('reception_data', { p_from: dayStart(from).toISOString(), p_to: dayStart(to).toISOString() })
+    // Day and week both load the whole week. The day view shows the number of visits on each day.
+    const [from, to] = monday ? [new Date(monday), addDays(new Date(monday), 7)] : calendarRange(range)
+    const { data: next, error: failed } = await supabase.rpc('reception_data', { p_from: from.toISOString(), p_to: to.toISOString() })
+    if (mine !== lastLoad.current) return // another week was asked for in the meantime
     setBusy(false)
     if (failed) setNotice(`Could not load: ${failed.message}`)
     else setData(next)
-  }, [range])
+  }, [range, monday])
   useEffect(() => { load() }, [load])
 
   async function run(name, args, done) {
@@ -46,6 +55,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     setSaving(false)
     if (failed) { form ? setError(failed.message) : setNotice(failed.message); return }
     setForm(null); await load(); setNotice(`✓ ${done}`)
+    return true
   }
 
   const open = next => { setError(''); setForm(next) }
@@ -55,14 +65,19 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
   const pickTherapist = (type, id) => therapistsFor(type).some(x => x.id === id) ? id : ''
   const addressFor = (type, id) => type === 'clinic' ? CLINIC_ADDRESS : patientById.get(id)?.address || ''
 
-  const openVisit = visit => {
-    if (!visit) { open({ kind: 'visit', id: null, patient_id: '', date: toDateInput(new Date()), time: '', duration: '60', visit_type: 'home', therapist_id: '', treatment: '', address: '' }); return }
+  // slot: { therapist_id, date, time } from an empty time on the day board
+  const openVisit = (visit, slot) => {
+    if (!visit) {
+      const type = !slot || pickTherapist('home', slot.therapist_id) ? 'home' : 'clinic'
+      open({ kind: 'visit', id: null, patient_id: '', date: toDateInput(new Date()), time: '', duration: '60', visit_type: type, therapist_id: '', treatment: '', address: addressFor(type, ''), fromSlot: !!slot, ...slot })
+      return
+    }
     const start = new Date(visit.scheduled_start)
     open({ kind: 'visit', id: visit.id, patient_id: visit.patient_id, date: toDateInput(start), time: toTimeInput(start), duration: String(Math.round((new Date(visit.scheduled_end) - start) / 60000)), visit_type: visit.visit_type, therapist_id: visit.therapist_id || '', treatment: visit.treatment, address: visit.visit_address })
   }
   // Reception does not see the diagnosis. A new patient starts with an assessment, and a follow-up repeats the last treatment.
   const treatmentFor = id => patientById.get(id)?.last_treatment || treatmentsFor('')[0]
-  const choosePatient = id => setForm(f => ({ ...f, patient_id: id, treatment: treatmentFor(id), address: addressFor(f.visit_type, id), therapist_id: pickTherapist(f.visit_type, patientById.get(id)?.assigned_therapist) || f.therapist_id }))
+  const choosePatient = id => setForm(f => ({ ...f, patient_id: id, treatment: treatmentFor(id), address: addressFor(f.visit_type, id), therapist_id: (!f.fromSlot && pickTherapist(f.visit_type, patientById.get(id)?.assigned_therapist)) || f.therapist_id }))
   const chooseType = type => setForm(f => ({ ...f, visit_type: type, address: addressFor(type, f.patient_id), therapist_id: pickTherapist(type, f.therapist_id) }))
   const openPatient = (patient, booking) => open({
     kind: 'patient', id: patient?.id || null, booking_id: booking?.id || null,
@@ -70,13 +85,14 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     ...(booking ? { full_name: booking.patient_name, phone: booking.phone, address: booking.area, referral_source: 'Website' } : {})
   })
 
-  function saveVisit() {
+  async function saveVisit() {
     if (!form.patient_id) { setError('Choose a patient.'); return }
     const start = new Date(`${form.date}T${form.time}`)
-    run('reception_save_appointment', {
+    const saved = await run('reception_save_appointment', {
       p_appointment_id: form.id, p_patient_id: form.patient_id, p_therapist_id: form.therapist_id, p_start: start.toISOString(),
       p_end: new Date(start.getTime() + Number(form.duration) * 60000).toISOString(), p_visit_type: form.visit_type, p_address: form.address, p_treatment: form.treatment
     }, form.id ? 'Appointment updated.' : `Appointment added for ${fmtDay(start)}, ${fmtClock(start)}.`)
+    if (saved) setDay(startOfDay(start))
   }
   function savePatient() {
     const badPhone = phoneProblem(form.phone, data.patients.find(x => x.id === form.id)?.phone)
@@ -87,7 +103,10 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     run('reception_save_patient', { p_patient_id: form.id, p_details: Object.fromEntries(patientFields.map(key => [key, String(form[key])])), p_booking_id: form.booking_id }, `${form.full_name.trim()} saved.`)
   }
 
-  const visits = data.appointments.filter(x => (!therapist || x.therapist_id === therapist) && matchesSearch(search, x.patient_name, x.phone, x.therapist_name, x.treatment, x.visit_address))
+  const matching = data.appointments.filter(x => (!therapist || x.therapist_id === therapist) && matchesSearch(search, x.patient_name, x.phone, x.therapist_name, x.treatment, x.visit_address))
+  const boardVisits = matching.map(x => ({ id: x.id, start: x.scheduled_start, end: x.scheduled_end, patient: x.patient_name, therapistId: x.therapist_id, therapist: x.therapist_name, status: x.status }))
+  const showVisit = id => { setPicked(id); setTimeout(() => document.getElementById(`visit-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })) }
+  const visits = view === 'day' ? matching.filter(x => sameDay(x.scheduled_start, day)) : matching
   const patients = data.patients.filter(x => matchesSearch(search, x.full_name, patientNo(x), x.phone, x.address))
   const tabs = [
     { key: 'appointments', label: 'Appointments', Icon: CalendarDays },
@@ -102,17 +121,23 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     <div className="admin-toolbar">
       {active !== 'bookings' && <div className="admin-search"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} aria-label="Search" placeholder={active === 'patients' ? 'Search name, phone or address' : 'Search patient, phone or therapist'}/></div>}
       {active === 'appointments' && <>
-        <select className="appt-filter" value={range} onChange={e => setRange(e.target.value)} aria-label="Dates">{Object.entries(ranges).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}</select>
+        {view === 'list' && <select className="appt-filter" value={range} onChange={e => setRange(e.target.value)} aria-label="Dates">{Object.entries(calendarPeriods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>}
         <select className="appt-filter" value={therapist} onChange={e => setTherapist(e.target.value)} aria-label="Therapist"><option value="">All therapists</option>{data.therapists.map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select>
+        <ViewSwitch view={view} onView={setView}/>
         {can('appointments.create') && <button type="button" className="admin-primary admin-add" onClick={() => openVisit(null)}><Plus size={16}/> Add appointment</button>}
       </>}
       {active === 'patients' && can('patients.manage') && <button type="button" className="admin-primary admin-add" onClick={() => openPatient(null)}><Plus size={16}/> Add patient</button>}
     </div>
 
-    {active === 'appointments' && <div className="admin-table-wrap"><table className="admin-table">
+    {active === 'appointments' && view === 'day' && <DayBoard day={day} onDay={next => { setDay(next); setPicked(null) }} selected={picked} onPick={showVisit} visits={boardVisits}
+      therapists={search ? [] : data.therapists.filter(x => !therapist || x.id === therapist)} onBook={can('appointments.create') ? (id, start) => openVisit(null, { therapist_id: id, date: toDateInput(start), time: toTimeInput(start) }) : undefined}/>}
+    {active === 'appointments' && view === 'week' && <WeekBoard visits={boardVisits} day={day} onDay={setDay} onOpenDay={next => { setDay(next); setPicked(null); setView('day') }}
+      onPick={visit => { setDay(startOfDay(visit.start)); setView('day'); showVisit(visit.id) }}/>}
+
+    {active === 'appointments' && view !== 'week' && <div className="admin-table-wrap"><table className="admin-table">
       <thead><tr><th>When</th><th>Patient</th><th>Treatment</th><th>Therapist</th><th>Place</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>{visits.map(x => { const actions = isOpen(x) && (can('appointments.edit') || can('appointments.cancel')); return <tr key={x.id}>
-        <td><strong>{fmtDay(x.scheduled_start)}</strong><small>{fmtClock(x.scheduled_start)} – {fmtClock(x.scheduled_end)}</small></td>
+      <tbody>{visits.map(x => { const actions = isOpen(x) && (can('appointments.edit') || can('appointments.cancel')); return <tr key={x.id} id={`visit-${x.id}`} className={picked === x.id ? 'is-picked' : ''}>
+        <td>{view === 'day' ? <><strong>{fmtClock(x.scheduled_start)}</strong><small>to {fmtClock(x.scheduled_end)}</small></> : <><strong>{fmtDay(x.scheduled_start)}</strong><small>{fmtClock(x.scheduled_start)} – {fmtClock(x.scheduled_end)}</small></>}</td>
         <td><strong>{x.patient_name}</strong><small><a href={`tel:${x.phone}`}>{x.phone}</a></small></td>
         <td>{x.treatment}</td><td>{x.therapist_name || 'Not assigned'}</td>
         <td>{visitTypeLabels[x.visit_type]}{x.visit_type === 'home' && <small>{x.visit_address}</small>}</td>
@@ -120,8 +145,9 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
         <td>{actions ? <div className="appt-actions">
           {can('appointments.edit') && x.status === 'requested' && <button type="button" className="admin-mini primary" disabled={saving} onClick={() => run('reception_set_appointment_status', { p_appointment_id: x.id, p_status: 'confirmed' }, 'Appointment confirmed.')}>Confirm</button>}
           {can('appointments.edit') && <button type="button" className="admin-mini" onClick={() => openVisit(x)}>Reschedule</button>}
-          {can('appointments.cancel') && <button type="button" className="admin-mini danger" onClick={() => open({ kind: 'close', visit: x, status: 'cancelled', reason: '' })}>Cancel</button>}
-          {can('appointments.cancel') && new Date(x.scheduled_start) <= new Date() && <button type="button" className="admin-mini danger" onClick={() => open({ kind: 'close', visit: x, status: 'no_show', reason: '' })}>No-show</button>}
+          {can('appointments.cancel') && <RowMenu label={x.patient_name} items={[
+            { label: 'Cancel appointment', danger: true, onClick: () => open({ kind: 'close', visit: x, status: 'cancelled', reason: '' }) },
+            new Date(x.scheduled_start) <= new Date() && { label: 'Mark no-show', danger: true, onClick: () => open({ kind: 'close', visit: x, status: 'no_show', reason: '' }) }]}/>}
         </div> : '—'}</td>
       </tr> })}{!visits.length && <tr><td colSpan="7" className="admin-empty">{busy ? 'Loading appointments…' : 'No appointments for these dates.'}</td></tr>}</tbody>
     </table></div>}
