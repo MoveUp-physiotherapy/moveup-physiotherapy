@@ -6,6 +6,7 @@ import { durationOptions } from './AdminDashboard'
 import { methodLabels, money, patientNo, referralChoices, referralName, referralText } from './lib/billing'
 import { treatmentsFor } from './lib/treatments'
 import { supabase } from './lib/supabase'
+import { phoneProblem, typePhone } from './lib/phone'
 import { matchesSearch } from './lib/search'
 import { CLINIC_ADDRESS, visitTypeLabels } from './lib/roles'
 import { dayStart, fmtClock, fmtDay, toDateInput, toTimeInput } from './lib/dates'
@@ -78,6 +79,8 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     }, form.id ? 'Appointment updated.' : `Appointment added for ${fmtDay(start)}, ${fmtClock(start)}.`)
   }
   function savePatient() {
+    const badPhone = phoneProblem(form.phone, data.patients.find(x => x.id === form.id)?.phone)
+    if (badPhone) { setError(badPhone); return }
     const digits = value => String(value || '').replace(/\D/g, '')
     const same = data.patients.find(x => x.id !== form.id && digits(x.phone) === digits(form.phone))
     if (same && !form.sameOk) { set('sameOk', true); setError(`${same.full_name} already has this phone number. Press Save patient again if this is a different person.`); return }
@@ -166,7 +169,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
 
     {form?.kind === 'patient' && <Sheet title={form.booking_id ? 'Register patient from booking' : form.id ? 'Edit patient' : 'Add patient'} onClose={() => setForm(null)} onSubmit={savePatient} busy={saving} error={error} submitLabel="Save patient"><div className="pf-grid">
       <label>Full name<input required minLength={2} maxLength={100} value={form.full_name} onChange={e => set('full_name', e.target.value)}/></label>
-      <label>Phone number<input required type="tel" maxLength={20} value={form.phone} onChange={e => set('phone', e.target.value)}/></label>
+      <label>Phone number<input required type="tel" maxLength={20} value={form.phone} onChange={e => set('phone', typePhone(e.target.value))}/></label>
       <label className="pf-wide">Address<input required value={form.address} onChange={e => set('address', e.target.value)}/></label>
       <label>How did they find the clinic?<select required value={form.referral_source} onChange={e => set('referral_source', e.target.value)}><option value="">Choose one</option>{referralChoices(form.referral_source).map(x => <option key={x}>{x}</option>)}</select></label>
       <label>{form.referral_source === 'Hospital referral' ? 'Hospital or doctor name' : 'Referring doctor'}<input required={form.referral_source === 'Doctor referral'} value={form.referring_doctor} onChange={e => set('referring_doctor', e.target.value)} placeholder={form.referral_source === 'Doctor referral' ? 'Doctor’s name' : 'If any'}/></label>

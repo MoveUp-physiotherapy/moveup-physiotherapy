@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download, UserCog, Repeat2, Clock } from 'lucide-react'
+import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Pencil, Printer, Download, UserCog, Repeat2, Clock } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
 import TodayVisits from './TodayVisits'
 import TreatmentPicker from './TreatmentPicker'
+import TreatmentSheet from './TreatmentSheet'
 import ReasonDialog, { ruleMessage } from './ReasonDialog'
 import { useTableCards } from './lib/useTableCards'
 import PatientSearchSelect from './PatientSearchSelect'
@@ -11,9 +12,10 @@ import TeamSettings from './TeamSettings'
 import TeamActivity from './TeamActivity'
 import NotificationBell from './NotificationBell'
 import { matchesSearch } from './lib/search'
+import { phoneProblem, typePhone } from './lib/phone'
 import { langLabels, savedWaLang, saveWaLang, waLink, waTemplates, waText } from './lib/whatsapp'
 import { canTreat, visitTypeLabels, CLINIC_ADDRESS } from './lib/roles'
-import { joinTreatments, splitTreatments, treatmentsFor } from './lib/treatments'
+import { joinTreatments, splitTreatments, suitsDiagnosis } from './lib/treatments'
 import SessionReport from './SessionReport'
 import { BillingSettings, ChargeForm, PlanForm, firstPlanDay } from './BillingForms'
 import { fetchAll } from './lib/fetchAll'
@@ -148,6 +150,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const [payView, setPayView] = useState('balances')
   const [dailyDate, setDailyDate] = useState(todayStr())
   const [payForm, setPayForm] = useState(null)
+  const [treating, setTreating] = useState(false)
   const [payBusy, setPayBusy] = useState(false)
   const [payError, setPayError] = useState('')
   const [dashPeriod, setDashPeriod] = useState('month')
@@ -184,7 +187,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         fetchAll(() => supabase.from('payments').select('*').order('payment_date', { ascending: false }).order('id')),
         supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000),
         supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000),
-        supabase.from('treatment_plans').select('id, patient_id, diagnosis, created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(2000),
+        supabase.from('treatment_plans').select('id, patient_id, diagnosis, interventions, created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(2000),
         supabase.from('clinic_settings').select('clinic_name, address, phone, registration_number, default_session_fee').maybeSingle(),
         fetchAll(() => supabase.from('session_plans').select('id, patient_id, total_sessions, starts_on').order('id'))
       ])
@@ -313,8 +316,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const treatmentStart = patientId => {
     const diagnosis = planFor(patientId)?.diagnosis || ''
     const last = appts.filter(a => a.patient_id === patientId && a.status !== 'cancelled').at(-1)
-    const usual = splitTreatments(visitScheduleByPatient.get(patientId)?.service_type || last?.service_type)
-    return { diagnosis, fixDiagnosis: false, service_type: joinTreatments(usual.filter(name => treatmentsFor(diagnosis).includes(name))) }
+    const usual = splitTreatments(planFor(patientId)?.interventions || visitScheduleByPatient.get(patientId)?.service_type || last?.service_type)
+    return { diagnosis, fixDiagnosis: false, service_type: joinTreatments(usual.filter(name => suitsDiagnosis(name, diagnosis))) }
   }
   // Runs after the visit or patient is saved, so a problem here never loses that work. Returns a sentence for the notice, or ''.
   async function saveDiagnosis(patientId, diagnosis, replace) {
@@ -324,7 +327,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       ? await supabase.from('treatment_plans').update({ diagnosis: name }).eq('id', current.id).select('id')
       : await supabase.from('treatment_plans').insert({ patient_id: patientId, therapist_id: session.user.id, diagnosis: name, start_date: todayStr() }).select('id')
     if (!error && data?.length) return ''
-    return !error || error.code === '42501' ? ' The diagnosis was not saved, because only the owner or the patient’s own therapist can change it.' : ` The diagnosis was not saved: ${error.message}`
+    return !error || error.code === '42501' ? ' The diagnosis was not saved, because only an admin login or the patient’s own therapist can change it.' : ` The diagnosis was not saved: ${error.message}`
   }
 
   async function saveMonthlySchedule(values, month) {
@@ -415,7 +418,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     e.preventDefault(); setPError('')
     const f=pForm, name=f.full_name.trim(), phone=f.phone.trim()
     if(name.length<2){setPError('Enter the patient’s full name.');return}
-    if(phone.length<7||phone.length>20){setPError('Enter a valid phone number.');return}
+    const badPhone=phoneProblem(f.phone,patients.find(p=>p.id===f.id)?.phone)
+    if(badPhone){setPError(badPhone);return}
     if(!f.address.trim()){setPError('Enter the home visit address.');return}
     if(!f.referral_source){setPError('Choose how they found MoveUp.');return}
     if(f.referral_source==='Doctor referral'&&!f.referring_doctor.trim()){setPError('Enter the referring doctor’s name.');return}
@@ -983,7 +987,9 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <div className="profile-card">
           <div className="profile-id"><h2>{prof.pt.full_name}</h2><span className={`admin-status s-${prof.stage}`}>{stageLabels[prof.stage]}</span></div>
           <p className="profile-meta">Patient ID {patientNo(prof.pt)} · {prof.pt.phone}{prof.pt.address?` · ${prof.pt.address}`:''}</p>
-          {planFor(prof.pt.id)&&<p className="profile-meta no-print">Diagnosis: <strong>{planFor(prof.pt.id).diagnosis}</strong></p>}
+          <div className="profile-care no-print"><div><p className="profile-meta">Diagnosis: <strong>{planFor(prof.pt.id)?.diagnosis||'Not assessed yet'}</strong></p>
+            {treatmentStart(prof.pt.id).service_type&&<p className="profile-meta">Treatment: <strong>{treatmentStart(prof.pt.id).service_type}</strong></p>}</div>
+            <button type="button" className="admin-mini" onClick={()=>setTreating(true)}><Pencil size={15}/> Edit treatment</button></div>
           <p className="profile-meta">Referral: {referralText(prof.pt)||'not recorded'}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''} · Fee {feeFor(prof.pt,clinic)==null?'not set':`${money(feeFor(prof.pt,clinic))} per session${prof.pt.default_session_fee==null?' (usual fee)':''}`} · Patient since {fmtDay(prof.pt.created_at)}{prof.pt.date_of_birth?` · Born ${new Date(prof.pt.date_of_birth).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`:''}</p>
           {visitScheduleByPatient.get(prof.pt.id)&&<p className="profile-meta monthly-profile-meta">Monthly visits: {WeekdaySummary({weekdays:visitScheduleByPatient.get(prof.pt.id).weekdays})} · {String(visitScheduleByPatient.get(prof.pt.id).visit_time).slice(0,5)} · {visitScheduleByPatient.get(prof.pt.id).duration_minutes} min</p>}
           <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openReport(prof.pt.id)}><FileText size={14}/> Session report</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
@@ -1169,7 +1175,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       <p className="pf-sub">{fromRequest?'Details are copied from the request. Saving registers the patient and closes the request.':'Fields marked optional can stay empty. The doctor’s name is needed only for a doctor referral.'}</p>
       <div className="pf-grid">
         <label>Full name<input required value={pForm.full_name} onChange={e=>setF('full_name',e.target.value)} maxLength={100}/></label>
-        <label>Phone number<input required type="tel" value={pForm.phone} onChange={e=>setF('phone',e.target.value)} maxLength={20}/></label>
+        <label>Phone number<input required type="tel" value={pForm.phone} onChange={e=>setF('phone',typePhone(e.target.value))} maxLength={20}/></label>
         <label className="pf-wide">Home visit address<input required value={pForm.address} onChange={e=>setF('address',e.target.value)} placeholder="Full address or area"/></label>
         <label>How did they find MoveUp?<select required value={pForm.referral_source} onChange={e=>setF('referral_source',e.target.value)}><option value="">Choose one</option>{referralChoices(pForm.referral_source).map(o=><option key={o}>{o}</option>)}</select></label>
         <label>{pForm.referral_source==='Hospital referral'?'Hospital or doctor name':'Referring doctor'}<input required={pForm.referral_source==='Doctor referral'} value={pForm.referring_doctor} onChange={e=>setF('referring_doctor',e.target.value)} placeholder={pForm.referral_source==='Doctor referral'?'Doctor’s name':'If any'}/></label>
@@ -1269,6 +1275,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       {cError&&<div className="admin-error"><AlertCircle size={16}/>{cError}</div>}
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={()=>!cBusy&&setCForm(null)}>Cancel</button><button className="admin-primary" disabled={cBusy}>{cBusy?'Saving…':'Mark completed'}</button></div>
     </form></div>}
+    {treating&&prof&&<TreatmentSheet role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} onClose={()=>setTreating(false)} onSaved={async text=>{setTreating(false);await loadData();setNotice(text)}}/>}
+
     {payForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!payBusy)setPayForm(null)}}><form className="pf-modal" onSubmit={savePayment}>
       <button type="button" className="pf-close" onClick={()=>!payBusy&&setPayForm(null)} aria-label="Close"><X size={18}/></button>
       <h2>Record payment</h2><p className="pf-sub">Advance, part or full payment. The patient’s balance updates automatically.</p>

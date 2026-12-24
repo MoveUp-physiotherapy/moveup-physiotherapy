@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, Copy, MessageCircle, UserPlus } from 'lucide-react'
 import { Sheet } from './DeskShell'
 import { supabase } from './lib/supabase'
+import { phoneProblem, typePhone } from './lib/phone'
 import { waLink } from './lib/whatsapp'
 import { roleLabels, roleNotes, roleOrder } from './lib/roles'
 
@@ -39,6 +40,8 @@ export default function TeamSettings({ session, onChanged }) {
   }
   const save = () => {
     if (!form.is_owner && !form.roles.length) { setError('Choose at least one role.'); return }
+    const badPhone = form.phone.trim() && phoneProblem(form.phone, team.staff.find(x => x.id === form.id)?.phone)
+    if (badPhone) { setError(badPhone); return }
     guarded(async () => {
       if (form.id) {
         const { error: failed } = await supabase.rpc('save_staff_member', { p_user_id: form.id, p_full_name: form.full_name, p_phone: form.phone, p_roles: form.roles, p_is_active: form.is_active })
@@ -90,7 +93,7 @@ export default function TeamSettings({ session, onChanged }) {
     {form && <Sheet title={form.id ? `Edit ${form.id === session.user.id ? 'your details' : 'team member'}` : 'Add team member'} intro={form.id ? form.email : 'This creates their login. You get a temporary password to send them.'} onClose={() => setForm(null)} onSubmit={save} busy={busy} error={error} submitLabel={form.id ? 'Save' : 'Create login'}>
       <div className="pf-grid">
         <label>Full name<input required minLength={2} maxLength={100} value={form.full_name} onChange={e => set('full_name', e.target.value)}/></label>
-        <label>Phone number<input type="tel" maxLength={20} value={form.phone} onChange={e => set('phone', e.target.value)}/></label>
+        <label>Phone number<input type="tel" maxLength={20} value={form.phone} onChange={e => set('phone', typePhone(e.target.value))}/></label>
         {!form.id && <label className="pf-wide">Email (used to sign in)<input required type="email" autoComplete="off" value={form.email} onChange={e => set('email', e.target.value)}/></label>}
         <fieldset className="pf-wide role-checks"><legend>{form.is_owner ? 'Extra roles for the owner (optional)' : 'Role. Choose more than one if needed.'}</legend>{roleOrder.map(role => <label key={role}><input type="checkbox" checked={form.roles.includes(role)} onChange={() => toggleRole(role)}/><span><strong>{roleLabels[role]}</strong><small>{roleNotes[role]}</small></span></label>)}</fieldset>
         {form.id && !form.is_owner && <label className="pf-wide switch-row"><span><strong>Can sign in</strong><small>{form.is_active || !form.open_visits ? 'Switch off when a person leaves. Their past records stay.' : `They still have ${form.open_visits} open ${form.open_visits === 1 ? 'visit' : 'visits'}. Give those to someone else in Appointments.`}</small></span><input type="checkbox" role="switch" checked={form.is_active} onChange={e => set('is_active', e.target.checked)}/></label>}
