@@ -7,6 +7,7 @@ import { supabase } from './lib/supabase'
 import { roleLabels, roleNotes } from './lib/roles'
 import moveupLogo from './moveup-logo.png'
 import './roles.css'
+import './activity.css'
 
 const OWNER = 'owner'
 const viewInfo = {

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarDays, CheckCircle2, History, MapPin, MessageCircle, Pencil, Phone, Sun, Users } from 'lucide-react'
+import { CalendarDays, Camera, CheckCircle2, Clock, History, MapPin, MessageCircle, Pencil, Phone, Sun, Users } from 'lucide-react'
 import DeskShell, { Sheet } from './DeskShell'
+import CheckIn from './CheckIn'
+import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
 import { supabase } from './lib/supabase'
 import { langLabels, savedWaLang, saveWaLang, waLink, waText } from './lib/whatsapp'
@@ -28,8 +30,11 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const [error, setError] = useState('')
   const [message, setMessage] = useState(null)
   const [treating, setTreating] = useState(null)
+  const [arriving, setArriving] = useState(null)
+  const [clockReload, setClockReload] = useState(0)
 
   const load = useCallback(async () => {
+    if (tab === 'hours') { setBusy(false); return }
     setBusy(true)
     const { data, error: failed } = tab === 'patients'
       ? await supabase.rpc('therapist_patients', { p_role: role })
@@ -51,6 +56,12 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       setMessage({ visit, number: data.session_number, lang, text: waText('sessionDone', lang, visit.patient_name, visit, access.name, data.session_number) })
     }
   }
+  async function arrived(result) {
+    const visit = arriving
+    setArriving(null); await load()
+    setNotice(`✓ Checked in at ${visit.patient_name}’s home at ${fmtClock(result.checked_in_at)}.${result.gps_captured ? '' : ' It is marked “No GPS location”.'} Mark the visit completed when you finish.`)
+  }
+  const mustCheckIn = home && permissions.has('checkin.required')
   const setLang = lang => { saveWaLang(message.visit.patient_id, lang); setMessage(m => ({ ...m, lang, text: waText('sessionDone', lang, m.visit.patient_name, m.visit, access.name, m.number) })) }
 
   const treatmentButton = (id, name) => permissions.has('treatments.edit') &&
@@ -59,20 +70,22 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const tabs = [
     { key: 'today', label: 'Today', Icon: Sun }, { key: 'upcoming', label: 'Upcoming', Icon: CalendarDays },
     ...(permissions.has('patients.view') ? [{ key: 'patients', label: 'Patients', Icon: Users }] : []),
+    ...(!home && permissions.has('attendance.record') ? [{ key: 'hours', label: 'Hours', Icon: Clock }] : []),
     { key: 'history', label: 'History', Icon: History }
   ]
-  const titles = { today: home ? 'Today’s home visits' : 'Today’s clinic sessions', upcoming: 'Next 30 days', patients: 'My patients', history: 'Last 90 days' }
+  const titles = { today: home ? 'Today’s home visits' : 'Today’s clinic sessions', upcoming: 'Next 30 days', patients: 'My patients', hours: 'My clinic hours', history: 'Last 90 days' }
   const now = new Date()
   const next = tab === 'today' ? rows.find(x => isOpen(x) && new Date(x.scheduled_end) >= now) : null
   const done = rows.filter(x => x.status === 'completed').length
   const openTab = key => { if (key === tab) return; setRows([]); setNotice(''); setTab(key) }
 
   return <DeskShell access={access} role={role} tabs={tabs} tab={tab} onTab={openTab} title={titles[tab]} notice={notice} busy={busy}
-    onRefresh={() => { setNotice(''); reloadAccess(); load() }} onSignOut={onSignOut} onSwitchRole={onSwitchRole}>
+    onRefresh={() => { setNotice(''); reloadAccess(); load(); setClockReload(n => n + 1) }} onSignOut={onSignOut} onSwitchRole={onSwitchRole}>
 
+    {tab === 'today' && !home && permissions.has('attendance.record') && <TimeClock brief reloadKey={clockReload}/>}
     {tab === 'today' && rows.length > 0 && <p className="desk-count"><strong>{done} of {rows.length}</strong> completed</p>}
 
-    {tab === 'patients' ? <ul className="visit-list">{rows.map(x => <li key={x.id} className="visit-card">
+    {tab === 'hours' ? <TimeClock reloadKey={clockReload}/> : tab === 'patients' ? <ul className="visit-list">{rows.map(x => <li key={x.id} className="visit-card">
       <div className="visit-card-main"><h2>{x.full_name}</h2>
         <p>{[x.age != null && `${x.age} years`, x.diagnosis].filter(Boolean).join(' · ')}</p>
         <p>{x.sessions_done} {x.sessions_done === 1 ? 'session' : 'sessions'} with you{x.next_visit ? ` · Next: ${fmtDay(x.next_visit)}, ${fmtClock(x.next_visit)}` : ''}</p></div>
@@ -86,19 +99,22 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       <div className="visit-card-main"><h2>{x.patient_name}</h2>
         <p>{x.treatment}</p>
         {x.diagnosis && <p>Diagnosis: {x.diagnosis}</p>}
+        {x.checked_in_at && <p className={x.gps_captured ? 'visit-arrived' : 'visit-arrived no-gps'}><CheckCircle2 size={16}/> Checked in at {fmtClock(x.checked_in_at)}{!x.gps_captured && ', no GPS location'}</p>}
         {home && x.visit_address && isOpen(x) && <p className="visit-address"><MapPin size={16}/> {x.visit_address}</p>}</div>
       {isOpen(x) && <div className="visit-card-actions">
         {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call</a>}
         {home && x.visit_address && <a className="admin-mini" href={mapLink(x.visit_address)} target="_blank" rel="noreferrer"><MapPin size={16}/> Map</a>}
         {treatmentButton(x.patient_id, x.patient_name)}
-        {permissions.has('visits.complete') && new Date(x.scheduled_start) <= now && <button type="button" className="admin-mini primary" onClick={() => { setError(''); setClosing(x) }}><CheckCircle2 size={16}/> {word.done}</button>}
+        {home && !x.checked_in_at && fmtDay(x.scheduled_start) === fmtDay(now) && <button type="button" className="admin-mini primary" onClick={() => { setNotice(''); setArriving(x) }}><Camera size={16}/> Check in</button>}
+        {permissions.has('visits.complete') && new Date(x.scheduled_start) <= now && (!mustCheckIn || x.checked_in_at) && <button type="button" className="admin-mini primary" onClick={() => { setError(''); setClosing(x) }}><CheckCircle2 size={16}/> {word.done}</button>}
       </div>}
     </li>)}</ul>}
 
-    {!rows.length && <div className="desk-empty">{busy ? 'Loading…' : tab === 'patients' ? 'No patients are assigned to you yet.' : tab === 'history' ? `No ${word.many} in the last 90 days.` : `No ${word.many} ${tab === 'today' ? 'for you today' : 'planned yet'}.`}</div>}
+    {tab !== 'hours' && !rows.length && <div className="desk-empty">{busy ? 'Loading…' : tab === 'patients' ? 'No patients are assigned to you yet.' : tab === 'history' ? `No ${word.many} in the last 90 days.` : `No ${word.many} ${tab === 'today' ? 'for you today' : 'planned yet'}.`}</div>}
 
     {treating && <TreatmentSheet role={role} patientId={treating.id} patientName={treating.name} onClose={() => setTreating(null)}
       onSaved={async text => { setTreating(null); await load(); setNotice(text) }}/>}
+    {arriving && <CheckIn visit={arriving} onClose={() => setArriving(null)} onDone={arrived}/>}
     {closing && <Sheet title={`${word.done}?`} intro={`${closing.patient_name} · ${fmtDay(closing.scheduled_start)}, ${fmtClock(closing.scheduled_start)}. The session is added to the patient’s record.`} onClose={() => setClosing(null)} onSubmit={complete} busy={saving} error={error} submitLabel="Yes, completed"/>}
 
     {message && <div className="pf-backdrop"><div className="pf-modal" role="dialog" aria-label="WhatsApp message">
