@@ -168,6 +168,22 @@ select pg_temp.ok('second clinic is isolated', (select count(*) from public.pati
   and (select count(*) from public.staff_role_assignments) = 0 and (select count(*) from public.workspace_role_permissions) = 0);
 select pg_temp.ok('second clinic keeps default switches', exists (select 1 from jsonb_array_elements(public.team_overview()->'permissions') x where x->>'permission' = 'payments.record' and not (x->>'allowed')::boolean));
 
+-- An owner whose profile role is 'physiotherapist' (Owner B) has the full owner view and can use every owner action
+select pg_temp.ok('physiotherapist owner is the owner', (public.my_access()->>'is_owner')::boolean and not (public.my_access()->>'must_change_password')::boolean);
+select public.set_role_permission('receptionist', 'payments.record', true);
+select pg_temp.ok('physiotherapist owner can change a switch', exists (select 1 from jsonb_array_elements(public.team_overview()->'permissions') x where x->>'permission' = 'payments.record' and (x->>'allowed')::boolean));
+select pg_temp.denied('a normal booking cannot overlap', $q$insert into public.appointments (patient_id, therapist_id, scheduled_start, scheduled_end, visit_address, service_type) values ('00000000-0000-4000-8000-000000000109', '00000000-0000-4000-8000-000000000009', now(), now() + interval '30 min', 'Home', 'Exercise')$q$, 'CONFLICT');
+select pg_temp.denied('overlap needs a reason', $q$select public.owner_book_overlap(null, '00000000-0000-4000-8000-000000000109', '00000000-0000-4000-8000-000000000009', now(), now() + interval '30 min', 'home', 'Same place', 'Exercise', 'abc')$q$, 'reason');
+select pg_temp.denied('overlap stays in the own clinic', $q$select public.owner_book_overlap(null, '00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000009', now(), now() + interval '30 min', 'home', 'Same place', 'Exercise', 'Same family')$q$, 'patient');
+select pg_temp.denied('overlap cannot change a visit of another clinic', $q$select public.owner_book_overlap('00000000-0000-4000-8000-000000000204', '00000000-0000-4000-8000-000000000109', '00000000-0000-4000-8000-000000000009', now(), now() + interval '30 min', 'home', 'Same place', 'Exercise', 'Same family')$q$, 'not found');
+select public.owner_book_overlap(null, '00000000-0000-4000-8000-000000000109', '00000000-0000-4000-8000-000000000009', now(), now() + interval '30 min', 'clinic', 'Same place', 'Exercise', 'Same family');
+select pg_temp.ok('physiotherapist owner booked an overlap and the place is kept', (select count(*) from public.appointments where visit_type = 'clinic' and visit_address = 'Same place') = 1);
+select pg_temp.denied('one overlap does not open the next', $q$insert into public.appointments (patient_id, therapist_id, scheduled_start, scheduled_end, visit_address, service_type) values ('00000000-0000-4000-8000-000000000109', '00000000-0000-4000-8000-000000000009', now(), now() + interval '30 min', 'Home', 'Exercise')$q$, 'CONFLICT');
+select pg_temp.act_as('00000000-0000-4000-8000-000000000001');
+select pg_temp.denied('overlap still needs the matching role', $q$select public.owner_book_overlap(null, '00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000004', now(), now() + interval '30 min', 'clinic', 'Same place', 'Exercise', 'Same family')$q$, 'clinical therapist role');
+select pg_temp.act_as('00000000-0000-4000-8000-000000000002');
+select pg_temp.denied('reception cannot book an overlap', $q$select public.owner_book_overlap(null, '00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000004', now(), now() + interval '30 min', 'home', 'Same place', 'Exercise', 'Same family')$q$, 'owner');
+
 -- Deactivated staff lose access at once
 select pg_temp.act_as('00000000-0000-4000-8000-000000000001');
 select public.save_staff_member('00000000-0000-4000-8000-000000000004', 'Visiting Therapist', '', array['visiting_therapist'], false);

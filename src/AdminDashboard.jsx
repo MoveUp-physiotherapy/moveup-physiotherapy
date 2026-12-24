@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
 import TodayVisits from './TodayVisits'
 import TreatmentPicker from './TreatmentPicker'
+import ReasonDialog, { ruleMessage } from './ReasonDialog'
 import { useTableCards } from './lib/useTableCards'
 import PatientSearchSelect from './PatientSearchSelect'
 import TeamSettings from './TeamSettings'
@@ -129,6 +130,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const [aBusy, setABusy] = useState(false)
   const [aError, setAError] = useState('')
   const [aAck, setAAck] = useState(false)
+  const [overlapReason, setOverlapReason] = useState('')
+  const [reasonFor, setReasonFor] = useState(null)
   const [cForm, setCForm] = useState(null)
   const [cBusy, setCBusy] = useState(false)
   const [cError, setCError] = useState('')
@@ -257,7 +260,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     if(!rows.length) return {created:0,matched:0}
     const {data,error}=await supabase.from('appointments')
       .upsert(rows,{onConflict:'visit_schedule_id,scheduled_start',ignoreDuplicates:true}).select('id')
-    if(error) throw error
+    if(error) throw new Error(ruleMessage(error))
     return {created:data?.length||0,matched:rows.length}
   }
 
@@ -286,7 +289,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         .update({scheduled_start:start.toISOString(),scheduled_end:end.toISOString()})
         .eq('id',appointment.id)
         .eq('visit_schedule_id',schedule.id)
-      if(updateError) throw updateError
+      if(updateError) throw new Error(ruleMessage(updateError))
       updated++
     }
     return {updated,skippedPastToday}
@@ -574,11 +577,17 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     } catch (error) { setPayError(error.message || 'Could not save the payment.') }
     finally { setPayBusy(false) }
   }
-  async function markPayment(x, status) {
-    if (!window.confirm(status === 'void' ? 'Void this payment (entered by mistake)?' : 'Mark this payment as refunded?')) return
-    const { error } = await supabase.from('payments').update({ status }).eq('id', x.id)
-    if (error) { setNotice(`Could not update the payment: ${error.message}`); return }
-    setPayments(cur => cur.map(y => y.id === x.id ? { ...y, status } : y))
+  // Not the set_payment_refund / set_payment_void functions: they refuse practice owners whose role is 'physiotherapist'.
+  // On a refund the database adds the date, the person and the audit entry by itself.
+  async function markPayment(x, status, reason) {
+    const patch = status === 'void'
+      ? { status, notes: [x.notes, `Void reason: ${reason}`].filter(Boolean).join('\n') }
+      : { status, refund_reason: reason }
+    const { data, error } = await supabase.from('payments').update(patch).eq('id', x.id).eq('status', 'completed').select('*').maybeSingle()
+    if (!error && !data) throw new Error('This payment was already changed. Refresh the page to see it.')
+    if (error) throw error
+    setPayments(cur => cur.map(y => y.id === x.id ? { ...y, ...data } : y))
+    setNotice(status === 'void' ? '✓ Payment marked void.' : '✓ Payment marked refunded.')
   }
 
   const pipeline = useMemo(() => {
@@ -687,7 +696,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   }
 
   function openAppt(patientId, appt) {
-    setAError(''); setAAck(false)
+    setAError(''); setAAck(false); setOverlapReason('')
     if (appt) {
       const d = new Date(appt.scheduled_start), e = new Date(appt.scheduled_end)
       setAForm({ keep: ['patients', 'requests'].includes(activeTab), id: appt.id, patient_id: appt.patient_id, date: toDateInput(d), time: toTimeInput(d), duration: String(Math.round((e - d) / 60000)), therapist_id: appt.therapist_id || session.user.id, diagnosis: planFor(appt.patient_id)?.diagnosis || '', fixDiagnosis: false, service_type: appt.service_type, visit_type: appt.visit_type, visit_address: appt.visit_address })
@@ -708,6 +717,12 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     setAAck(false)
   }
 
+  function showOverlap(clash) {
+    const who = clash ? ` (${patientById.get(clash.patient_id)?.full_name || 'patient'}, ${fmtClock(clash.scheduled_start)})` : ''
+    setAError(`This therapist already has a visit at this time${who}. Choose another time, or write a reason below to book anyway.`)
+    setAAck(true)
+  }
+
   async function saveAppt(e) {
     e.preventDefault(); setAError('')
     const f = aForm
@@ -718,17 +733,22 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     const start = new Date(`${f.date}T${f.time}`)
     if (Number.isNaN(start.getTime())) { setAError('That date or time is not valid.'); return }
     const end = new Date(start.getTime() + Number(f.duration) * 60000)
-    const clash = appts.find(a => a.id !== f.id && isOpenStatus(a.status) && a.therapist_id === f.therapist_id && new Date(a.scheduled_start) < end && new Date(a.scheduled_end) > start)
-    if (clash && !aAck) { setAError(`This therapist already has a visit then (${patientById.get(clash.patient_id)?.full_name || 'patient'}, ${fmtClock(clash.scheduled_start)}). Press Save visit again to book anyway.`); setAAck(true); return }
+    // Same rule as the database: every visit except a cancelled one keeps the therapist's time.
+    const clash = appts.find(a => a.id !== f.id && a.status !== 'cancelled' && a.therapist_id === f.therapist_id && new Date(a.scheduled_start) < end && new Date(a.scheduled_end) > start)
+    if (clash && !aAck) { showOverlap(clash); return }
+    if (aAck && overlapReason.trim().length < 5) { setAError('Write a reason of at least 5 characters to book at the same time.'); return }
     setABusy(true)
     try {
       const isFirstWelcome = !f.id && f.keep
         && !sessions.some(item => item.patient_id === f.patient_id)
         && !appts.some(item => item.patient_id === f.patient_id && isOpenStatus(item.status))
       const row = { patient_id: f.patient_id, therapist_id: f.therapist_id, scheduled_start: start.toISOString(), scheduled_end: end.toISOString(), visit_type: f.visit_type, visit_address: f.visit_address.trim(), service_type: f.service_type }
-      const { error } = f.id
+      const { error } = aAck
+        ? await supabase.rpc('owner_book_overlap', { p_appointment_id: f.id, p_patient_id: row.patient_id, p_therapist_id: row.therapist_id, p_start: row.scheduled_start, p_end: row.scheduled_end, p_visit_type: row.visit_type, p_address: row.visit_address, p_treatment: row.service_type, p_reason: overlapReason.trim() })
+        : f.id
         ? await supabase.from('appointments').update({ ...row, updated_at: new Date().toISOString() }).eq('id', f.id)
         : await supabase.from('appointments').insert({ ...row, status: 'confirmed' })
+      if (error?.code === '23P01') { showOverlap(); return }
       if (error) throw error
       const diagnosisProblem = await saveDiagnosis(f.patient_id, f.diagnosis, f.fixDiagnosis)
       setAForm(null); if (!f.keep) { setActiveTab('appointments'); setSearch(''); setApptFilter('open') }
@@ -742,30 +762,38 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     finally { setABusy(false) }
   }
 
-  async function changeStatus(a, status) {
-    let reason = null
-    if (status === 'cancelled') { reason = window.prompt('Reason for cancelling (optional):'); if (reason === null) return }
-    if (status === 'no_show' && !window.confirm('Mark this visit as a no-show?')) return
+  async function changeStatus(a, status, reason = null) {
     setNotice('')
-    const patch = { status, updated_at: new Date().toISOString() }
-    if (status === 'cancelled') patch.cancellation_reason = (reason || '').trim() || null
     const shouldWelcomeFirstVisit = status === 'confirmed'
       && a.status !== 'confirmed'
       && !sessions.some(item => item.patient_id === a.patient_id)
       && !appts.some(item => item.id !== a.id && item.patient_id === a.patient_id && item.status === 'confirmed')
-    const { error } = await supabase.from('appointments').update(patch).eq('id', a.id)
-    if (error) { setNotice(`Could not update the visit: ${error.message}`); return }
-    setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...patch } : x))
+    const { data, error } = await supabase.rpc('set_appointment_status', { p_appointment_id: a.id, p_status: status, p_reason: reason })
+    if (error) {
+      if (reason) throw error
+      setNotice(`Could not update the visit: ${ruleMessage(error)}`); return
+    }
+    setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...data } : x))
+    if (status === 'cancelled') setNotice('✓ Visit cancelled.')
+    if (status === 'no_show') setNotice('✓ Visit marked as no-show.')
     if (status === 'confirmed') {
       setNotice('✓ Visit confirmed.')
       if (shouldWelcomeFirstVisit) {
         const patient = patientById.get(a.patient_id)
-        if (patient) openMsg(patient, 'firstVisit', { ...a, ...patch })
+        if (patient) openMsg(patient, 'firstVisit', { ...a, ...data })
       }
     }
   }
 
+  const notStarted = a => new Date(a.scheduled_start) > new Date()
+  function askNoShow(a) { setReasonFor({ kind: notStarted(a) ? 'early_no_show' : 'no_show', visit: a }) }
+  function reasonSubtitle({ visit, payment }) {
+    if (payment) return `${patientById.get(payment.patient_id)?.full_name || 'Patient'} · ${money(payment.amount)}, ${fmtDay(payment.payment_date)}`
+    return `${patientById.get(visit.patient_id)?.full_name || 'Patient'} · ${fmtDay(visit.scheduled_start)}, ${fmtClock(visit.scheduled_start)}`
+  }
+
   function openComplete(a) {
+    if (notStarted(a)) { setReasonFor({ kind: 'early_complete', visit: a }); return }
     setCError('')
     setCForm({ appt: a, charge: patientById.get(a.patient_id)?.default_session_fee ?? '', billing_status: 'billed' })
   }
@@ -780,7 +808,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         appointment_id: appt.id, patient_id: appt.patient_id, therapist_id: appt.therapist_id || session.user.id,
         session_date: appt.scheduled_start, session_charge: fee, billing_status
       })
-      if (error) throw new Error(error.code === '23505' ? 'This visit is already marked completed.' : error.message)
+      if (error) throw new Error(error.code === '23505' ? 'This visit is already marked completed.' : ruleMessage(error))
       const { error: upErr } = await supabase.from('appointments').update({ status: 'completed', updated_at: new Date().toISOString() }).eq('id', appt.id)
       if (upErr) throw upErr
       setCForm(null)
@@ -892,8 +920,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <td>{a.service_type}</td>
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
           <td>{a.visit_address}</td>
-          <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='completed'&&sr&&<small>₹{sr.session_charge??'—'} · {billingLabels[sr.billing_status]||sr.billing_status}</small>}{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
-          <td>{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'cancelled')}>Cancel</button><button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'no_show')}>No-show</button></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button></div>:'—'}</td>
+          <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='completed'&&sr&&<small>₹{sr.session_charge??'—'} · {billingLabels[sr.billing_status]||sr.billing_status}</small>}{(a.status==='cancelled'||a.status==='no_show')&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
+          <td>{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<button type="button" className="admin-mini danger" onClick={()=>setReasonFor({kind:'cancelled',visit:a})}>Cancel</button><button type="button" className="admin-mini danger" onClick={()=>askNoShow(a)}>No-show</button></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button></div>:'—'}</td>
         </tr>})}{!filteredAppts.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading visits…':'No visits here yet. Add new appointments from the Bookings tab.'}</td></tr>}</tbody>
       </table></div>}
 
@@ -978,7 +1006,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <td>{fmtDay(a.scheduled_start)}<small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
           <td>{a.service_type}<small>{a.visit_address}</small></td>
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
-          <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
+          <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{(a.status==='cancelled'||a.status==='no_show')&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
           <td>{sr?(sr.billing_status==='waived'?'Waived':money(sr.session_charge)):'—'}</td>
           <td className="no-print">{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button></div>:'—'}</td>
         </tr>})}{!prof.myAppts.length&&<tr><td colSpan="6" className="admin-empty">No visits yet. Add the appointment from the Bookings tab.</td></tr>}</tbody></table></div>
@@ -1020,7 +1048,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
 
       {activeTab==='payments'&&payView==='balances'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Patient</th><th>Charged</th><th>Paid</th><th>Balance due</th></tr></thead><tbody>{balanceRows.map(x=><tr key={x.id}><td><button type="button" className="linklike" onClick={()=>openProfile(x.id)}>{x.full_name}</button><small>{x.phone}</small></td><td>{money(x.charged)}</td><td>{money(x.paid)}</td><td><strong className={x.due>0?'due':''}>{x.due>0?money(x.due):x.due<0?`${money(-x.due)} advance`:'Settled'}</strong></td></tr>)}{!balanceRows.length&&<tr><td colSpan="4" className="admin-empty">Balances appear after a visit is completed or a payment is recorded.</td></tr>}</tbody></table></div>}
 
-      {activeTab==='payments'&&payView==='payments'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th><th>Action</th></tr></thead><tbody>{paymentRows.map(x=><tr key={x.id}><td>{fmtDay(x.payment_date)}</td><td><strong>{patientById.get(x.patient_id)?.full_name||'—'}</strong></td><td>{money(x.amount)}</td><td>{methodLabels[x.payment_method]||x.payment_method}</td><td>{x.transaction_reference||'—'}</td><td><span className={`admin-status ${x.status==='completed'?'completed':'cancelled'}`}>{x.status==='completed'?'Received':x.status==='refunded'?'Refunded':'Void'}</span></td><td>{x.status==='completed'?<div className="appt-actions"><button type="button" className="admin-mini danger" onClick={()=>markPayment(x,'refunded')}>Refund</button><button type="button" className="admin-mini danger" onClick={()=>markPayment(x,'void')}>Void</button></div>:'—'}</td></tr>)}{!paymentRows.length&&<tr><td colSpan="7" className="admin-empty">No payments recorded yet.</td></tr>}</tbody></table></div>}
+      {activeTab==='payments'&&payView==='payments'&&<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th><th>Action</th></tr></thead><tbody>{paymentRows.map(x=><tr key={x.id}><td>{fmtDay(x.payment_date)}</td><td><strong>{patientById.get(x.patient_id)?.full_name||'—'}</strong></td><td>{money(x.amount)}</td><td>{methodLabels[x.payment_method]||x.payment_method}</td><td>{x.transaction_reference||'—'}</td><td><span className={`admin-status ${x.status==='completed'?'completed':'cancelled'}`}>{x.status==='completed'?'Received':x.status==='refunded'?'Refunded':'Void'}</span>{x.status==='refunded'&&x.refund_reason&&<small>{x.refund_reason}</small>}</td><td>{x.status==='completed'?<div className="appt-actions"><button type="button" className="admin-mini danger" onClick={()=>setReasonFor({kind:'refunded',payment:x})}>Refund</button><button type="button" className="admin-mini danger" onClick={()=>setReasonFor({kind:'void',payment:x})}>Void</button></div>:'—'}</td></tr>)}{!paymentRows.length&&<tr><td colSpan="7" className="admin-empty">No payments recorded yet.</td></tr>}</tbody></table></div>}
 
       {activeTab==='payments'&&payView==='daily'&&<section className="daily-close-sheet">
         <div className="daily-close-heading">
@@ -1160,9 +1188,13 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <label className="pf-wide">Visit address<input required value={aForm.visit_address} onChange={e=>setA('visit_address',e.target.value)} placeholder="Where the visit will take place"/></label>
       </div>
       {aError&&<div className="admin-error"><AlertCircle size={16}/>{aError}</div>}
-      <div className="pf-actions"><button type="button" className="pf-cancel" onClick={closeAppt}>Cancel</button><button className="admin-primary" disabled={aBusy}>{aBusy?'Saving…':'Save visit'}</button></div>
+      {aAck&&<div className="pf-grid"><label className="pf-wide">Reason for booking at the same time<input required minLength={5} value={overlapReason} onChange={e=>setOverlapReason(e.target.value)} placeholder="e.g. both patients are in the same home"/></label></div>}
+      <div className="pf-actions"><button type="button" className="pf-cancel" onClick={closeAppt}>Cancel</button><button className="admin-primary" disabled={aBusy}>{aBusy?'Saving…':aAck?'Book anyway':'Save visit'}</button></div>
     </form></div>}
 
+    {reasonFor&&<ReasonDialog kind={reasonFor.kind} subtitle={reasonSubtitle(reasonFor)} onClose={()=>setReasonFor(null)}
+      onEdit={()=>{const visit=reasonFor.visit;setReasonFor(null);openAppt(null,visit)}}
+      onSubmit={reason=>reasonFor.payment?markPayment(reasonFor.payment,reasonFor.kind,reason):changeStatus(reasonFor.visit,reasonFor.kind,reason)}/>}
     {cForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!cBusy)setCForm(null)}}><form className="pf-modal" onSubmit={saveComplete}>
       <button type="button" className="pf-close" onClick={()=>!cBusy&&setCForm(null)} aria-label="Close"><X size={18}/></button>
       <h2>Mark visit completed</h2>
