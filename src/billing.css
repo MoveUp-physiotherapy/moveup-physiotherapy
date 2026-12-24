@@ -1,0 +1,69 @@
+/* Session counts, charges and the printed session report. */
+.progress-card{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin:0 0 18px;padding:18px 22px;border:1px solid #e3e8e1;border-radius:16px;background:#fff;color:#18322e}
+.progress-card>div:first-child{flex:1 1 280px;min-width:0}
+.progress-card h3{margin:0;font-size:18px}
+.progress-card p{margin:4px 0 0;color:#56695f;font-size:14px;line-height:1.45}
+.progress-card progress{appearance:none;display:block;width:100%;max-width:520px;height:8px;margin-top:12px;border:0;border-radius:8px;overflow:hidden;background:#e6ece6}
+.progress-card progress::-webkit-progress-bar{background:#e6ece6}
+.progress-card progress::-webkit-progress-value{border-radius:8px;background:#279b85}
+.progress-card progress::-moz-progress-bar{background:#279b85}
+.progress-card .appt-actions{min-width:0;margin:0}
+.admin-app .plan-remove{margin:14px 0 0;padding:10px 0;color:#9a3b2e;font-size:14px}
+.pf-grid label>small{color:#56695f;font-size:13px;font-weight:400}
+.month-table tfoot :is(th,td){padding:14px 16px;border-top:2px solid #d5dfd8;background:#f6f9f5;font-size:15px;font-weight:700;text-align:left}
+.admin-app .report-views{display:flex;width:fit-content;max-width:100%;margin:0 0 16px}
+.report-views button{white-space:nowrap}
+
+.report-options{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;margin:0 0 16px;color:#18322e;font-size:15px}
+.report-options label{display:inline-flex;align-items:center;gap:9px;min-height:44px;cursor:pointer}
+.report-options input{width:20px;height:20px;margin:0;accent-color:#17664f}
+.report-options p{margin:0;color:#56695f;font-size:14px}
+.session-report{max-width:860px;padding:34px 38px;border:1px solid #e3e8e1;border-radius:16px;background:#fff;color:#18322e;font-size:15px;line-height:1.45}
+.session-report p{margin:2px 0 0;color:#4a605a}
+.session-report header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;padding-bottom:18px;border-bottom:2px solid #173f38}
+.session-report header h2{margin:0;font-size:23px;line-height:1.2}
+.session-report header>div:last-child{text-align:right}
+.session-report header strong{font-size:17px}
+.session-report dl{margin:18px 0 0}
+.session-report dt{color:#56695f;font-size:13px}
+.session-report dd{margin:1px 0 0;font-weight:600;overflow-wrap:anywhere}
+.report-facts,.report-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 22px}
+.report-counts{padding:14px 18px;border-radius:12px;background:#f1f6f2}
+.report-counts dd{font-size:21px;font-variant-numeric:tabular-nums}
+.session-report h3{margin:26px 0 8px;font-size:16px}
+.report-scroll{overflow-x:auto}
+.session-report table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.session-report :is(th,td){padding:9px 10px;border-bottom:1px solid #e3e8e1;text-align:left;vertical-align:top}
+.session-report thead th{color:#56695f;font-size:13px;font-weight:600;white-space:nowrap}
+.session-report td small{display:block;color:#56695f;font-size:13px}
+.session-report td:nth-child(-n+2){white-space:nowrap}
+.session-report .num{text-align:right;white-space:nowrap}
+.session-report tfoot :is(th,td){border-bottom:0;font-weight:700}
+.session-report .report-note{margin-top:14px;font-size:13px}
+.session-report footer{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-top:54px;color:#56695f;font-size:13px}
+.report-sign{min-width:190px;padding-top:6px;border-top:1px solid #8b9c93;text-align:center}
+@media screen and (max-width:640px){
+  .session-report{padding:22px 16px}
+  .report-facts,.report-counts{grid-template-columns:1fr 1fr}
+  .session-report .report-scroll table{min-width:560px}
+  .session-report header>div:last-child{text-align:left}
+  .progress-card{padding:16px}
+  .progress-card .appt-actions{width:100%}
+  .progress-card .admin-mini{flex:1 1 auto;min-height:44px}
+}
+@media print{
+  .session-report{max-width:none;padding:0;border:0;font-size:10.5pt}
+  .report-scroll{overflow:visible}
+  .session-report :is(th,td){padding:5px 8px}
+  .session-report td small{display:inline;margin-left:7px}
+  .session-report tfoot{display:table-row-group} /* the total once, not on every page */
+  .session-report h3{margin-top:18px}
+  .session-report footer{margin-top:34px}
+  .session-report :is(tr,dl,footer){break-inside:avoid}
+  .session-report h3{break-after:avoid}
+  .report-counts{border:1px solid #d5dfd8;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media screen and (min-width:1101px){
+  .desk .admin-table :is(th,td){padding-inline:11px}
+  .desk .admin-table .appt-actions{min-width:0}
+}

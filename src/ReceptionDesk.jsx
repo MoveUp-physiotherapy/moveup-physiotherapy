@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ClipboardList, Plus, Search, Users } from 'lucide-react'
 import DeskShell, { Sheet } from './DeskShell'
 import PatientSearchSelect from './PatientSearchSelect'
-import { durationOptions, methodLabels, referralOptions } from './AdminDashboard'
+import { durationOptions } from './AdminDashboard'
+import { methodLabels, money, patientNo, referralChoices, referralName, referralText } from './lib/billing'
 import { treatmentsFor } from './lib/treatments'
 import { supabase } from './lib/supabase'
 import { matchesSearch } from './lib/search'
@@ -12,7 +13,7 @@ import { dayStart, fmtClock, fmtDay, toDateInput, toTimeInput } from './lib/date
 const ranges = { today: ['Today', 0, 1], tomorrow: ['Tomorrow', 1, 2], week: ['Next 7 days', 0, 7], month: ['Next 30 days', 0, 30], past: ['Last 30 days', -30, 0] }
 const statusLabels = { requested: 'Requested', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const isOpen = visit => visit.status === 'requested' || visit.status === 'confirmed'
-const nothing = { appointments: [], patients: [], therapists: [], bookings: [] }
+const nothing = { clinic_session_fee: null, appointments: [], patients: [], therapists: [], bookings: [] }
 const patientFields = ['full_name', 'phone', 'address', 'date_of_birth', 'referral_source', 'referral_source_other', 'referring_doctor', 'default_session_fee']
 
 export default function ReceptionDesk({ access, role, permissions, reloadAccess, onSignOut, onSwitchRole }) {
@@ -64,8 +65,8 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
   const chooseType = type => setForm(f => ({ ...f, visit_type: type, address: addressFor(type, f.patient_id), therapist_id: pickTherapist(type, f.therapist_id) }))
   const openPatient = (patient, booking) => open({
     kind: 'patient', id: patient?.id || null, booking_id: booking?.id || null,
-    ...Object.fromEntries(patientFields.map(key => [key, patient?.[key] ?? ''])),
-    ...(booking ? { full_name: booking.patient_name, phone: booking.phone, address: booking.area, referral_source: 'Google / online' } : {})
+    ...Object.fromEntries(patientFields.map(key => [key, patient?.[key] ?? ''])), referral_source: referralName(patient?.referral_source),
+    ...(booking ? { full_name: booking.patient_name, phone: booking.phone, address: booking.area, referral_source: 'Website' } : {})
   })
 
   function saveVisit() {
@@ -84,7 +85,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
   }
 
   const visits = data.appointments.filter(x => (!therapist || x.therapist_id === therapist) && matchesSearch(search, x.patient_name, x.phone, x.therapist_name, x.treatment, x.visit_address))
-  const patients = data.patients.filter(x => matchesSearch(search, x.full_name, x.phone, x.address))
+  const patients = data.patients.filter(x => matchesSearch(search, x.full_name, patientNo(x), x.phone, x.address))
   const tabs = [
     { key: 'appointments', label: 'Appointments', Icon: CalendarDays },
     ...(can('bookings.manage') ? [{ key: 'bookings', label: 'Bookings', Icon: ClipboardList, count: data.bookings.filter(x => x.status === 'pending').length }] : []),
@@ -137,18 +138,19 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     </table></div>}
 
     {active === 'patients' && <div className="admin-table-wrap"><table className="admin-table">
-      <thead><tr><th>Patient</th><th>Address</th><th>Found us through</th><th>Assigned therapist</th><th>Session fee</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Patient</th><th>Address</th><th>Found through</th><th>Therapist</th><th>Sessions and fee</th>{can('balances.view') && <th>Balance due</th>}<th>Actions</th></tr></thead>
       <tbody>{patients.map(x => <tr key={x.id}>
-        <td><strong>{x.full_name}</strong><small><a href={`tel:${x.phone}`}>{x.phone}</a></small></td><td>{x.address || '—'}</td>
-        <td>{(x.referral_source === 'Other' ? x.referral_source_other : x.referral_source) || '—'}{x.referring_doctor && <small>{x.referring_doctor}</small>}</td>
+        <td><strong>{x.full_name}</strong><small>{patientNo(x)} · <a href={`tel:${x.phone}`}>{x.phone}</a></small></td><td>{x.address || '—'}</td>
+        <td>{referralText(x) || '—'}{x.referring_doctor && <small>{x.referring_doctor}</small>}</td>
         <td>{data.therapists.find(t => t.id === x.assigned_therapist)?.full_name || '—'}</td>
-        <td>{x.default_session_fee == null ? '—' : `₹${Number(x.default_session_fee).toLocaleString('en-IN')}`}</td>
+        <td>{x.sessions_planned ? `${x.sessions_done} of ${x.sessions_planned} done` : `${x.sessions_done} done`}<small>{x.default_session_fee != null ? `${money(x.default_session_fee)} each` : data.clinic_session_fee ? `${money(data.clinic_session_fee)} each, usual fee` : 'Fee not set'}</small></td>
+        {can('balances.view') && <td>{x.balance > 0 ? <strong className="due">{money(x.balance)}</strong> : x.balance < 0 ? `${money(-x.balance)} advance` : 'Nothing due'}</td>}
         <td>{can('patients.manage') || can('payments.record') || can('appointments.create') ? <div className="appt-actions">
           {can('appointments.create') && <button type="button" className="admin-mini" onClick={() => { openVisit(null); choosePatient(x.id) }}>Add appointment</button>}
           {can('patients.manage') && <button type="button" className="admin-mini" onClick={() => openPatient(x)}>Edit</button>}
           {can('payments.record') && <button type="button" className="admin-mini" onClick={() => open({ kind: 'payment', patient: x, amount: '', method: 'upi', reference: '' })}>Record payment</button>}
         </div> : '—'}</td>
-      </tr>)}{!patients.length && <tr><td colSpan="6" className="admin-empty">{busy ? 'Loading patients…' : search ? 'No matching patient.' : 'No patients yet.'}</td></tr>}</tbody>
+      </tr>)}{!patients.length && <tr><td colSpan="7" className="admin-empty">{busy ? 'Loading patients…' : search ? 'No matching patient.' : 'No patients yet.'}</td></tr>}</tbody>
     </table></div>}
 
     {form?.kind === 'visit' && <Sheet title={form.id ? 'Reschedule or edit appointment' : 'Add appointment'} onClose={() => setForm(null)} onSubmit={saveVisit} busy={saving} error={error} submitLabel="Save appointment"><div className="pf-grid">
@@ -166,10 +168,10 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
       <label>Full name<input required minLength={2} maxLength={100} value={form.full_name} onChange={e => set('full_name', e.target.value)}/></label>
       <label>Phone number<input required type="tel" maxLength={20} value={form.phone} onChange={e => set('phone', e.target.value)}/></label>
       <label className="pf-wide">Address<input required value={form.address} onChange={e => set('address', e.target.value)}/></label>
-      <label>How did they find the clinic?<select required value={form.referral_source} onChange={e => set('referral_source', e.target.value)}><option value="">Choose one</option>{referralOptions.map(x => <option key={x}>{x}</option>)}</select></label>
-      <label>Referring doctor<input required={form.referral_source === 'Doctor'} value={form.referring_doctor} onChange={e => set('referring_doctor', e.target.value)} placeholder={form.referral_source === 'Doctor' ? 'Doctor’s name' : 'If any'}/></label>
+      <label>How did they find the clinic?<select required value={form.referral_source} onChange={e => set('referral_source', e.target.value)}><option value="">Choose one</option>{referralChoices(form.referral_source).map(x => <option key={x}>{x}</option>)}</select></label>
+      <label>{form.referral_source === 'Hospital referral' ? 'Hospital or doctor name' : 'Referring doctor'}<input required={form.referral_source === 'Doctor referral'} value={form.referring_doctor} onChange={e => set('referring_doctor', e.target.value)} placeholder={form.referral_source === 'Doctor referral' ? 'Doctor’s name' : 'If any'}/></label>
       {form.referral_source === 'Other' && <label className="pf-wide">Describe the source<input required value={form.referral_source_other} onChange={e => set('referral_source_other', e.target.value)}/></label>}
-      <label>Session fee (₹)<input required type="number" min="0" inputMode="numeric" value={form.default_session_fee} onChange={e => set('default_session_fee', e.target.value)}/></label>
+      <label>Fee for one session (₹)<input required={!data.clinic_session_fee} type="number" min="0" inputMode="numeric" value={form.default_session_fee} onChange={e => set('default_session_fee', e.target.value)} placeholder={data.clinic_session_fee ? String(data.clinic_session_fee) : ''}/>{data.clinic_session_fee && <small>Leave empty for the usual fee of {money(data.clinic_session_fee)}.</small>}</label>
       <label>Date of birth (optional)<input type="date" max={toDateInput(new Date())} value={form.date_of_birth} onChange={e => set('date_of_birth', e.target.value)}/></label>
     </div></Sheet>}
 
