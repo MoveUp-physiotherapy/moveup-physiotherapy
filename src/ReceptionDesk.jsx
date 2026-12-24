@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ClipboardList, Plus, Search, Users } from 'lucide-react'
 import DeskShell, { Sheet } from './DeskShell'
 import PatientSearchSelect from './PatientSearchSelect'
-import { durationOptions, methodLabels, referralOptions, serviceOptions } from './AdminDashboard'
+import { durationOptions, methodLabels, referralOptions } from './AdminDashboard'
+import { treatmentsFor } from './lib/treatments'
 import { supabase } from './lib/supabase'
 import { matchesSearch } from './lib/search'
 import { CLINIC_ADDRESS, visitTypeLabels } from './lib/roles'
@@ -57,7 +58,9 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     const start = new Date(visit.scheduled_start)
     open({ kind: 'visit', id: visit.id, patient_id: visit.patient_id, date: toDateInput(start), time: toTimeInput(start), duration: String(Math.round((new Date(visit.scheduled_end) - start) / 60000)), visit_type: visit.visit_type, therapist_id: visit.therapist_id || '', treatment: visit.treatment, address: visit.visit_address })
   }
-  const choosePatient = id => setForm(f => ({ ...f, patient_id: id, address: addressFor(f.visit_type, id), therapist_id: pickTherapist(f.visit_type, patientById.get(id)?.assigned_therapist) || f.therapist_id }))
+  // Reception does not see the diagnosis. A new patient starts with an assessment, and a follow-up repeats the last treatment.
+  const treatmentFor = id => patientById.get(id)?.last_treatment || treatmentsFor('')[0]
+  const choosePatient = id => setForm(f => ({ ...f, patient_id: id, treatment: treatmentFor(id), address: addressFor(f.visit_type, id), therapist_id: pickTherapist(f.visit_type, patientById.get(id)?.assigned_therapist) || f.therapist_id }))
   const chooseType = type => setForm(f => ({ ...f, visit_type: type, address: addressFor(type, f.patient_id), therapist_id: pickTherapist(type, f.therapist_id) }))
   const openPatient = (patient, booking) => open({
     kind: 'patient', id: patient?.id || null, booking_id: booking?.id || null,
@@ -155,7 +158,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
       <label>Length<select value={form.duration} onChange={e => set('duration', e.target.value)}>{[...new Set([...durationOptions, Number(form.duration)])].sort((a, b) => a - b).map(m => <option key={m} value={m}>{m} minutes</option>)}</select></label>
       <label>Visit at<select value={form.visit_type} onChange={e => chooseType(e.target.value)}>{Object.entries(visitTypeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label className="pf-wide">Therapist<select required value={form.therapist_id} onChange={e => set('therapist_id', e.target.value)}><option value="">Choose a therapist</option>{therapistsFor(form.visit_type).map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
-      <label className="pf-wide">Treatment<select required value={form.treatment} onChange={e => set('treatment', e.target.value)}><option value="">Choose a treatment</option>{[...new Set([...serviceOptions, form.treatment].filter(Boolean))].map(x => <option key={x}>{x}</option>)}</select></label>
+      <label className="pf-wide">Treatment<select required value={form.treatment} onChange={e => set('treatment', e.target.value)}><option value="">Choose the patient first</option>{form.patient_id && [...new Set([...treatmentsFor(''), patientById.get(form.patient_id)?.last_treatment, form.treatment].filter(Boolean))].map(x => <option key={x}>{x}</option>)}</select></label>
       {form.visit_type === 'home' && <label className="pf-wide">Visit address<input required minLength={3} value={form.address} onChange={e => set('address', e.target.value)}/></label>}
     </div></Sheet>}
 

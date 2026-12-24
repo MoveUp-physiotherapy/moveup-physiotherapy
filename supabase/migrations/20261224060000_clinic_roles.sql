@@ -400,7 +400,9 @@ begin
     'patients', (select coalesce(jsonb_agg(jsonb_build_object(
         'id', pt.id, 'full_name', pt.full_name, 'phone', pt.phone, 'address', pt.address, 'date_of_birth', pt.date_of_birth,
         'referral_source', pt.referral_source, 'referral_source_other', pt.referral_source_other, 'referring_doctor', pt.referring_doctor,
-        'default_session_fee', pt.default_session_fee, 'assigned_therapist', pt.assigned_therapist
+        'default_session_fee', pt.default_session_fee, 'assigned_therapist', pt.assigned_therapist,
+        'last_treatment', (select a.service_type from public.appointments a where a.patient_id = pt.id and a.workspace_id = v_workspace
+          and a.status not in ('cancelled', 'no_show') order by a.scheduled_start desc limit 1)
       ) order by pt.full_name), '[]')
       from public.patients pt where pt.workspace_id = v_workspace),
     'therapists', (select coalesce(jsonb_agg(jsonb_build_object(
@@ -473,7 +475,7 @@ begin
   end if;
   if p_therapist_id is null then raise exception 'Choose a therapist.' using errcode = '22023'; end if;
   if p_end is null or p_start is null or p_end <= p_start then raise exception 'Choose a date and time.' using errcode = '22023'; end if;
-  if length(trim(coalesce(p_treatment, ''))) not between 2 and 200 then raise exception 'Choose the treatment.' using errcode = '22023'; end if;
+  if length(trim(coalesce(p_treatment, ''))) not between 2 and 600 then raise exception 'Choose the treatment.' using errcode = '22023'; end if;
   if length(trim(coalesce(p_address, ''))) not between 3 and 500 then raise exception 'Enter the visit address.' using errcode = '22023'; end if;
   if v_id is null then
     insert into public.appointments (workspace_id, patient_id, therapist_id, scheduled_start, scheduled_end, visit_type, visit_address, service_type, status)
