@@ -92,6 +92,10 @@ const waTemplates = {
     en: 'Hello {name}, thank you for choosing MoveUp Physiotherapy for your treatment. Your recovery matters to us. Please call us anytime for any health-related concern. 🙏',
     hi: 'नमस्ते {name} जी, आपके उपचार के लिए MoveUp Physiotherapy को चुनने के लिए धन्यवाद। आपकी रिकवरी हमारे लिए महत्वपूर्ण है। स्वास्थ्य से जुड़ी किसी भी समस्या के लिए आप कभी भी हमें कॉल कर सकते हैं। 🙏',
     gu: 'નમસ્તે {name}, તમારી સારવાર માટે MoveUp Physiotherapy ને પસંદ કરવા બદલ આભાર. તમારી રિકવરી અમારા માટે મહત્વની છે. સ્વાસ્થ્ય સંબંધિત કોઈપણ સમસ્યા માટે તમે ગમે ત્યારે અમને કૉલ કરી શકો છો. 🙏' },
+  sessionDone: { label: 'Session completed',
+    en: 'Hello {name}, {when} your {number} physiotherapy session with {therapist} was completed.\n\nIf you have any pain or questions, please contact us anytime. You can reply here or call us.\n\n– Team MoveUp Physiotherapy',
+    hi: 'नमस्ते {name} जी, {when} {therapist} के साथ आपका फिजियोथेरेपी सेशन नंबर {number} पूरा हुआ।\n\nकोई दर्द या सवाल हो तो कृपया हमसे कभी भी संपर्क करें। आप यहाँ जवाब दे सकते हैं या हमें कॉल कर सकते हैं।\n\n– Team MoveUp Physiotherapy',
+    gu: 'નમસ્તે {name}, {when} {therapist} સાથે તમારું ફિઝિયોથેરાપી સેશન નંબર {number} પૂર્ણ થયું.\n\nકોઈ દુખાવો કે પ્રશ્ન હોય તો કૃપા કરીને ગમે ત્યારે અમારો સંપર્ક કરો. તમે અહીં જવાબ આપી શકો છો અથવા અમને કૉલ કરી શકો છો.\n\n– Team MoveUp Physiotherapy' },
   followup: { label: 'Follow-up check-in',
     en: 'Hello {name}, this is MoveUp Physiotherapy. How are you feeling after your recent session? Please tell us if you have any pain or questions. We are here to help.',
     hi: 'नमस्ते {name} जी, MoveUp Physiotherapy की ओर से। आपके पिछले सेशन के बाद आप कैसा महसूस कर रहे हैं? कोई दर्द या सवाल हो तो हमें ज़रूर बताएं। हम आपकी मदद के लिए यहाँ हैं।',
@@ -106,7 +110,20 @@ const waTemplates = {
     gu: 'પ્રિય {name}, તમને અને તમારા પરિવારને તહેવારની હાર્દિક શુભેચ્છાઓ. તમે હંમેશાં સ્વસ્થ અને ખુશ રહો. – ટીમ MoveUp Physiotherapy' }
 }
 const langLabels = { en: 'English', hi: 'हिन्दी', gu: 'ગુજરાતી' }
-const waText = (kind, lang, name, appointment = null, therapistName = '') => {
+const ordinal = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`
+const sessionDayText = (date, lang, locale) => {
+  const day = date.toLocaleDateString(locale, { day: 'numeric', month: 'long' })
+  const isToday = toDateInput(date) === toDateInput(new Date())
+  if (lang === 'hi') return isToday ? `आज, ${day} को` : `${day} को`
+  if (lang === 'gu') return isToday ? `આજે, ${day}ના રોજ` : `${day}ના રોજ`
+  return isToday ? `today, ${day},` : `on ${day},`
+}
+// The patient's message language is remembered on this device only. Nothing is stored in the database.
+const WA_LANG_KEY = 'moveup-wa-lang'
+const readWaLangs = () => { try { return JSON.parse(localStorage.getItem(WA_LANG_KEY)) || {} } catch { return {} } }
+const savedWaLang = patientId => { const lang = readWaLangs()[patientId]; return langLabels[lang] ? lang : 'en' }
+const saveWaLang = (patientId, lang) => { try { localStorage.setItem(WA_LANG_KEY, JSON.stringify({ ...readWaLangs(), [patientId]: lang })) } catch { /* storage blocked: the choice lasts for this message only */ } }
+const waText = (kind, lang, name, appointment = null, therapistName = '', sessionNumber = null) => {
   const locale = { en: 'en-IN', hi: 'hi-IN', gu: 'gu-IN' }[lang] || 'en-IN'
   const scheduledAt = appointment?.scheduled_start ? new Date(appointment.scheduled_start) : null
   const fallback = {
@@ -118,9 +135,11 @@ const waText = (kind, lang, name, appointment = null, therapistName = '') => {
     name: name || 'there',
     date: scheduledAt ? scheduledAt.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : fallback.date,
     time: scheduledAt ? scheduledAt.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) : fallback.time,
-    therapist: therapistName || fallback.therapist
+    therapist: therapistName || fallback.therapist,
+    when: scheduledAt ? sessionDayText(scheduledAt, lang, locale) : '',
+    number: sessionNumber ? (lang === 'en' ? ordinal(sessionNumber) : String(sessionNumber)) : ''
   }
-  return waTemplates[kind][lang].replace(/\{(name|date|time|therapist)\}/g, (_, key) => values[key])
+  return waTemplates[kind][lang].replace(/\{(name|date|time|therapist|when|number)\}/g, (_, key) => values[key])
 }
 const waLink = (phone, text) => { let d = String(phone || '').replace(/\D/g, ''); if (d.startsWith('0')) d = d.slice(1); if (d.length === 10) d = '91' + d; return `https://wa.me/${d}?text=${encodeURIComponent(text)}` }
 const STAGE_DAYS = 21
@@ -326,7 +345,7 @@ export default function AdminDashboard() {
         supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500),
         supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000),
         supabase.from('session_records').select('id, appointment_id, patient_id, therapist_id, session_date, session_charge, billing_status').limit(3000),
-        supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true),
+        supabase.from('profiles').select('id, full_name, greeting_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true),
         supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000),
         supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000),
         supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000)
@@ -440,12 +459,26 @@ export default function AdminDashboard() {
   }
   function openMsg(pt, kind = 'thanks', appointment = null) {
     const therapistName = appointment?.therapist_id ? (staffById.get(appointment.therapist_id)?.full_name || '') : ''
-    setMsg({ pt, kind, lang: 'en', appointment, therapistName, text: waText(kind, 'en', pt.full_name, appointment, therapistName) })
+    const lang = savedWaLang(pt.id)
+    setMsg({ pt, kind, lang, appointment, therapistName, text: waText(kind, lang, pt.full_name, appointment, therapistName) })
+  }
+  async function openSessionMsg(appt) {
+    const pt = patientById.get(appt.patient_id)
+    if (!pt) return
+    // Counted on the server, because the loaded list is limited and may not hold every session.
+    const { count, error } = await supabase.from('session_records').select('id', { count: 'exact', head: true })
+      .eq('patient_id', pt.id).lte('session_date', appt.scheduled_start)
+    if (error || !count) { setNotice('Could not count the sessions for the WhatsApp message. Please use the WhatsApp button on the completed visit to try again.'); return }
+    const therapist = staffById.get(appt.therapist_id || session.user.id)
+    const therapistName = therapist?.greeting_name || therapist?.full_name || ''
+    const lang = savedWaLang(pt.id)
+    setMsg({ pt, kind: 'sessionDone', lang, appointment: appt, therapistName, sessionNumber: count, text: waText('sessionDone', lang, pt.full_name, appt, therapistName, count) })
   }
   function setMsgField(key, value) {
+    if (key === 'lang') saveWaLang(msg.pt.id, value)
     setMsg(m => {
       const n = { ...m, [key]: value }
-      if (key !== 'text') n.text = waText(n.kind, n.lang, m.pt.full_name, m.appointment, m.therapistName)
+      if (key !== 'text') n.text = waText(n.kind, n.lang, m.pt.full_name, m.appointment, m.therapistName, m.sessionNumber)
       return n
     })
   }
@@ -962,6 +995,7 @@ export default function AdminDashboard() {
       setCForm(null)
       await loadData()
       setNotice('✓ Visit marked completed.')
+      await openSessionMsg(appt)
     } catch (error) { setCError(error.message || 'Could not complete the visit.') }
     finally { setCBusy(false) }
   }
@@ -1072,7 +1106,7 @@ export default function AdminDashboard() {
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
           <td>{a.visit_address}</td>
           <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='completed'&&sr&&<small>₹{sr.session_charge??'—'} · {billingLabels[sr.billing_status]||sr.billing_status}</small>}{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
-          <td>{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'cancelled')}>Cancel</button><button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'no_show')}>No-show</button></div>:'—'}</td>
+          <td>{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'cancelled')}>Cancel</button><button type="button" className="admin-mini danger" onClick={()=>changeStatus(a,'no_show')}>No-show</button></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button></div>:'—'}</td>
         </tr>})}{!filteredAppts.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading visits…':'No visits here yet. Add new appointments from the Bookings tab.'}</td></tr>}</tbody>
       </table></div>}
 
@@ -1158,7 +1192,7 @@ export default function AdminDashboard() {
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
           <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='cancelled'&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
           <td>{sr?(sr.billing_status==='waived'?'Waived':money(sr.session_charge)):'—'}</td>
-          <td className="no-print">{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button></div>:'—'}</td>
+          <td className="no-print">{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className="admin-mini primary" onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button></div>:'—'}</td>
         </tr>})}{!prof.myAppts.length&&<tr><td colSpan="6" className="admin-empty">No visits yet. Add the appointment from the Bookings tab.</td></tr>}</tbody></table></div>
       </div>}
 
@@ -1363,9 +1397,9 @@ export default function AdminDashboard() {
       <button type="button" className="pf-close" onClick={()=>setMsg(null)} aria-label="Close"><X size={18}/></button>
       <h2>WhatsApp message</h2><p className="pf-sub">To {msg.pt.full_name} · {msg.pt.phone}</p>
       <div className="pf-grid">
-        <label>Message<select value={msg.kind} onChange={e=>setMsgField('kind',e.target.value)}>{Object.entries(waTemplates).filter(([k])=>k!=='firstVisit'||msg.appointment).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label>
+        <label>Message<select value={msg.kind} onChange={e=>setMsgField('kind',e.target.value)}>{Object.entries(waTemplates).filter(([k])=>k==='sessionDone'?msg.sessionNumber:k!=='firstVisit'||(msg.appointment&&!msg.sessionNumber)).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label>
         <label>Language<select value={msg.lang} onChange={e=>setMsgField('lang',e.target.value)}>{Object.entries(langLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-        <label className="pf-wide">Text (you can edit it)<textarea rows={6} value={msg.text} onChange={e=>setMsgField('text',e.target.value)}/></label>
+        <label className="pf-wide">Text (you can edit it)<textarea rows={10} value={msg.text} onChange={e=>setMsgField('text',e.target.value)}/></label>
       </div>
       <p className="pf-sub">This opens WhatsApp with the text ready. You press Send. Only message patients who agreed to WhatsApp contact.</p>
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={()=>setMsg(null)}>Close</button><a className="admin-primary pf-link" href={waLink(msg.pt.phone,msg.text)} target="_blank" rel="noreferrer">Open WhatsApp</a></div>
