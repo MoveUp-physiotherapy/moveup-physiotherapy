@@ -39,7 +39,7 @@ export default function TodayVisits({ appts, patientById, busy, onOpenProfile, o
         <div className="today-card-actions">
           {completed ? <span className="today-card-done"><CheckCircle2 size={17}/> Completed</span> : <>
             {phone && <a className="admin-mini" href={`tel:${phone}`} aria-label={`Call ${patient.full_name}`}><Phone size={15}/> Call</a>}
-            {visit.visit_address && <a className="admin-mini" href={mapLink(visit.visit_address)} target="_blank" rel="noreferrer" aria-label={`Open map for ${patient?.full_name || 'this visit'}`}><MapPin size={15}/> Map</a>}
+            {visit.visit_address && visit.visit_type !== 'clinic' && <a className="admin-mini" href={mapLink(visit.visit_address)} target="_blank" rel="noreferrer" aria-label={`Open map for ${patient?.full_name || 'this visit'}`}><MapPin size={15}/> Map</a>}
             {new Date(visit.scheduled_start) <= now && <button type="button" className="admin-mini primary" onClick={() => onComplete(visit)}>Mark completed</button>}
           </>}
         </div>

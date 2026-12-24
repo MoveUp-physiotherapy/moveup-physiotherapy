@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import AdminDashboard from './AdminDashboard'
+import Portal from './Portal'
 import LegalPage from './LegalPages'
 import moveupLogo from './moveup-logo.png'
 import {
@@ -146,7 +146,7 @@ export default function App() {
   const finderResult = finderChoices.find(item => item.id === finderChoice)
   const faqDescription = 'Answers to the questions people commonly ask before arranging physiotherapy at home.'
 
-  if (hash === '#admin') return <AdminDashboard />
+  if (hash === '#admin') return <Portal/>
   if (hash === '#privacy') return <LegalPage kind="privacy" />
   if (hash === '#terms') return <LegalPage kind="terms" />
 

@@ -1,5 +1,5 @@
+import { handleStaffRequest } from "./staff-api.js";
 import { bookingChoices } from "./src/lib/treatments.js";
-
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -13,6 +13,11 @@ const json = (data, status = 200) =>
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Staff logins, used by the owner's Team page
+    if (url.pathname === "/api/staff" || url.pathname.startsWith("/api/staff/")) {
+      return handleStaffRequest(request, env);
+    }
 
     // Booking API
     if (url.pathname === "/api/bookings") {
