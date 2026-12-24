@@ -1,0 +1,54 @@
+/* Attendance, home-visit check-in and the owner's notifications. */
+.clock{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;max-width:760px;margin:0 0 20px;padding:20px;border:1px solid #e3e8e1;border-radius:16px;background:#fff;color:#18322e}
+.clock.is-in{border-color:#8dbdaf;background:#eaf4ef}
+.clock strong{font-size:19px}
+.clock p{margin:4px 0 0;color:#4a605a;font-size:15px}
+.clock .admin-primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;flex:0 1 200px;width:auto;min-height:56px;margin:0;font-size:17px}
+.desk .admin-notice,.activity .admin-notice{max-width:760px}
+
+.period{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:0 0 16px}
+.period-kinds,.activity-views{display:inline-flex;padding:4px;border-radius:12px;background:#e6ece6}
+.period-kinds button,.activity-views button{min-height:40px;padding:6px 16px;border:0;border-radius:9px;background:none;color:#3f554d;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.period-kinds button[aria-pressed=true],.activity-views button[aria-pressed=true]{background:#fff;color:#173f38}
+.activity-views{margin:0 18px 16px 0;vertical-align:top}
+.activity-views+.period{display:inline-flex}
+.period-move{display:flex;align-items:center;gap:6px}
+.period-move strong{min-width:172px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums}
+.period-move button{display:grid;place-items:center;width:44px;height:44px;border:1px solid #d5dfd8;border-radius:11px;background:#fff;color:#173f38;cursor:pointer}
+.period-move button:disabled{opacity:.4;cursor:default}
+.activity-person{margin:0 0 30px}
+.activity-person .team-head{margin-bottom:10px}
+
+.check-in-view{position:relative;display:grid;place-items:center;height:min(46vh,380px);margin:0 0 12px;overflow:hidden;border-radius:14px;background:#13231f;color:#fff}
+.check-in-view :is(video,img){width:100%;height:100%;object-fit:contain}
+.check-in-wait{position:absolute;margin:0;padding:20px;text-align:center;line-height:1.5}
+.check-in-problem{max-width:380px;padding:20px;text-align:center}
+.check-in-problem p{margin:8px 0 14px;line-height:1.5}
+.check-in-flip{position:absolute;right:12px;bottom:12px;display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;background:rgba(19,35,31,.72);color:#fff;cursor:pointer}
+.check-in-place{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:11px 14px;border-radius:12px;background:#f1f5f1;color:#3f554d;font-size:15px;line-height:1.4}
+.check-in-place svg{flex:none}
+.check-in-place span{flex:1}
+.check-in-place.is-ok{background:#e3f1ec;color:#17564a}
+.check-in-place.is-problem{background:#fdf3dc;color:#6b4a00}
+.check-in-buttons{display:flex;gap:10px}
+.check-in-buttons :is(.admin-mini,.admin-primary){display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:1 1 0;width:auto;min-height:54px;margin:0;font-size:16px}
+.check-in-buttons .admin-primary{flex-grow:1.6}
+.check-in-buttons .admin-primary:disabled{opacity:.55}
+.check-in-note{margin:10px 0 0;padding-bottom:max(16px,env(safe-area-inset-bottom));color:#56695f;font-size:14px;line-height:1.45}
+.visit-arrived{display:flex;align-items:center;gap:6px;color:#17564a!important;font-weight:600}
+.visit-arrived.no-gps{color:#7d5200!important}
+
+.admin-top-actions{display:flex;align-items:center;gap:10px}
+.bell{position:relative}
+.bell-button{position:relative;display:grid;place-items:center;width:46px;height:46px;border:1px solid #d5dfd8;border-radius:12px;background:#fff;color:#173f38;cursor:pointer}
+.bell-button b{position:absolute;top:-6px;right:-6px;min-width:21px;padding:0 5px;border-radius:11px;background:#a63f2e;color:#fff;font-size:12px;line-height:21px}
+.bell-list{position:absolute;z-index:30;top:54px;right:0;width:min(370px,calc(100vw - 32px));max-height:min(480px,70vh);overflow-y:auto;border:1px solid #d5dfd8;border-radius:14px;background:#fff;color:#18322e;box-shadow:0 14px 34px rgba(24,50,46,.16)}
+.bell-list header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 10px}
+.bell-list>p{margin:0;padding:4px 16px 18px;color:#56695f;line-height:1.5}
+.bell-list ul{margin:0;padding:0;list-style:none}
+.bell-list li button{display:block;width:100%;padding:13px 16px;border:0;border-top:1px solid #edf1ec;background:none;color:inherit;font:inherit;font-size:15px;line-height:1.45;text-align:left;cursor:pointer}
+.bell-list li button:hover{background:#f3f7f3}
+.bell-list li button.is-new{background:#eaf4ef;font-weight:600}
+.bell-list small{display:block;margin-top:3px;color:#56695f;font-size:13px;font-weight:400}
+@media(max-width:760px){.clock .admin-primary{flex:1 1 100%}.period,.activity-views+.period{display:flex}.period-kinds,.activity-views{display:flex;flex:1 1 100%;margin-right:0}.period-kinds button,.activity-views button{flex:1;min-height:44px}.period-move{flex:1 1 100%;justify-content:space-between}
+  .bell-list{position:fixed;top:76px;right:16px}}

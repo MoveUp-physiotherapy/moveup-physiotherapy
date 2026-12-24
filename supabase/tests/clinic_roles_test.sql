@@ -52,6 +52,9 @@ insert into public.booking_requests (id, workspace_id, patient_name, phone, area
 insert into public.payments (workspace_id, patient_id, amount, payment_method) values
   ('b1e6cfc2-41d9-4e51-8aa0-6848c79f0001', '00000000-0000-4000-8000-000000000101', 1234, 'cash');
 
+-- The check-in rule has its own test in attendance_and_check_ins_test.sql.
+insert into public.workspace_role_permissions (workspace_id, role, permission, allowed) values ('b1e6cfc2-41d9-4e51-8aa0-6848c79f0001', 'visiting_therapist', 'checkin.required', false);
+
 set local role authenticated;
 
 -- Temporary password blocks work until it is changed

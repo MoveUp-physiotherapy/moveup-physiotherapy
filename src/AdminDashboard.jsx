@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download, UserCog, Repeat2 } from 'lucide-react'
+import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Printer, Download, UserCog, Repeat2, Clock } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
 import TodayVisits from './TodayVisits'
@@ -7,6 +7,8 @@ import TreatmentPicker from './TreatmentPicker'
 import { useTableCards } from './lib/useTableCards'
 import PatientSearchSelect from './PatientSearchSelect'
 import TeamSettings from './TeamSettings'
+import TeamActivity from './TeamActivity'
+import NotificationBell from './NotificationBell'
 import { matchesSearch } from './lib/search'
 import { langLabels, savedWaLang, saveWaLang, waLink, waTemplates, waText } from './lib/whatsapp'
 import { canTreat, visitTypeLabels, CLINIC_ADDRESS } from './lib/roles'
@@ -111,6 +113,9 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const [monthlyError, setMonthlyError] = useState('')
   const [activeTab, setActiveTab] = useState('dashboard')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [activityView, setActivityView] = useState('clinic')
+  const [activityDate, setActivityDate] = useState(() => new Date())
+  const [activityReload, setActivityReload] = useState(0)
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
   const [pForm, setPForm] = useState(null)
@@ -804,7 +809,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     const pipe = pipeline.find(x => x.id === inProfile.id)
     prof = { pt: inProfile, stage: pipe?.stage || 'new', next: pipe?.next || null, myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(a => a.status === 'cancelled' || a.status === 'no_show').length }
   }
-  const titles = { team: 'Team and roles', dashboard: 'Dashboard', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports' }
+  const titles = { team: 'Team and roles', activity: 'Attendance and check-ins', dashboard: 'Dashboard', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports' }
   const recordCount = activeTab === 'requests' ? reqRows.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
   const placeholders = { requests: 'Search booking name, phone, area or treatment', patients: 'Search patient name, phone or address', appointments: 'Search patient name, phone, treatment or therapist', payments: 'Search patient name or phone' }
   const noticeOk = notice.startsWith('✓')
@@ -827,6 +832,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       <button className={activeTab==='patients'?'selected':''} onClick={()=>goTab('patients')}><Users size={18}/> Patients <b>{patients.length}</b></button>
       <button className={activeTab==='payments'?'selected':''} onClick={()=>goTab('payments')}><Wallet size={18}/> Payments</button>
       <button className={activeTab==='reports'?'selected':''} onClick={()=>goTab('reports')}><FileText size={18}/> Reports</button>
+      <button className={activeTab==='activity'?'selected':''} onClick={()=>goTab('activity')}><Clock size={18}/> Attendance</button>
       <button className={activeTab==='team'?'selected':''} onClick={()=>goTab('team')}><UserCog size={18}/> Team and roles</button>
       <a href="/">View public website ↗</a>
       {onSwitchRole&&<button onClick={onSwitchRole}><Repeat2 size={18}/> Switch role</button>}
@@ -851,7 +857,10 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
             <p>Hello {greetingName || 'MoveUp Team'}!</p>
           </div>
         </div>
-        <button className="admin-refresh" onClick={loadData} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> <span>Refresh</span></button>
+        <div className="admin-top-actions">
+          <NotificationBell userId={session.user.id} onOpen={item=>{if(item.notification_type==='visit_check_in'){setActivityView('home');setActivityDate(new Date(item.created_at));setActivityReload(n=>n+1);goTab('activity')}}}/>
+          <button className="admin-refresh" aria-label="Refresh" onClick={()=>{loadData();setActivityReload(n=>n+1)}} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> <span>Refresh</span></button>
+        </div>
       </header>
       {['requests','appointments','patients'].includes(activeTab)&&!prof&&<section className="admin-stats">
         {activeTab==='appointments' ? <>
@@ -1003,6 +1012,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         </table></div>
       </>}
 
+
+      {activeTab==='activity'&&<TeamActivity view={activityView} onView={setActivityView} date={activityDate} onDate={setActivityDate} reloadKey={activityReload}/>}
 
       {activeTab==='team'&&<TeamSettings session={session} onChanged={loadData}/>}
 

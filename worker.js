@@ -1,4 +1,5 @@
 import { handleStaffRequest } from "./staff-api.js";
+import { deleteExpiredEvidence } from "./evidence-cleanup.js";
 import { bookingChoices } from "./src/lib/treatments.js";
 
 const json = (data, status = 200) =>
@@ -11,6 +12,11 @@ const json = (data, status = 200) =>
   });
 
 export default {
+  // Runs every hour, see "triggers" in wrangler.jsonc
+  async scheduled(event, env) {
+    await deleteExpiredEvidence(env);
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
 
