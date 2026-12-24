@@ -11,9 +11,8 @@ import { supabase } from './lib/supabase'
 import { phoneProblem, typePhone } from './lib/phone'
 import { matchesSearch } from './lib/search'
 import { CLINIC_ADDRESS, visitTypeLabels } from './lib/roles'
-import { dayStart, fmtClock, fmtDay, toDateInput, toTimeInput } from './lib/dates'
+import { calendarPeriods, calendarRange, fmtClock, fmtDay, toDateInput, toTimeInput } from './lib/dates'
 
-const ranges = { today: ['Today', 0, 1], tomorrow: ['Tomorrow', 1, 2], week: ['Next 7 days', 0, 7], month: ['Next 30 days', 0, 30], past: ['Last 30 days', -30, 0] }
 const statusLabels = { requested: 'Requested', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const isOpen = visit => visit.status === 'requested' || visit.status === 'confirmed'
 const nothing = { clinic_session_fee: null, appointments: [], patients: [], therapists: [], bookings: [] }
@@ -41,7 +40,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     const mine = ++lastLoad.current
     setBusy(true)
     // Day and week both load the whole week. The day view shows the number of visits on each day.
-    const [from, to] = monday ? [new Date(monday), addDays(new Date(monday), 7)] : ranges[range].slice(1).map(dayStart)
+    const [from, to] = monday ? [new Date(monday), addDays(new Date(monday), 7)] : calendarRange(range)
     const { data: next, error: failed } = await supabase.rpc('reception_data', { p_from: from.toISOString(), p_to: to.toISOString() })
     if (mine !== lastLoad.current) return // another week was asked for in the meantime
     setBusy(false)
@@ -122,7 +121,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     <div className="admin-toolbar">
       {active !== 'bookings' && <div className="admin-search"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} aria-label="Search" placeholder={active === 'patients' ? 'Search name, phone or address' : 'Search patient, phone or therapist'}/></div>}
       {active === 'appointments' && <>
-        {view === 'list' && <select className="appt-filter" value={range} onChange={e => setRange(e.target.value)} aria-label="Dates">{Object.entries(ranges).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}</select>}
+        {view === 'list' && <select className="appt-filter" value={range} onChange={e => setRange(e.target.value)} aria-label="Dates">{Object.entries(calendarPeriods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>}
         <select className="appt-filter" value={therapist} onChange={e => setTherapist(e.target.value)} aria-label="Therapist"><option value="">All therapists</option>{data.therapists.map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select>
         <ViewSwitch view={view} onView={setView}/>
         {can('appointments.create') && <button type="button" className="admin-primary admin-add" onClick={() => openVisit(null)}><Plus size={16}/> Add appointment</button>}

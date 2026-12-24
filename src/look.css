@@ -502,4 +502,10 @@
   .pay-sum{grid-template-columns:1fr 1fr;gap:8px}.pay-sum .is-due{grid-column:1/-1}
   .pay-sum div{padding:12px 16px}.pay-sum strong{font-size:25px}
 }
+@media screen{
+  .period-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-bottom:16px}
+  .admin-app .period-bar .activity-views{margin:0}
+  .period-bar p{margin:0;color:var(--soft);font-size:16px}.period-bar p strong{color:var(--ink);font-weight:620}
+}
+@media screen and (max-width:760px){.admin-app .period-bar .activity-views{display:flex;flex:1 1 100%}.period-bar .activity-views button{flex:1;min-height:46px;padding-inline:6px}}
 @media print{.dial,.course-bar{display:none}progress.print-only{width:520px}.profile-meta.print-only{margin:2px 0;font-weight:400}.profile-id h2.print-only{margin:0;font-weight:700}}
