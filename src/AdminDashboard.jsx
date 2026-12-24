@@ -316,7 +316,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       ? await supabase.from('treatment_plans').update({ diagnosis: name }).eq('id', current.id).select('id')
       : await supabase.from('treatment_plans').insert({ patient_id: patientId, therapist_id: session.user.id, diagnosis: name, start_date: todayStr() }).select('id')
     if (!error && data?.length) return ''
-    return !error || error.code === '42501' ? ' The diagnosis was not saved, because only the owner or the patient’s own therapist can change it.' : ` The diagnosis was not saved: ${error.message}`
+    return !error || error.code === '42501' ? ' The diagnosis was not saved, because only an admin login or the patient’s own therapist can change it.' : ` The diagnosis was not saved: ${error.message}`
   }
 
   async function saveMonthlySchedule(values, month) {
