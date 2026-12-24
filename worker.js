@@ -1,5 +1,6 @@
 import { handleStaffRequest } from "./staff-api.js";
 import { bookingChoices } from "./src/lib/treatments.js";
+import { isPhone, PHONE_ERROR } from "./src/lib/phone.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -69,9 +70,9 @@ export default {
 
         if (
           typeof phone !== "string" ||
-          !/^[+0-9() -]{7,20}$/.test(phone.trim())
+          !isPhone(phone)
         ) {
-          return json({ error: "Please enter a valid phone number" }, 400);
+          return json({ error: PHONE_ERROR }, 400);
         }
 
         if (
