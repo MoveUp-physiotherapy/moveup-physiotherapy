@@ -1,3 +1,5 @@
+import { bookingChoices } from "./src/lib/treatments.js";
+
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -52,13 +54,6 @@ export default {
           notes
         } = body;
 
-        const services = [
-          "Musculoskeletal physiotherapy",
-          "Post-operative rehabilitation",
-          "Neurological rehabilitation",
-          "Sports physiotherapy"
-        ];
-
         if (
           typeof name !== "string" ||
           name.trim().length < 2 ||
@@ -82,8 +77,8 @@ export default {
           return json({ error: "Please enter your locality" }, 400);
         }
 
-        if (!services.includes(service)) {
-          return json({ error: "Invalid service selection" }, 400);
+        if (!bookingChoices.includes(service)) {
+          return json({ error: "Invalid treatment selection" }, 400);
         }
 
         if (

@@ -417,3 +417,10 @@
 @media(prefers-reduced-motion:reduce){
   .mu-site *, .mu-site *:before,.mu-site *:after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
+
+/* Conditions on each treatment card. Each one opens the booking form with that condition chosen. */
+.mu-condition-list{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.mu-condition-list button{min-height:34px;padding:6px 11px;border:1px solid #d9e2d8;border-radius:999px;background:#fff;color:#2f4a40;font:inherit;font-size:12px;line-height:1.3;text-align:left;cursor:pointer}
+.mu-condition-list button:hover{background:#eaf4ef;border-color:#9fc4b4}
+.mu-condition-list button:focus-visible{outline:2px solid #279b85;outline-offset:2px}
+@media(max-width:760px){.mu-condition-list button{min-height:42px;padding:8px 14px;font-size:14px}}

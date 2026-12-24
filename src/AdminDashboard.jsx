@@ -3,11 +3,12 @@ import { Activity, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users
 import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
 import TodayVisits from './TodayVisits'
+import TreatmentPicker from './TreatmentPicker'
 import { useTableCards } from './lib/useTableCards'
+import { joinTreatments, splitTreatments, treatmentsFor } from './lib/treatments'
 import './admin-patients.css'
 
 const blankPatient = { full_name: '', phone: '', address: '', date_of_birth: '', referral_source: '', referral_source_other: '', referring_doctor: '', default_session_fee: '' }
-const serviceOptions = ['Musculoskeletal physiotherapy', 'Post-operative rehabilitation', 'Neurological rehabilitation', 'Sports physiotherapy']
 const durationOptions = [30, 45, 60, 90, 120]
 const billingLabels = { unbilled: 'Not billed yet', billed: 'Charged', waived: 'Waived (no charge)' }
 const billingChoices = ['billed', 'waived']
@@ -266,6 +267,7 @@ export default function AdminDashboard() {
   const [requests, setRequests] = useState([])
   const [patients, setPatients] = useState([])
   const [visitSchedules, setVisitSchedules] = useState([])
+  const [plans, setPlans] = useState([])
   const [scheduleMonth, setScheduleMonth] = useState(currentMonthValue())
   const [monthlyForm, setMonthlyForm] = useState(null)
   const [monthlyBusy, setMonthlyBusy] = useState(false)
@@ -340,7 +342,7 @@ export default function AdminDashboard() {
     if (!supabase || !session) return
     setDataBusy(true); setNotice('')
     try {
-      const [bk, pt, ap, se, st, pm, ld, vs] = await Promise.all([
+      const [bk, pt, ap, se, st, pm, ld, vs, tp] = await Promise.all([
         supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).limit(200),
         supabase.from('patients').select('*').order('created_at', { ascending: false }).limit(500),
         supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).limit(1000),
@@ -348,7 +350,8 @@ export default function AdminDashboard() {
         supabase.from('profiles').select('id, full_name, greeting_name, role').in('role', ['admin', 'physiotherapist']).eq('is_active', true),
         supabase.from('payments').select('*').order('payment_date', { ascending: false }).limit(3000),
         supabase.from('patient_leave_days').select('id, patient_id, leave_date, note, created_by, created_at').order('leave_date', { ascending: true }).limit(5000),
-        supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000)
+        supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000),
+        supabase.from('treatment_plans').select('id, patient_id, diagnosis, created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(2000)
       ])
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
@@ -360,6 +363,7 @@ export default function AdminDashboard() {
       if (pm.error) { setPayments([]); problems.push(`payments (${pm.error.message})`) } else setPayments(pm.data || [])
       if (ld.error) { setLeaveDays([]); problems.push(`patient leave days (${ld.error.message})`) } else setLeaveDays(ld.data || [])
       if (vs.error) { setVisitSchedules([]); problems.push(`monthly schedules (${vs.error.message})`) } else setVisitSchedules(vs.data || [])
+      if (tp.error) { setPlans([]); problems.push(`diagnoses (${tp.error.message})`) } else setPlans(tp.data || [])
       if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
     } catch (error) {
       setNotice(error.message || 'Could not load dashboard data.')
@@ -432,7 +436,7 @@ export default function AdminDashboard() {
 
   async function signOut() {
     await supabase?.auth.signOut()
-    setSession(null); setAdminVerified(false); setGreetingName(''); setRequests([]); setPatients([]); setAppts([]); setSessions([]); setLeaveDays([]); setPayments([])
+    setSession(null); setAdminVerified(false); setGreetingName(''); setRequests([]); setPatients([]); setAppts([]); setSessions([]); setLeaveDays([]); setPayments([]); setPlans([])
   }
 
   async function updateStatus(row, status) {
@@ -449,7 +453,7 @@ export default function AdminDashboard() {
       ...(row ? { full_name: row.patient_name || '', phone: row.phone || '', address: row.area || '' } : {}),
       scheduleEnabled:false, scheduleWeekdays:[], scheduleTime:'',
       scheduleDuration:'60', scheduleTherapistId:session?.user?.id||'',
-      scheduleServiceType:serviceOptions[0], scheduleStartDate:todayStr()
+      scheduleServiceType:'', scheduleDiagnosis:'', scheduleStartDate:todayStr()
     })
     setFromRequest(row || null); setPError(''); setDupAck(false)
   }
@@ -534,12 +538,31 @@ export default function AdminDashboard() {
     return {updated,skippedPastToday}
   }
 
+  // The latest active treatment plan holds the patient's diagnosis. Database rules show it only to the owner and the patient's therapist.
+  const planFor = patientId => plans.find(plan => plan.patient_id === patientId)
+  const treatmentStart = patientId => {
+    const diagnosis = planFor(patientId)?.diagnosis || ''
+    const last = appts.filter(a => a.patient_id === patientId && a.status !== 'cancelled').at(-1)
+    const usual = splitTreatments(visitScheduleByPatient.get(patientId)?.service_type || last?.service_type)
+    return { diagnosis, fixDiagnosis: false, service_type: joinTreatments(usual.filter(name => treatmentsFor(diagnosis).includes(name))) }
+  }
+  // Runs after the visit or patient is saved, so a problem here never loses that work. Returns a sentence for the notice, or ''.
+  async function saveDiagnosis(patientId, diagnosis, replace) {
+    const name = (diagnosis || '').trim(), current = planFor(patientId)
+    if (!name || name === current?.diagnosis) return ''
+    const { data, error } = current && replace
+      ? await supabase.from('treatment_plans').update({ diagnosis: name }).eq('id', current.id).select('id')
+      : await supabase.from('treatment_plans').insert({ patient_id: patientId, therapist_id: session.user.id, diagnosis: name, start_date: todayStr() }).select('id')
+    if (!error && data?.length) return ''
+    return !error || error.code === '42501' ? ' The diagnosis was not saved, because only the owner or the patient’s own therapist can change it.' : ` The diagnosis was not saved: ${error.message}`
+  }
+
   async function saveMonthlySchedule(values, month) {
     const weekdays=[...new Set((values.weekdays||[]).map(Number))].sort((a,b)=>a-b)
     if(!values.patient_id) throw new Error('Choose a patient.')
     if(!weekdays.length) throw new Error('Choose at least one weekday.')
     if(!values.starts_on) throw new Error('Choose a schedule start date.')
-    if(!values.visit_time||!values.service_type||!values.therapist_id) throw new Error('Complete the time, therapist and service.')
+    if(!values.visit_time||!values.service_type||!values.therapist_id) throw new Error('Complete the time, therapist and treatment.')
     if(!values.visit_address?.trim()) throw new Error('Enter the visit address.')
     const payload={
       patient_id:values.patient_id, weekdays, visit_time:values.visit_time,
@@ -590,7 +613,7 @@ export default function AdminDashboard() {
       visit_time:saved?.visit_time?String(saved.visit_time).slice(0,5):'',
       duration_minutes:String(saved?.duration_minutes||60),
       therapist_id:saved?.therapist_id||session.user.id,
-      service_type:saved?.service_type||serviceOptions[0],
+      ...treatmentStart(patientId),
       visit_address:saved?.visit_address||patient?.address||'',
       starts_on:saved?.starts_on||(createdDate>todayStr()?createdDate:todayStr()),
       month:scheduleMonth
@@ -609,9 +632,10 @@ export default function AdminDashboard() {
         duration_minutes:Number(form.duration_minutes),therapist_id:form.therapist_id,
         service_type:form.service_type,visit_address:form.visit_address,starts_on:form.starts_on
       },form.month)
+      const diagnosisProblem=await saveDiagnosis(form.patient_id,form.diagnosis,form.fixDiagnosis)
       setScheduleMonth(form.month); setMonthlyForm(null)
       await loadData()
-      setNotice(`✓ Monthly schedule saved. ${result.updated} future appointment time(s) updated and ${result.created} new appointment(s) created for ${patients.find(item=>item.id===form.patient_id)?.full_name||'the patient'} in ${monthLabel(form.month)}. Existing visits and leave days were skipped.${result.skippedPastToday ? ` ${result.skippedPastToday} appointment(s) today were left unchanged because the new time had already passed.` : ''}`)
+      setNotice(`✓ Monthly schedule saved. ${result.updated} future appointment time(s) updated and ${result.created} new appointment(s) created for ${patients.find(item=>item.id===form.patient_id)?.full_name||'the patient'} in ${monthLabel(form.month)}. Existing visits and leave days were skipped.${result.skippedPastToday ? ` ${result.skippedPastToday} appointment(s) today were left unchanged because the new time had already passed.` : ''}${diagnosisProblem}`)
     } catch(error) {setMonthlyError(error.message||'Could not save the monthly schedule.')}
     finally {setMonthlyBusy(false)}
   }
@@ -652,7 +676,7 @@ export default function AdminDashboard() {
         patientId=data.id
         setPForm(current=>current?{...current,id:patientId}:current)
       }
-      let scheduleResult=null
+      let scheduleResult=null, diagnosisProblem=''
       if(f.scheduleEnabled){
         try{
           scheduleResult=await saveMonthlySchedule({
@@ -660,6 +684,7 @@ export default function AdminDashboard() {
             duration_minutes:Number(f.scheduleDuration),therapist_id:f.scheduleTherapistId,
             service_type:f.scheduleServiceType,visit_address:f.address.trim(),starts_on:f.scheduleStartDate
           },currentMonthValue())
+          diagnosisProblem=await saveDiagnosis(patientId,f.scheduleDiagnosis)
         }catch(scheduleError){
           setPError(`Patient saved, but the monthly schedule was not completed: ${scheduleError.message||'Please try again.'} Your patient record has been kept; press Save patient again to retry.`)
           return
@@ -672,7 +697,7 @@ export default function AdminDashboard() {
       setPForm(null);setActiveTab('patients');setStageFilter(f.id?'all':'new');setSearch('')
       await loadData()
       setNotice(scheduleResult
-        ? `✓ Patient “${name}” saved. ${scheduleResult.created} appointment(s) added through the end of this month.`
+        ? `✓ Patient “${name}” saved. ${scheduleResult.created} appointment(s) added through the end of this month.${diagnosisProblem}`
         : `✓ Patient “${name}” saved.`)
     }catch(error){setPError(error.message||'Could not save the patient.')}
     finally{setPBusy(false)}
@@ -747,7 +772,7 @@ export default function AdminDashboard() {
 
   function exportCsv() {
     const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const head = ['Date', 'Time', 'Patient', 'Phone', 'Service', 'Therapist', 'Charge', 'Billing']
+    const head = ['Date', 'Time', 'Patient', 'Phone', 'Treatment', 'Therapist', 'Charge', 'Billing']
     const rows = reportRows.map(x => [fmtDay(x.session_date), fmtClock(x.session_date), x.pt?.full_name, x.pt?.phone, x.ap?.service_type, staffById.get(x.therapist_id)?.full_name, x.session_charge, billingLabels[x.billing_status] || x.billing_status])
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head, ...rows].map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })); a.download = `moveup-visits-${rFrom}-to-${rTo}.csv`; a.click()
   }
@@ -902,17 +927,17 @@ export default function AdminDashboard() {
     setAError(''); setAAck(false)
     if (appt) {
       const d = new Date(appt.scheduled_start), e = new Date(appt.scheduled_end)
-      setAForm({ keep: ['patients', 'requests'].includes(activeTab), id: appt.id, patient_id: appt.patient_id, date: toDateInput(d), time: toTimeInput(d), duration: String(Math.round((e - d) / 60000)), therapist_id: appt.therapist_id || session.user.id, service_type: appt.service_type, visit_address: appt.visit_address })
+      setAForm({ keep: ['patients', 'requests'].includes(activeTab), id: appt.id, patient_id: appt.patient_id, date: toDateInput(d), time: toTimeInput(d), duration: String(Math.round((e - d) / 60000)), therapist_id: appt.therapist_id || session.user.id, diagnosis: planFor(appt.patient_id)?.diagnosis || '', fixDiagnosis: false, service_type: appt.service_type, visit_address: appt.visit_address })
     } else {
       const pt = patientById.get(patientId)
-      setAForm({ keep: ['patients', 'requests'].includes(activeTab), id: null, patient_id: patientId || '', date: '', time: '', duration: '60', therapist_id: session.user.id, service_type: '', visit_address: pt?.address || '' })
+      setAForm({ keep: ['patients', 'requests'].includes(activeTab), id: null, patient_id: patientId || '', date: '', time: '', duration: '60', therapist_id: session.user.id, ...treatmentStart(patientId), visit_address: pt?.address || '' })
     }
   }
   function closeAppt() { if (!aBusy) setAForm(null) }
   function setA(key, value) {
     setAForm(p => {
       const n = { ...p, [key]: value }
-      if (key === 'patient_id') n.visit_address = patientById.get(value)?.address || ''
+      if (key === 'patient_id') Object.assign(n, { visit_address: patientById.get(value)?.address || '' }, treatmentStart(value))
       return n
     })
     setAAck(false)
@@ -923,7 +948,7 @@ export default function AdminDashboard() {
     const f = aForm
     if (!f.patient_id) { setAError('Choose a patient.'); return }
     if (!f.date || !f.time) { setAError('Choose a date and start time.'); return }
-    if (!f.service_type) { setAError('Choose the service.'); return }
+    if (!f.service_type) { setAError('Choose at least one treatment.'); return }
     if (f.visit_address.trim().length < 3) { setAError('Enter the visit address.'); return }
     const start = new Date(`${f.date}T${f.time}`)
     if (Number.isNaN(start.getTime())) { setAError('That date or time is not valid.'); return }
@@ -940,9 +965,10 @@ export default function AdminDashboard() {
         ? await supabase.from('appointments').update({ ...row, updated_at: new Date().toISOString() }).eq('id', f.id)
         : await supabase.from('appointments').insert({ ...row, status: 'confirmed' })
       if (error) throw error
+      const diagnosisProblem = await saveDiagnosis(f.patient_id, f.diagnosis, f.fixDiagnosis)
       setAForm(null); if (!f.keep) { setActiveTab('appointments'); setSearch(''); setApptFilter('open') }
       await loadData()
-      setNotice(f.id ? '✓ Visit updated.' : '✓ Visit scheduled.')
+      setNotice((f.id ? '✓ Visit updated.' : '✓ Visit scheduled.') + diagnosisProblem)
       if (isFirstWelcome) {
         const patient = patientById.get(f.patient_id)
         if (patient) openMsg(patient, 'firstVisit', { ...row, status: 'confirmed' })
@@ -1021,7 +1047,7 @@ export default function AdminDashboard() {
   }
   const titles = { dashboard: 'Dashboard', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Visit reports' }
   const recordCount = activeTab === 'requests' ? reqRows.length : activeTab === 'appointments' ? filteredAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
-  const placeholders = { requests: 'Search booking name, phone, area or service', patients: 'Search patient name, phone or address', appointments: 'Search patient name, phone, service or therapist', payments: 'Search patient name or phone' }
+  const placeholders = { requests: 'Search booking name, phone, area or treatment', patients: 'Search patient name, phone or address', appointments: 'Search patient name, phone, treatment or therapist', payments: 'Search patient name or phone' }
   const noticeOk = notice.startsWith('✓')
 
   return <div className="admin-app">
@@ -1098,7 +1124,7 @@ export default function AdminDashboard() {
 
 
       {activeTab==='appointments'&&<div className="admin-table-wrap"><table className="admin-table">
-        <thead><tr><th>When</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
+        <thead><tr><th>When</th><th>Patient</th><th>Treatment</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{filteredAppts.map(a=>{ const pt=patientById.get(a.patient_id); const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
           <td><strong>{fmtDay(a.scheduled_start)}</strong><small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
           <td>{pt?<button type="button" className="linklike" onClick={()=>openProfile(pt.id)}>{pt.full_name}</button>:'—'}<small>{pt?.phone||''}</small></td>
@@ -1111,7 +1137,7 @@ export default function AdminDashboard() {
       </table></div>}
 
       {activeTab==='requests'&&<div className="admin-table-wrap"><table className="admin-table">
-        <thead><tr><th>Name / phone</th><th>Area</th><th>Service</th><th>Preferred date</th><th>Received</th><th>Status</th><th>Action</th></tr></thead>
+        <thead><tr><th>Name / phone</th><th>Area</th><th>Treatment</th><th>Preferred date</th><th>Received</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>{reqRows.map(row=><tr key={row.id}>
           <td><strong>{row.patient_name}</strong><small>{row.phone}{row.whatsapp_consent?' · WhatsApp OK':''}</small></td><td>{row.area}</td><td>{row.service}</td><td>{row.preferred_date||'—'}</td><td>{dateLabel(row.created_at)}</td>
           <td><span className={`admin-status ${row.status==='pending'?'requested':row.status==='contacted'?'s-scheduled':row.status==='confirmed'?'completed':'cancelled'}`}>{reqLabels[row.status]||row.status}</span></td>
@@ -1125,6 +1151,7 @@ export default function AdminDashboard() {
         <div className="profile-card">
           <div className="profile-id"><h2>{prof.pt.full_name}</h2><span className={`admin-status s-${prof.stage}`}>{stageLabels[prof.stage]}</span></div>
           <p className="profile-meta">{prof.pt.phone}{prof.pt.address?` · ${prof.pt.address}`:''}</p>
+          {planFor(prof.pt.id)&&<p className="profile-meta no-print">Diagnosis: <strong>{planFor(prof.pt.id).diagnosis}</strong></p>}
           <p className="profile-meta">Referral: {prof.pt.referral_source==='Other'?(prof.pt.referral_source_other||'Other'):(prof.pt.referral_source||'not recorded')}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''} · Default fee {money(prof.pt.default_session_fee)} · Patient since {fmtDay(prof.pt.created_at)}{prof.pt.date_of_birth?` · Born ${new Date(prof.pt.date_of_birth).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`:''}</p>
           {visitScheduleByPatient.get(prof.pt.id)&&<p className="profile-meta monthly-profile-meta">Monthly visits: {WeekdaySummary({weekdays:visitScheduleByPatient.get(prof.pt.id).weekdays})} · {String(visitScheduleByPatient.get(prof.pt.id).visit_time).slice(0,5)} · {visitScheduleByPatient.get(prof.pt.id).duration_minutes} min</p>}
           <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
@@ -1186,7 +1213,7 @@ export default function AdminDashboard() {
           <td><strong className={e.bal>0?'due':''}>{e.bal>0?money(e.bal):e.bal<0?`${money(-e.bal)} adv.`:'Settled'}</strong></td>
         </tr>)}{!prof.events.length&&<tr><td colSpan="5" className="admin-empty">No charges or payments yet.</td></tr>}</tbody></table></div>
         <h2 className="rep-h">All visits</h2>
-        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date / time</th><th>Service</th><th>Therapist</th><th>Status</th><th>Charge</th><th className="no-print">Action</th></tr></thead><tbody>{prof.myAppts.map(a=>{ const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date / time</th><th>Treatment</th><th>Therapist</th><th>Status</th><th>Charge</th><th className="no-print">Action</th></tr></thead><tbody>{prof.myAppts.map(a=>{ const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
           <td>{fmtDay(a.scheduled_start)}<small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
           <td>{a.service_type}<small>{a.visit_address}</small></td>
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
@@ -1276,7 +1303,7 @@ export default function AdminDashboard() {
       {activeTab==='reports'&&<>
         <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><div className="report-patient-filter"><span>Patient</span><PatientSearchSelect patients={patients} value={rPatient} onChange={setRPatient} placeholder="All patients · search name or phone"/></div><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
         <div className="report-sheet"><h2>MoveUp Physiotherapy — visit statement</h2><p>{rFrom===rTo?fmtDay(`${rFrom}T00:00`):`${fmtDay(`${rFrom}T00:00`)} to ${fmtDay(`${rTo}T00:00`)}`}{rPatient&&` · ${patientById.get(rPatient)?.full_name}`}{rDoctor&&` · Referred by ${rDoctor}`}</p>
-        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Service</th><th>Therapist</th><th>Charge</th></tr></thead><tbody>{reportRows.map(x=><tr key={x.id}><td>{fmtDay(x.session_date)}<small>{fmtClock(x.session_date)}</small></td><td><strong>{x.pt?.full_name||'—'}</strong></td><td>{x.ap?.service_type||'—'}</td><td>{staffById.get(x.therapist_id)?.full_name||'—'}</td><td>{x.billing_status==='waived'?'Waived':money(x.session_charge)}</td></tr>)}{!reportRows.length&&<tr><td colSpan="5" className="admin-empty">No completed visits in this range.</td></tr>}</tbody></table></div>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Patient</th><th>Treatment</th><th>Therapist</th><th>Charge</th></tr></thead><tbody>{reportRows.map(x=><tr key={x.id}><td>{fmtDay(x.session_date)}<small>{fmtClock(x.session_date)}</small></td><td><strong>{x.pt?.full_name||'—'}</strong></td><td>{x.ap?.service_type||'—'}</td><td>{staffById.get(x.therapist_id)?.full_name||'—'}</td><td>{x.billing_status==='waived'?'Waived':money(x.session_charge)}</td></tr>)}{!reportRows.length&&<tr><td colSpan="5" className="admin-empty">No completed visits in this range.</td></tr>}</tbody></table></div>
         <p className="rep-total"><strong>{reportRows.length}</strong> visits · Total charged <strong>{money(reportTotal)}</strong></p></div>
       </>}
 
@@ -1311,7 +1338,7 @@ export default function AdminDashboard() {
           <label>Appointment time<input type="time" value={pForm.scheduleTime} onChange={e=>setF('scheduleTime',e.target.value)}/></label>
           <label>Visit duration<select value={pForm.scheduleDuration} onChange={e=>setF('scheduleDuration',e.target.value)}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
           <label>Physiotherapist<select value={pForm.scheduleTherapistId} onChange={e=>setF('scheduleTherapistId',e.target.value)}>{teamOptions.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
-          <label className="wide">Service<select value={pForm.scheduleServiceType} onChange={e=>setF('scheduleServiceType',e.target.value)}>{serviceOptions.map(o=><option key={o}>{o}</option>)}</select></label>
+          <TreatmentPicker value={{diagnosis:pForm.scheduleDiagnosis,treatment:pForm.scheduleServiceType}} onChange={v=>setPForm(p=>({...p,scheduleDiagnosis:v.diagnosis??p.scheduleDiagnosis,scheduleServiceType:v.treatment??p.scheduleServiceType}))}/>
           <p className="monthly-setup-note">Appointments begin on the chosen date and run through the last day of this month. Dates before today, existing appointments and patient leave days are skipped.</p>
         </div>}
       </section>}
@@ -1332,7 +1359,7 @@ export default function AdminDashboard() {
             visit_time:saved?.visit_time?String(saved.visit_time).slice(0,5):current.visit_time,
             duration_minutes:String(saved?.duration_minutes||current.duration_minutes),
             therapist_id:saved?.therapist_id||current.therapist_id,
-            service_type:saved?.service_type||current.service_type,
+            ...treatmentStart(value),
             visit_address:saved?.visit_address||pt?.address||'',
             starts_on:(saved?.starts_on && saved.starts_on>=todayStr()) ? saved.starts_on : todayStr()
           }))
@@ -1343,7 +1370,7 @@ export default function AdminDashboard() {
         <label>Appointment time<input required type="time" value={monthlyForm.visit_time} onChange={e=>setMonthlyForm(current=>({...current,visit_time:e.target.value}))}/></label>
         <label>Visit duration<select value={monthlyForm.duration_minutes} onChange={e=>setMonthlyForm(current=>({...current,duration_minutes:e.target.value}))}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
         <label>Physiotherapist<select value={monthlyForm.therapist_id} onChange={e=>setMonthlyForm(current=>({...current,therapist_id:e.target.value}))}>{teamOptions.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
-        <label className="pf-wide">Service<select value={monthlyForm.service_type} onChange={e=>setMonthlyForm(current=>({...current,service_type:e.target.value}))}>{serviceOptions.map(o=><option key={o}>{o}</option>)}</select></label>
+        <TreatmentPicker key={monthlyForm.patient_id} current={planFor(monthlyForm.patient_id)?.diagnosis} value={{...monthlyForm,treatment:monthlyForm.service_type}} onChange={({treatment,...v})=>setMonthlyForm(p=>({...p,...v,service_type:treatment??p.service_type}))}/>
         <label className="pf-wide">Visit address<input required value={monthlyForm.visit_address} onChange={e=>setMonthlyForm(current=>({...current,visit_address:e.target.value}))}/></label>
       </div>
       <p className="monthly-setup-note">Changing the time updates every future appointment generated from this patient’s saved schedule. Completed, cancelled and no-show visits are left unchanged. New appointments are generated from the selected start date through month-end; existing visits and marked leave days are skipped.</p>
@@ -1361,7 +1388,7 @@ export default function AdminDashboard() {
         <label>Start time<input required type="time" value={aForm.time} onChange={e=>setA('time',e.target.value)}/></label>
         <label>Length<select value={aForm.duration} onChange={e=>setA('duration',e.target.value)}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
         <label>Therapist<select value={aForm.therapist_id} onChange={e=>setA('therapist_id',e.target.value)}>{teamOptions.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
-        <label className="pf-wide">Service<select required value={aForm.service_type} onChange={e=>setA('service_type',e.target.value)}><option value="">Choose a service</option>{serviceOptions.map(o=><option key={o}>{o}</option>)}</select></label>
+        <TreatmentPicker key={aForm.patient_id} current={planFor(aForm.patient_id)?.diagnosis} value={{...aForm,treatment:aForm.service_type}} onChange={({treatment,...v})=>setAForm(p=>({...p,...v,service_type:treatment??p.service_type}))}/>
         <label className="pf-wide">Visit address<input required value={aForm.visit_address} onChange={e=>setA('visit_address',e.target.value)} placeholder="Where the visit will take place"/></label>
       </div>
       {aError&&<div className="admin-error"><AlertCircle size={16}/>{aError}</div>}
