@@ -1,0 +1,75 @@
+/* Role chooser, reception and therapist screens, and the owner's Team page. */
+.role-card{width:min(100%,520px)}
+.role-list{display:grid;gap:10px}
+.role-choice{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;width:100%;min-height:76px;padding:14px;border:1px solid #d5dfd8;border-radius:14px;background:#fff;color:#18322e;font:inherit;text-align:left;cursor:pointer}
+.role-choice:hover{background:#eaf4ef;border-color:#8dbdaf}
+.role-choice-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#eaf4ef;color:#17664f}
+.role-choice strong{display:block;font-size:17px;line-height:1.3}
+.role-choice small{display:block;color:#56695f;font-size:14px;line-height:1.4}
+
+.desk .admin-table a{color:#17564a}
+.desk-count{margin:0 0 14px;color:#56695f}
+.desk-count strong{color:#18322e}
+.desk-empty{padding:36px 20px;border:1px dashed #cfdbd2;border-radius:16px;color:#56695f;text-align:center}
+.visit-list{display:grid;gap:12px;max-width:760px;margin:0;padding:0;list-style:none}
+.visit-card{display:grid;grid-template-columns:112px minmax(0,1fr);gap:6px 16px;padding:18px;border:1px solid #e3e8e1;border-radius:16px;background:#fff}
+.visit-card.is-next{border:2px solid #173f38;padding:17px}
+.visit-day{grid-column:1/-1;margin:0 0 4px;color:#56695f;font-size:14px;font-weight:700}
+.visit-card-time time{display:block;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.visit-card-time em{display:inline-block;margin-top:5px;padding:2px 10px;border-radius:20px;background:#173f38;color:#fff;font-size:12px;font-style:normal;font-weight:700}
+.visit-card-time .admin-status{margin-top:5px;font-size:12px}
+.visit-card-main h2{margin:0;font-size:19px;line-height:1.3;overflow-wrap:anywhere}
+.visit-card-main:first-child{grid-column:1/-1}
+.visit-card-main p{margin:4px 0 0;color:#4a605a;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.visit-card-main p:empty{display:none}
+.visit-address{display:flex;align-items:flex-start;gap:6px}
+.visit-address svg{flex:none;margin-top:3px}
+.visit-card-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.desk .visit-card-actions .admin-mini{flex:1 1 120px;min-height:48px;font-size:15px}
+.desk .visit-card-actions .primary{flex-basis:220px}
+@media(max-width:760px){.desk .admin-tabbar b{left:calc(50% + 6px)}.visit-card{grid-template-columns:92px minmax(0,1fr)}}
+
+.desk .pf-actions .admin-primary,.team .pf-actions .admin-primary{white-space:nowrap}
+
+.team{color:#18322e}
+.team-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
+.team-head h2{margin:0;font-size:20px}
+.team-head p{margin:4px 0 0;color:#56695f}
+.team-head .admin-add{display:inline-flex;align-items:center;gap:8px;width:auto;min-height:46px;margin:0;padding:10px 18px}
+.team-list{margin:0 0 36px;padding:0 20px;border:1px solid #e3e8e1;border-radius:16px;background:#fff;list-style:none}
+.team-list li{display:grid;grid-template-columns:minmax(200px,1fr) minmax(200px,1.2fr) 212px;align-items:center;gap:10px 20px;padding:16px 0;border-bottom:1px solid #edf1ec}
+.team-list li:last-child{border-bottom:0}
+.team-list .is-off .team-who{opacity:.65}
+.team-who strong{display:block;font-size:16px}
+.team-who small{color:#56695f;font-size:14px;overflow-wrap:anywhere}
+.team-roles{display:flex;flex-wrap:wrap;gap:6px}
+.team-list .appt-actions{min-width:0;justify-content:flex-end}
+.role-tag{padding:4px 11px;border-radius:20px;background:#e3f1ec;color:#17564a;font-size:13px;font-weight:600}
+.role-tag.owner{background:#173f38;color:#fff}
+.role-tag.wait{background:#fdf3dc;color:#7d5200}
+.role-tag.off{background:#f6e3df;color:#8f3427}
+.switch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;align-items:start}
+@media(min-width:900px){.switch-grid{grid-template-columns:1fr 1fr}.switch-grid>:first-child{grid-row:span 2}}
+.switch-card{padding:20px 20px 8px;border:1px solid #e3e8e1;border-radius:16px;background:#fff}
+.switch-card h3{margin:0;font-size:17px}
+.switch-card>p{margin:2px 0 8px;color:#56695f;font-size:14px}
+.pf-grid .switch-row,.switch-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px;min-height:60px;padding:10px 0;border-top:1px solid #edf1ec;cursor:pointer}
+.switch-row strong{display:block;font-size:15px;line-height:1.35}
+.switch-row small{display:block;color:#56695f;font-size:13px;font-weight:400;line-height:1.4}
+.switch-row input[role=switch]{appearance:none;position:relative;flex:none;width:48px;height:28px;min-height:0;margin:0;padding:0;border:0;border-radius:28px;background:#96a69d;cursor:pointer;transition:background .15s}
+.switch-row input[role=switch]::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch-row input[role=switch]:checked{background:#17755f}
+.switch-row input[role=switch]:checked::after{transform:translateX(20px)}
+.switch-row input[role=switch]:focus-visible{outline:3px solid #2f9a82;outline-offset:2px}
+.role-checks{margin:0;padding:0;border:0}
+.role-checks legend{margin-bottom:6px;padding:0;font-size:13px;font-weight:600}
+.pf-grid .role-checks label{flex-direction:row;align-items:flex-start;gap:12px;padding:12px 0;border-top:1px solid #edf1ec;cursor:pointer}
+.pf-grid .role-checks input{flex:none;width:22px;height:22px;min-height:0!important;margin:1px 0 0;accent-color:#17664f}
+.role-checks strong{display:block;font-size:15px}
+.role-checks small{color:#56695f;font-weight:400}
+.login-details{display:grid;gap:2px;margin:0 0 8px;padding:16px;border-radius:12px;background:#f3f7f3}
+.login-details dt{color:#56695f;font-size:13px}
+.login-details dd{margin:0 0 8px;font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.login-details code{font-size:19px;letter-spacing:.04em}
+@media(max-width:760px){.team-list{padding:0 16px}.team-list li{grid-template-columns:1fr}.team-list .appt-actions{justify-content:flex-start}.team-list .admin-mini{flex:1 1 130px;min-height:44px}.team-head .admin-add{width:100%;justify-content:center}}
+@media(prefers-reduced-motion:reduce){.switch-row input[role=switch],.switch-row input[role=switch]::after{transition:none}}

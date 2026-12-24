@@ -1,0 +1,191 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CalendarDays, ClipboardList, Plus, Search, Users } from 'lucide-react'
+import DeskShell, { Sheet } from './DeskShell'
+import PatientSearchSelect from './PatientSearchSelect'
+import { durationOptions, methodLabels, referralOptions } from './AdminDashboard'
+import { treatmentsFor } from './lib/treatments'
+import { supabase } from './lib/supabase'
+import { matchesSearch } from './lib/search'
+import { CLINIC_ADDRESS, visitTypeLabels } from './lib/roles'
+import { dayStart, fmtClock, fmtDay, toDateInput, toTimeInput } from './lib/dates'
+
+const ranges = { today: ['Today', 0, 1], tomorrow: ['Tomorrow', 1, 2], week: ['Next 7 days', 0, 7], month: ['Next 30 days', 0, 30], past: ['Last 30 days', -30, 0] }
+const statusLabels = { requested: 'Requested', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
+const isOpen = visit => visit.status === 'requested' || visit.status === 'confirmed'
+const nothing = { appointments: [], patients: [], therapists: [], bookings: [] }
+const patientFields = ['full_name', 'phone', 'address', 'date_of_birth', 'referral_source', 'referral_source_other', 'referring_doctor', 'default_session_fee']
+
+export default function ReceptionDesk({ access, role, permissions, reloadAccess, onSignOut, onSwitchRole }) {
+  const can = name => permissions.has(name)
+  const [tab, setTab] = useState('appointments')
+  const [range, setRange] = useState('today')
+  const [therapist, setTherapist] = useState('')
+  const [search, setSearch] = useState('')
+  const [data, setData] = useState(nothing)
+  const [busy, setBusy] = useState(true)
+  const [notice, setNotice] = useState('')
+  const [form, setForm] = useState(null) // { kind: 'visit' | 'patient' | 'close' | 'payment', ...fields }
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const load = useCallback(async () => {
+    setBusy(true)
+    const [, from, to] = ranges[range]
+    const { data: next, error: failed } = await supabase.rpc('reception_data', { p_from: dayStart(from).toISOString(), p_to: dayStart(to).toISOString() })
+    setBusy(false)
+    if (failed) setNotice(`Could not load: ${failed.message}`)
+    else setData(next)
+  }, [range])
+  useEffect(() => { load() }, [load])
+
+  async function run(name, args, done) {
+    setSaving(true); setError(''); setNotice('')
+    const { error: failed } = await supabase.rpc(name, args)
+    setSaving(false)
+    if (failed) { form ? setError(failed.message) : setNotice(failed.message); return }
+    setForm(null); await load(); setNotice(`✓ ${done}`)
+  }
+
+  const open = next => { setError(''); setForm(next) }
+  const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
+  const therapistsFor = type => data.therapists.filter(x => x.visit_types.includes(type))
+  const patientById = useMemo(() => new Map(data.patients.map(x => [x.id, x])), [data.patients])
+  const pickTherapist = (type, id) => therapistsFor(type).some(x => x.id === id) ? id : ''
+  const addressFor = (type, id) => type === 'clinic' ? CLINIC_ADDRESS : patientById.get(id)?.address || ''
+
+  const openVisit = visit => {
+    if (!visit) { open({ kind: 'visit', id: null, patient_id: '', date: toDateInput(new Date()), time: '', duration: '60', visit_type: 'home', therapist_id: '', treatment: '', address: '' }); return }
+    const start = new Date(visit.scheduled_start)
+    open({ kind: 'visit', id: visit.id, patient_id: visit.patient_id, date: toDateInput(start), time: toTimeInput(start), duration: String(Math.round((new Date(visit.scheduled_end) - start) / 60000)), visit_type: visit.visit_type, therapist_id: visit.therapist_id || '', treatment: visit.treatment, address: visit.visit_address })
+  }
+  // Reception does not see the diagnosis. A new patient starts with an assessment, and a follow-up repeats the last treatment.
+  const treatmentFor = id => patientById.get(id)?.last_treatment || treatmentsFor('')[0]
+  const choosePatient = id => setForm(f => ({ ...f, patient_id: id, treatment: treatmentFor(id), address: addressFor(f.visit_type, id), therapist_id: pickTherapist(f.visit_type, patientById.get(id)?.assigned_therapist) || f.therapist_id }))
+  const chooseType = type => setForm(f => ({ ...f, visit_type: type, address: addressFor(type, f.patient_id), therapist_id: pickTherapist(type, f.therapist_id) }))
+  const openPatient = (patient, booking) => open({
+    kind: 'patient', id: patient?.id || null, booking_id: booking?.id || null,
+    ...Object.fromEntries(patientFields.map(key => [key, patient?.[key] ?? ''])),
+    ...(booking ? { full_name: booking.patient_name, phone: booking.phone, address: booking.area, referral_source: 'Google / online' } : {})
+  })
+
+  function saveVisit() {
+    if (!form.patient_id) { setError('Choose a patient.'); return }
+    const start = new Date(`${form.date}T${form.time}`)
+    run('reception_save_appointment', {
+      p_appointment_id: form.id, p_patient_id: form.patient_id, p_therapist_id: form.therapist_id, p_start: start.toISOString(),
+      p_end: new Date(start.getTime() + Number(form.duration) * 60000).toISOString(), p_visit_type: form.visit_type, p_address: form.address, p_treatment: form.treatment
+    }, form.id ? 'Appointment updated.' : `Appointment added for ${fmtDay(start)}, ${fmtClock(start)}.`)
+  }
+  function savePatient() {
+    const digits = value => String(value || '').replace(/\D/g, '')
+    const same = data.patients.find(x => x.id !== form.id && digits(x.phone) === digits(form.phone))
+    if (same && !form.sameOk) { set('sameOk', true); setError(`${same.full_name} already has this phone number. Press Save patient again if this is a different person.`); return }
+    run('reception_save_patient', { p_patient_id: form.id, p_details: Object.fromEntries(patientFields.map(key => [key, String(form[key])])), p_booking_id: form.booking_id }, `${form.full_name.trim()} saved.`)
+  }
+
+  const visits = data.appointments.filter(x => (!therapist || x.therapist_id === therapist) && matchesSearch(search, x.patient_name, x.phone, x.therapist_name, x.treatment, x.visit_address))
+  const patients = data.patients.filter(x => matchesSearch(search, x.full_name, x.phone, x.address))
+  const tabs = [
+    { key: 'appointments', label: 'Appointments', Icon: CalendarDays },
+    ...(can('bookings.manage') ? [{ key: 'bookings', label: 'Bookings', Icon: ClipboardList, count: data.bookings.filter(x => x.status === 'pending').length }] : []),
+    { key: 'patients', label: 'Patients', Icon: Users }
+  ]
+  const active = tabs.some(x => x.key === tab) ? tab : 'appointments'
+
+  return <DeskShell access={access} role={role} tabs={tabs} tab={active} onTab={key => { setTab(key); setSearch(''); setNotice('') }} title={tabs.find(x => x.key === active).label}
+    notice={notice} busy={busy} onRefresh={() => { setNotice(''); reloadAccess(); load() }} onSignOut={onSignOut} onSwitchRole={onSwitchRole}>
+
+    <div className="admin-toolbar">
+      {active !== 'bookings' && <div className="admin-search"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} aria-label="Search" placeholder={active === 'patients' ? 'Search name, phone or address' : 'Search patient, phone or therapist'}/></div>}
+      {active === 'appointments' && <>
+        <select className="appt-filter" value={range} onChange={e => setRange(e.target.value)} aria-label="Dates">{Object.entries(ranges).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}</select>
+        <select className="appt-filter" value={therapist} onChange={e => setTherapist(e.target.value)} aria-label="Therapist"><option value="">All therapists</option>{data.therapists.map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select>
+        {can('appointments.create') && <button type="button" className="admin-primary admin-add" onClick={() => openVisit(null)}><Plus size={16}/> Add appointment</button>}
+      </>}
+      {active === 'patients' && can('patients.manage') && <button type="button" className="admin-primary admin-add" onClick={() => openPatient(null)}><Plus size={16}/> Add patient</button>}
+    </div>
+
+    {active === 'appointments' && <div className="admin-table-wrap"><table className="admin-table">
+      <thead><tr><th>When</th><th>Patient</th><th>Treatment</th><th>Therapist</th><th>Place</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>{visits.map(x => { const actions = isOpen(x) && (can('appointments.edit') || can('appointments.cancel')); return <tr key={x.id}>
+        <td><strong>{fmtDay(x.scheduled_start)}</strong><small>{fmtClock(x.scheduled_start)} – {fmtClock(x.scheduled_end)}</small></td>
+        <td><strong>{x.patient_name}</strong><small><a href={`tel:${x.phone}`}>{x.phone}</a></small></td>
+        <td>{x.treatment}</td><td>{x.therapist_name || 'Not assigned'}</td>
+        <td>{visitTypeLabels[x.visit_type]}{x.visit_type === 'home' && <small>{x.visit_address}</small>}</td>
+        <td><span className={`admin-status ${x.status}`}>{statusLabels[x.status]}</span>{x.reason && <small>{x.reason}</small>}</td>
+        <td>{actions ? <div className="appt-actions">
+          {can('appointments.edit') && x.status === 'requested' && <button type="button" className="admin-mini primary" disabled={saving} onClick={() => run('reception_set_appointment_status', { p_appointment_id: x.id, p_status: 'confirmed' }, 'Appointment confirmed.')}>Confirm</button>}
+          {can('appointments.edit') && <button type="button" className="admin-mini" onClick={() => openVisit(x)}>Reschedule</button>}
+          {can('appointments.cancel') && <button type="button" className="admin-mini danger" onClick={() => open({ kind: 'close', visit: x, status: 'cancelled', reason: '' })}>Cancel</button>}
+          {can('appointments.cancel') && new Date(x.scheduled_start) <= new Date() && <button type="button" className="admin-mini danger" onClick={() => open({ kind: 'close', visit: x, status: 'no_show', reason: '' })}>No-show</button>}
+        </div> : '—'}</td>
+      </tr> })}{!visits.length && <tr><td colSpan="7" className="admin-empty">{busy ? 'Loading appointments…' : 'No appointments for these dates.'}</td></tr>}</tbody>
+    </table></div>}
+
+    {active === 'bookings' && <div className="admin-table-wrap"><table className="admin-table">
+      <thead><tr><th>Name</th><th>Area</th><th>Asked for</th><th>Preferred date</th><th>Note</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>{data.bookings.map(x => <tr key={x.id}>
+        <td><strong>{x.patient_name}</strong><small><a href={`tel:${x.phone}`}>{x.phone}</a></small></td><td>{x.area}</td><td>{x.treatment}</td>
+        <td>{x.preferred_date ? fmtDay(`${x.preferred_date}T00:00`) : '—'}</td><td>{x.notes || '—'}</td>
+        <td><span className={`admin-status ${x.status === 'pending' ? 'requested' : 's-scheduled'}`}>{x.status === 'pending' ? 'New' : 'Contacted'}</span><small>{fmtDay(x.created_at)}</small></td>
+        <td><div className="appt-actions">
+          {can('patients.manage') && <button type="button" className="admin-mini primary" onClick={() => openPatient(null, x)}>Register patient</button>}
+          {x.status === 'pending' && <button type="button" className="admin-mini" disabled={saving} onClick={() => run('reception_set_booking_status', { p_booking_id: x.id, p_status: 'contacted' }, 'Marked as contacted.')}>Mark contacted</button>}
+          <button type="button" className="admin-mini danger" onClick={() => open({ kind: 'dismiss', booking: x })}>Dismiss</button>
+        </div></td>
+      </tr>)}{!data.bookings.length && <tr><td colSpan="7" className="admin-empty">{busy ? 'Loading bookings…' : 'No new requests from the website.'}</td></tr>}</tbody>
+    </table></div>}
+
+    {active === 'patients' && <div className="admin-table-wrap"><table className="admin-table">
+      <thead><tr><th>Patient</th><th>Address</th><th>Found us through</th><th>Assigned therapist</th><th>Session fee</th><th>Actions</th></tr></thead>
+      <tbody>{patients.map(x => <tr key={x.id}>
+        <td><strong>{x.full_name}</strong><small><a href={`tel:${x.phone}`}>{x.phone}</a></small></td><td>{x.address || '—'}</td>
+        <td>{(x.referral_source === 'Other' ? x.referral_source_other : x.referral_source) || '—'}{x.referring_doctor && <small>{x.referring_doctor}</small>}</td>
+        <td>{data.therapists.find(t => t.id === x.assigned_therapist)?.full_name || '—'}</td>
+        <td>{x.default_session_fee == null ? '—' : `₹${Number(x.default_session_fee).toLocaleString('en-IN')}`}</td>
+        <td>{can('patients.manage') || can('payments.record') || can('appointments.create') ? <div className="appt-actions">
+          {can('appointments.create') && <button type="button" className="admin-mini" onClick={() => { openVisit(null); choosePatient(x.id) }}>Add appointment</button>}
+          {can('patients.manage') && <button type="button" className="admin-mini" onClick={() => openPatient(x)}>Edit</button>}
+          {can('payments.record') && <button type="button" className="admin-mini" onClick={() => open({ kind: 'payment', patient: x, amount: '', method: 'upi', reference: '' })}>Record payment</button>}
+        </div> : '—'}</td>
+      </tr>)}{!patients.length && <tr><td colSpan="6" className="admin-empty">{busy ? 'Loading patients…' : search ? 'No matching patient.' : 'No patients yet.'}</td></tr>}</tbody>
+    </table></div>}
+
+    {form?.kind === 'visit' && <Sheet title={form.id ? 'Reschedule or edit appointment' : 'Add appointment'} onClose={() => setForm(null)} onSubmit={saveVisit} busy={saving} error={error} submitLabel="Save appointment"><div className="pf-grid">
+      <div className="pf-wide pf-search-field"><span>Patient</span><PatientSearchSelect patients={data.patients} value={form.patient_id} onChange={choosePatient} disabled={!!form.id}/></div>
+      <label>Date<input required type="date" min={toDateInput(new Date())} value={form.date} onChange={e => set('date', e.target.value)}/></label>
+      <label>Start time<input required type="time" value={form.time} onChange={e => set('time', e.target.value)}/></label>
+      <label>Length<select value={form.duration} onChange={e => set('duration', e.target.value)}>{[...new Set([...durationOptions, Number(form.duration)])].sort((a, b) => a - b).map(m => <option key={m} value={m}>{m} minutes</option>)}</select></label>
+      <label>Visit at<select value={form.visit_type} onChange={e => chooseType(e.target.value)}>{Object.entries(visitTypeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label className="pf-wide">Therapist<select required value={form.therapist_id} onChange={e => set('therapist_id', e.target.value)}><option value="">Choose a therapist</option>{therapistsFor(form.visit_type).map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+      <label className="pf-wide">Treatment<select required value={form.treatment} onChange={e => set('treatment', e.target.value)}><option value="">Choose the patient first</option>{form.patient_id && [...new Set([...treatmentsFor(''), patientById.get(form.patient_id)?.last_treatment, form.treatment].filter(Boolean))].map(x => <option key={x}>{x}</option>)}</select></label>
+      {form.visit_type === 'home' && <label className="pf-wide">Visit address<input required minLength={3} value={form.address} onChange={e => set('address', e.target.value)}/></label>}
+    </div></Sheet>}
+
+    {form?.kind === 'patient' && <Sheet title={form.booking_id ? 'Register patient from booking' : form.id ? 'Edit patient' : 'Add patient'} onClose={() => setForm(null)} onSubmit={savePatient} busy={saving} error={error} submitLabel="Save patient"><div className="pf-grid">
+      <label>Full name<input required minLength={2} maxLength={100} value={form.full_name} onChange={e => set('full_name', e.target.value)}/></label>
+      <label>Phone number<input required type="tel" maxLength={20} value={form.phone} onChange={e => set('phone', e.target.value)}/></label>
+      <label className="pf-wide">Address<input required value={form.address} onChange={e => set('address', e.target.value)}/></label>
+      <label>How did they find the clinic?<select required value={form.referral_source} onChange={e => set('referral_source', e.target.value)}><option value="">Choose one</option>{referralOptions.map(x => <option key={x}>{x}</option>)}</select></label>
+      <label>Referring doctor<input required={form.referral_source === 'Doctor'} value={form.referring_doctor} onChange={e => set('referring_doctor', e.target.value)} placeholder={form.referral_source === 'Doctor' ? 'Doctor’s name' : 'If any'}/></label>
+      {form.referral_source === 'Other' && <label className="pf-wide">Describe the source<input required value={form.referral_source_other} onChange={e => set('referral_source_other', e.target.value)}/></label>}
+      <label>Session fee (₹)<input required type="number" min="0" inputMode="numeric" value={form.default_session_fee} onChange={e => set('default_session_fee', e.target.value)}/></label>
+      <label>Date of birth (optional)<input type="date" max={toDateInput(new Date())} value={form.date_of_birth} onChange={e => set('date_of_birth', e.target.value)}/></label>
+    </div></Sheet>}
+
+    {form?.kind === 'close' && <Sheet title={form.status === 'cancelled' ? 'Cancel appointment' : 'Mark as no-show'} intro={`${form.visit.patient_name} · ${fmtDay(form.visit.scheduled_start)}, ${fmtClock(form.visit.scheduled_start)}`} onClose={() => setForm(null)} busy={saving} error={error}
+      onSubmit={() => run('reception_set_appointment_status', { p_appointment_id: form.visit.id, p_status: form.status, p_reason: form.reason }, form.status === 'cancelled' ? 'Appointment cancelled.' : 'Marked as no-show.')} submitLabel={form.status === 'cancelled' ? 'Cancel appointment' : 'Mark no-show'}>
+      <div className="pf-grid"><label className="pf-wide">Reason<input required minLength={3} maxLength={300} autoFocus value={form.reason} onChange={e => set('reason', e.target.value)} placeholder="For example: patient is travelling"/></label></div></Sheet>}
+
+    {form?.kind === 'dismiss' && <Sheet title="Dismiss this request?" intro={`${form.booking.patient_name} · ${form.booking.phone}. The request leaves this list. The owner can still see it.`} onClose={() => setForm(null)} busy={saving} error={error}
+      onSubmit={() => run('reception_set_booking_status', { p_booking_id: form.booking.id, p_status: 'cancelled' }, 'Request dismissed.')} submitLabel="Dismiss request"/>}
+
+    {form?.kind === 'payment' && <Sheet title="Record payment" intro={form.patient.full_name} onClose={() => setForm(null)} busy={saving} error={error}
+      onSubmit={() => run('reception_record_payment', { p_patient_id: form.patient.id, p_amount: Number(form.amount), p_method: form.method, p_reference: form.reference }, `₹${Number(form.amount).toLocaleString('en-IN')} recorded for ${form.patient.full_name}.`)} submitLabel="Save payment">
+      <div className="pf-grid">
+        <label>Amount (₹)<input required type="number" min="1" inputMode="numeric" value={form.amount} onChange={e => set('amount', e.target.value)}/></label>
+        <label>Method<select value={form.method} onChange={e => set('method', e.target.value)}>{Object.entries(methodLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <label className="pf-wide">Reference (optional)<input maxLength={100} value={form.reference} onChange={e => set('reference', e.target.value)}/></label>
+      </div></Sheet>}
+  </DeskShell>
+}
