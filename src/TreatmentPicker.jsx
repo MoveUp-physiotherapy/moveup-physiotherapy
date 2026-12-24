@@ -10,7 +10,7 @@ export default function TreatmentPicker({ current = '', value, onChange, showDia
   const { diagnosis, fixDiagnosis, treatment } = value
   const sources = sourcesFor(diagnosis)
   const [typing, setTyping] = useState(false)
-  const [draft, setDraft] = useState(null)
+  const [draft, setDraft] = useState('')
   const other = typing || (!!diagnosis && !isListedDiagnosis(diagnosis))
   const selected = splitTreatments(treatment)
   const options = treatmentsFor(other ? diagnosis || OTHER : diagnosis)
@@ -27,7 +27,7 @@ export default function TreatmentPicker({ current = '', value, onChange, showDia
     const known = new Map(chips.map(name => [name.toLowerCase(), name]))
     const names = parseTyped(draft).map(name => known.get(name.toLowerCase()) || name)
     onChange({ treatment: joinTreatments([...new Set([...selected, ...names])]) })
-    setDraft(null)
+    setDraft('')
   }
   const handWritten = selected.filter(isHandWritten)
 
@@ -48,15 +48,13 @@ export default function TreatmentPicker({ current = '', value, onChange, showDia
       <label><input type="radio" checked={!!fixDiagnosis} onChange={() => onChange({ fixDiagnosis: true })}/> The earlier one was wrong. Replace it.</label>
     </fieldset>}
     <div className="treatment-list" role="group" aria-label="Treatment">
-      <div className="treatment-head"><span>Treatment <small>Choose one or more</small></span>
-        {draft === null && <button type="button" className="treatment-pencil" onClick={() => setDraft('')}><Pencil size={16}/> Write treatment</button>}</div>
-      {draft !== null && <div className="treatment-write">
-        <input autoFocus aria-label="Write a treatment" maxLength={80} value={draft} placeholder="e.g. Dry needling"
+      <div className="treatment-head">Treatment <small>Choose, type, or mix both</small></div>
+      <div className="treatment-write">
+        <div><Pencil size={17} aria-hidden="true"/><input aria-label="Type a treatment" maxLength={80} value={draft} placeholder="e.g. Dry needling"
           ref={input => input?.setCustomValidity(draft.trim() ? 'Press Add to keep this treatment, or clear the text.' : '')}
-          onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (draft.trim()) addTyped() } }}/>
+          onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (draft.trim()) addTyped() } }}/></div>
         <button type="button" className="admin-mini primary" disabled={!draft.trim()} onClick={addTyped}>Add</button>
-        <button type="button" className="admin-mini" onClick={() => setDraft(null)}>Cancel</button>
-      </div>}
+      </div>
       <div className="treatment-chips">{chips.map(name => <button key={name} type="button" aria-pressed={selected.includes(name)} className={selected.includes(name) ? 'weekday-chip selected' : 'weekday-chip'} onClick={() => toggle(name)}>{name}</button>)}</div>
       {showDiagnosis && !diagnosis && !other && <p>Choose a diagnosis to see its treatments.</p>}
       {showDiagnosis && other && <p>No published source is linked to a typed diagnosis. The therapist decides the treatment.</p>}
