@@ -11,6 +11,10 @@
       "/api/*"
     ]
   },
+  // Deletes check-in photos and locations after their 30 days (evidence-cleanup.js)
+  "triggers": {
+    "crons": ["17 * * * *"]
+  },
   "unsafe": {
     "bindings": [
       {
