@@ -40,7 +40,7 @@ export default function AnalyticsResearch({ call, from, to, reloadKey }) {
     <div className="kpi-grid">{[['Patients who match', data.patients], ['Agreed to data use', data.may_use_data], ['Agreed to contact', data.may_contact], ['Not asked yet', data.not_asked]].map(([label, value]) => <article key={label} className="kpi"><small>{label}</small><strong>{value}</strong></article>)}</div>
     <section className="analytics-card">
       <h2>Research file without names</h2>
-      <p>One line for each patient: diagnosis, age group, year, number of sessions, weeks of treatment and treatments given. Names, phone numbers, addresses and exact dates are never in it. Details shared by fewer than {min} patients are hidden.</p>
+      <p>One line for each patient: diagnosis, age group, year, number of sessions, weeks of treatment and treatments given. Names, phone numbers, addresses and exact dates are never in it. A diagnosis, age group or year shared by fewer than {min} patients in the file is hidden. So is a treatment that fewer than {min} patients of the clinic had.</p>
       {data.patients < min ? <p className="analytics-note">The file needs at least {min} matching patients. Choose longer dates or more diagnoses.</p>
         : <button type="button" className="admin-mini primary" onClick={() => { setError(''); setNotice(''); setForm({ study: '', approval: '', basis: 'consent' }) }}><Download size={16}/> Prepare file</button>}
     </section>

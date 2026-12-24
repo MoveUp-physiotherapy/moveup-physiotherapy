@@ -149,6 +149,7 @@ select public.save_research_consent(pg_temp.id('105'), true, false, '2026-03-06'
 select pg_temp.ok('a changed answer counts at once', jsonb_array_length(pg_temp.cases('consent')->'rows') = 5);
 select pg_temp.ok('a large enough group keeps its details', (select count(*) = 5 from jsonb_array_elements(pg_temp.cases('consent')->'rows') x
   where x->>'diagnosis' = 'Low back pain' and x->>'age_group' = '40 to 49' and x->>'start_year' = '2026'));
+select pg_temp.ok('a usual treatment keeps its name in a small file', pg_temp.cases('consent')::text like '%Core strengthening%' and pg_temp.cases('consent')::text not like '%Other treatment%');
 select public.save_research_consent(pg_temp.id('105'), null, null, null, null);
 select pg_temp.ok('an answer can be removed', public.research_summary('2026-03-01', '2026-03-31') @> '{"not_asked": 5}');
 select pg_temp.ok('each file is recorded with study and approval', (select count(*) >= 3 from public.workspace_audit_log where action = 'research_data_exported' and reason = 'Back pain study' and after_data->>'approval' = 'EC/2026/12' and after_data ? 'basis'));

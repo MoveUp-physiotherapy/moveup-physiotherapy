@@ -13,8 +13,9 @@
 --   * Every function checks that the person is the owner of the clinic. All other roles are refused.
 --   * analytics_overview and team_workload return counts only, never a patient's name or phone number.
 --   * analytics_patients returns names, and each call is written to workspace_audit_log.
---   * analytics_export has no names, phone numbers, addresses, exact dates or record ids, and leaves out every
---     detail shared by fewer than 5 patients. A rare or hand-written diagnosis can point to one person.
+--   * analytics_export has no names, phone numbers, addresses, exact dates or record ids. It hides a diagnosis,
+--     age group or year shared by fewer than 5 patients in the file, and a treatment that fewer than 5 patients of
+--     the clinic ever had. A rare or hand-written text can point to one person.
 --
 -- Safe for existing records: it adds one table and new functions, and changes no existing row.
 -- To undo: drop the functions named at the end of this file and public.patient_research_consents.
@@ -324,7 +325,11 @@ begin
     s2 as (select s.*, case when count(*) over (partition by s.diagnosis, s.age) >= v_min then s.age end as age_group from s1 s),
     s3 as (select s.*, case when count(*) over (partition by s.diagnosis, s.age_group, s.year) >= v_min then s.year end as start_year from s2 s),
     given as (select distinct h.patient_id, app_private.name_key(t) as key, trim(t) as name from hit h cross join lateral unnest(string_to_array(h.treatment, ', ')) t where trim(t) <> ''),
-    common as (select g.key, mode() within group (order by g.name) as name from given g group by g.key having count(distinct g.patient_id) >= v_min),
+    -- A treatment is named when at least 5 patients of the clinic had it at any time. Hand-written text about one person never is.
+    common as (
+      select app_private.name_key(t) as key, mode() within group (order by trim(t)) as name
+      from public.session_records s join public.appointments a on a.id = s.appointment_id cross join lateral unnest(string_to_array(a.service_type, ', ')) t
+      where s.workspace_id = v_workspace group by 1 having count(distinct s.patient_id) >= v_min),
     listed as (select g.patient_id, jsonb_agg(distinct coalesce(c.name, 'Other treatment')) as treatments from given g left join common c on c.key = g.key group by g.patient_id)
     select coalesce(jsonb_agg(jsonb_build_object('case', r.number, 'diagnosis', r.diagnosis, 'age_group', r.age_group, 'start_year', r.start_year, 'sessions', r.sessions,
         'weeks', (r.last_day - r.first_day) / 7,
