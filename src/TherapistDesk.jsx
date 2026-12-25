@@ -116,7 +116,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const next = tab === 'today' ? rows.find(x => isOpen(x) && new Date(x.scheduled_end) >= now) : null
   const done = rows.filter(x => x.status === 'completed').length
   // Blue design: the next visit, and every visit that still needs something, stands open. The others are one line until pressed.
-  const needsMe = x => tab === 'today' && ((isOpen(x) && new Date(x.scheduled_start) <= now) || (x.checked_in_at && x.checked_out_at === null))
+  const needsMe = x => tab === 'today' && ((isOpen(x) && new Date(x.scheduled_start) <= now) || canLeave(x))
   const folds = x => look === 'blue' && x !== next && !needsMe(x)
   const openTab = key => { if (key === tab) return; setRows([]); setNotice(''); setTab(key) }
 

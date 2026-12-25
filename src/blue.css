@@ -7,6 +7,7 @@
 @import '@fontsource-variable/noto-sans-devanagari/wght.css';
 
 html:not([data-look=blue]) .blue-only{display:none!important}
+@media print{.course-line,.visit-fold,.look-switch{display:none!important}}
 
 @media screen{
 html[data-look=blue]{
@@ -191,6 +192,7 @@ html[data-look=blue]{
   .admin-app .today-card-head h2,.dash-card h2{font-size:17px}
   .admin-app .today-card-dial>span:not(.course-line){order:1;color:var(--soft);font-size:14px}
   .admin-app .today-card li{border-color:var(--rest-bg)}
+  .admin-app .today-card li:first-child{margin-top:8px}
   .admin-app .today-card li.is-next{background:var(--act-wash);border-radius:12px}
   .admin-app .today-card time{font-size:15px}
   .admin-app .today-card time em{font-size:13px}
@@ -237,6 +239,7 @@ html[data-look=blue]{
   .profile:is([data-part=visits],[data-part=payments]) .profile-tabs{border-bottom:0}
   .admin-app .profile>.rep-h{margin-top:4px}
   .admin-app .progress-card{flex-direction:column;align-items:stretch;gap:14px}
+  .admin-app .progress-card>*{flex:none}
   .admin-app .progress-card h3,.admin-app .patient-calendar-heading h3,.coming-card h3{font-size:17px}
   .admin-app .progress-card p{font-size:14.5px}
   .progress-card .course-line{max-width:none}
@@ -322,6 +325,8 @@ html[data-look=blue]{
   .admin-app .known-person p{font-size:15px}
   .admin-app .side-pick .weekday-chip{min-height:44px;font-size:15px}
   .admin-app .check-in-view{background:var(--ink)}
+  .admin-app .check-in-place:not(.is-ok,.is-problem){background:var(--well);color:var(--rest)}
+  .admin-app .check-in-place.is-ok{background:var(--done-bg);color:var(--done)}
 
   /* ---------- Sign in ---------- */
   .admin-shell{grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:0;padding:0;background:#fff}
@@ -343,7 +348,7 @@ html[data-look=blue]{
 }
 }
 
-@media screen and (min-width:1101px){
+@media screen and (min-width:1240px){
 html[data-look=blue]{
   .beside:has(.side-panel){display:grid;grid-template-columns:minmax(0,1fr) 320px;align-items:start;gap:16px}
   .admin-table-wrap.has-panel{display:none}
@@ -369,6 +374,10 @@ html[data-look=blue]{
   .admin-app .booking-list tr:has(.linklike){cursor:pointer}
   .admin-app .booking-list tr.is-shown td{background:var(--act-wash)}
   .admin-app .booking-list .linklike{text-decoration:none}
+}
+}
+@media screen and (min-width:1101px){
+html[data-look=blue]{
   .admin-app .admin-table tbody tr:not(.is-picked,.is-shown):hover td{background:var(--well)}
 
   .admin-app .profile{gap:0 16px}
@@ -410,13 +419,14 @@ html[data-look=blue]{
   .admin-app .admin-main{padding:0 16px calc(96px + env(safe-area-inset-bottom))}
   .admin-app .admin-top{min-height:64px;margin:0 -16px 14px;padding:8px 16px}
   .admin-app .admin-top h1{font-size:20px}
-  .admin-app .admin-top p{font-size:14px}
+  .admin-app .admin-top-heading>div{overflow:hidden}
+  .admin-app .admin-top p{overflow:hidden;font-size:14px;text-overflow:ellipsis;white-space:nowrap}
   .admin-app :is(.admin-refresh,.bell-button,.admin-menu-toggle){min-height:44px}
   .admin-app :is(.appt-filter,.admin-search input,.pf-grid input,.pf-grid select,.pf-grid textarea,.rep-filters input,.rep-filters select,.patient-picker-control input){font-size:16px}
   .admin-app .admin-mini,.admin-app .admin-table .admin-mini,.admin-app .stage-chip,.admin-app .board-day{min-height:44px}
   .admin-app .pf-grid :is(input:not([type=checkbox],[type=radio],[role=switch]),select,textarea){min-height:48px}
   .admin-app .pf-modal{border-radius:20px 20px 0 0}
-  .admin-app .admin-tabbar{border-top:1px solid var(--line);background:#fff}
+  .admin-app .admin-tabbar{inset:auto 0 0;padding:5px 6px calc(5px + env(safe-area-inset-bottom));border-top:1px solid var(--line);border-radius:0;background:#fff;box-shadow:none}
   .admin-app .admin-tabbar button{color:var(--soft);font-size:13px}
   .admin-app .admin-tabbar button[aria-current=page]{background:none;color:var(--act-dark);font-weight:600}
   .admin-app .admin-tabbar button svg{box-sizing:content-box;padding:4px 16px;border-radius:16px}
@@ -430,6 +440,16 @@ html[data-look=blue]{
   .role-table thead th{font-size:13px;overflow-wrap:anywhere}
   .today-card-dial .course-line{width:auto}.today-card-dial .course-line i{display:none}.admin-app .today-card-dial>span:not(.course-line){display:inline}
   .profile-tabs button{flex:1 0 auto}
+}
+}
+@media screen and (max-width:900px){
+html[data-look=blue]{
   .admin-shell{grid-template-columns:minmax(0,1fr)}
+  .signin-art{min-height:150px}
+  .signin-art svg{inset:26px 0 auto 24px;width:200px;height:98px;transform:none}
+  .admin-shell .admin-card{width:100%;max-width:520px;padding:28px 22px}
 }
 }
+@media screen and (max-width:1280px){html[data-look=blue] .dash{grid-template-columns:minmax(0,1fr)}html[data-look=blue] .dash-side{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}}
+@media screen and (min-width:1101px) and (max-width:1239px){html[data-look=blue] .admin-app .booking-list .appt-actions{flex-wrap:wrap}}
+@media screen and (min-width:1240px) and (max-width:1340px){html[data-look=blue] .board-day{flex-direction:column;align-items:center;gap:0;padding:5px 0}}
