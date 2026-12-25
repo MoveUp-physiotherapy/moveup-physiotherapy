@@ -1,0 +1,460 @@
+/* The blue design, from page 7 of the Figma file. It lies over look.css, which is the green design.
+   Everything here is under html[data-look=blue] and for the screen only, so:
+   - switching to green (src/lib/look.js) takes all of this away and nothing else,
+   - printed papers are the same in both designs. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/noto-sans-gujarati/wght.css';
+@import '@fontsource-variable/noto-sans-devanagari/wght.css';
+
+html:not([data-look=blue]) .blue-only{display:none!important}
+@media print{.course-line,.visit-fold,.look-switch{display:none!important}}
+
+@media screen{
+html[data-look=blue]{
+  body{background:#f5f7fa}
+  .admin-app,.admin-shell{
+    --canvas:#f5f7fa;--card:#fff;--well:#f5f7fa;--ink:#0e1528;--body:#273048;--soft:#5e6883;--line:#dfe3eb;--edge:#8f98ae;
+    --rail:#0e1528;--rail-text:#465069;--rail-line:#dfe3eb;
+    --act:#2a4fdb;--act-dark:#1d3aae;--act-mid:#a9baf8;--act-line:#c9d4fb;--act-tint:#e3e9fe;--act-wash:#f1f4ff;
+    --now:#ffb224;
+    --wait-bg:#fff1d6;--wait:#7a4700;--plan-bg:#e3e9fe;--plan:#1d3aae;--done-bg:#dbf4e6;--done:#0b6b44;--stop-bg:#fde8e5;--stop:#a92319;--rest-bg:#eceff4;--rest:#465069;
+    font-family:'Inter Variable','Noto Sans Gujarati Variable','Noto Sans Devanagari Variable',system-ui,sans-serif;font-size:15px;line-height:1.5
+  }
+  .admin-app :is(h1,h2,h3),.admin-shell h1{font-stretch:normal;font-weight:650;letter-spacing:-.015em}
+  .admin-app :is(button,a,input,select,textarea,summary):focus-visible,.admin-shell :is(button,a,input):focus-visible{outline:3px solid var(--act-mid);outline-offset:2px}
+
+  /* ---------- Menu ---------- */
+  .admin-app .admin-sidebar{gap:2px;padding:20px 12px 14px;border-right:1px solid var(--line);background:#fff;color:var(--body)}
+  .admin-app .admin-sidebar>img{width:104px;margin:0 0 14px 12px;filter:none}
+  .nav-group{margin:16px 12px 6px;color:var(--soft);font-size:13px;font-weight:500}
+  .admin-app .admin-sidebar :is(button,>a){min-height:42px;padding:8px 12px;border-radius:10px;color:var(--body);font-size:15px;font-weight:500}
+  .admin-app .admin-sidebar button svg{color:var(--soft)}
+  .admin-app .admin-sidebar :is(button,a):hover{background:var(--well);color:var(--ink)}
+  .admin-app .admin-sidebar button.selected{background:var(--act-tint);color:var(--act-dark);font-weight:600}
+  .admin-app .admin-sidebar button.selected svg{color:var(--act)}
+  .admin-app .admin-sidebar button b{padding:1px 8px;border-radius:12px;background:var(--rest-bg);color:var(--rest);font-size:13px;font-weight:600}
+  .admin-app .admin-sidebar button.selected b{background:#fff;color:var(--act-dark)}
+  .admin-app .admin-sidebar button b.is-waiting{background:var(--now);color:var(--ink);font-weight:650}
+  .admin-app .admin-sidebar .look-switch{margin-top:auto;color:var(--soft);font-size:14px}
+  .nav-person{margin-top:6px;padding:12px 12px 2px;border-top:1px solid var(--line)}
+  .nav-person strong{color:var(--ink);font-size:15px}
+  .nav-person small{color:var(--soft);font-size:13.5px}
+
+  /* ---------- Page head ---------- */
+  .admin-app .admin-main{max-width:none;margin:0;padding:0 24px 40px}
+  .admin-app .admin-top{position:sticky;z-index:20;top:0;min-height:72px;margin:0 -24px 20px;padding:10px 24px;border-bottom:1px solid var(--line);background:#fff}
+  .admin-app .admin-top h1{font-size:22px;line-height:1.25}
+  .admin-app .admin-top p{margin-top:1px;font-size:14px;line-height:1.35}
+  .admin-app :is(.admin-refresh,.bell-button,.admin-menu-toggle){min-height:42px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-weight:550}
+  .admin-app .bell-button{width:42px;height:42px;border-radius:10px}
+  .admin-app :is(.admin-refresh,.bell-button):hover{border-color:var(--edge);background:var(--well)}
+  .admin-app .bell-list{border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(14,21,40,.16)}
+  .admin-app .bell-list li button{border-color:var(--line)}
+  .admin-app .bell-list small{color:var(--soft)}
+
+  /* ---------- Buttons and fields ---------- */
+  .admin-app .admin-mini{min-height:40px;padding:7px 14px;border-radius:10px;border-color:var(--line);font-size:14.5px;font-weight:550}
+  .admin-app .admin-table .admin-mini{min-height:38px;padding:6px 13px;font-size:14px}
+  .admin-app .admin-primary,.admin-shell .admin-primary{border-radius:10px;font-size:15px;font-weight:600}
+  .admin-app .admin-toolbar .admin-add{min-height:42px;padding:9px 18px}
+  .admin-app .pf-cancel{border-color:var(--line);border-radius:10px;font-size:15px}
+  .admin-app .linklike{font-size:15px;font-weight:600;text-decoration-color:var(--act-mid)}
+  .admin-app :is(.appt-filter,.admin-search,.pf-grid input,.pf-grid select,.pf-grid textarea,.rep-filters input,.rep-filters select,.analytics-filters select,.analytics-filters input,.daily-date-filter input,.monthly-toolbar-month input,.monthly-setup-fields input,.monthly-setup-fields select,.patient-picker-control){border-color:#c3c9d6;border-radius:10px;font-size:15px}
+  .admin-app .admin-toolbar .appt-filter{font-size:15px;font-weight:500}
+  .admin-app :is(.appt-filter,.rep-filters input,.rep-filters select){min-height:42px}
+  .admin-app .admin-search{padding:0 14px;border-color:var(--line);border-radius:10px;background:#fff}
+  .admin-app .admin-search input{padding:9px 0;font-size:15px}
+  .admin-app .admin-search input::placeholder,.admin-app .patient-picker-control input::placeholder,.admin-app .pf-grid :is(input,textarea)::placeholder{color:var(--soft)}
+  .admin-app .admin-search:focus-within,.admin-app .patient-picker-control:focus-within{box-shadow:0 0 0 3px var(--act-tint)}
+  .admin-app select:is(.appt-filter,.pf-grid select,.rep-filters select,.analytics-filters select,.monthly-setup-fields select){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%235e6883' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5 6 6.5l5-5'/%3E%3C/svg%3E");background-position:right 14px center}
+  .admin-app .admin-toolbar{margin-bottom:14px;font-size:14px}
+  .admin-app :is(.monthly-toolbar-month,.daily-date-filter,.rep-filters label,.report-patient-filter,.analytics-filters label){font-size:14px}
+  .admin-app .stage-chip{min-height:38px;padding:6px 14px;border:1px solid var(--line);border-radius:20px;background:#fff;color:var(--body);font-size:14.5px;font-weight:500}
+  .admin-app .stage-chip b{background:none;color:var(--soft);font-size:14px;font-weight:500}
+  .admin-app .stage-chip.on{border-color:var(--act);background:var(--act-tint);color:var(--act-dark);font-weight:600}
+  .admin-app .stage-chip.on b{background:none;color:var(--act-dark)}
+  .admin-app :is(.period-kinds,.activity-views){padding:3px;border-radius:11px;background:var(--rest-bg)}
+  .admin-app :is(.period-kinds,.activity-views) button{min-height:36px;padding:5px 16px;border-radius:8px;color:var(--soft);font-size:14.5px;font-weight:550}
+  .admin-app :is(.period-kinds,.activity-views) button[aria-pressed=true]{box-shadow:0 1px 3px rgba(14,21,40,.14);font-weight:600}
+  .admin-app .period-move button{border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+  .admin-app .weekday-chip{border-color:#c3c9d6;border-radius:10px;font-size:14.5px}
+  .admin-app .weekday-chip.selected{border-color:var(--act);background:var(--act);color:#fff}
+  .admin-app input[role=switch]:not(:checked){background:var(--edge)}
+
+  /* ---------- Cards ---------- */
+  .admin-app :is(.today-card,.admin-table-wrap,.kpi,.profile-card,.progress-card,.patient-calendar-card,.daily-close-sheet,.analytics-card,.analytics-gate,.team-list,.switch-card,.visit-card,.clock,.session-report,.dash-card,.coming-card,.as-card,.admin-stats article,.pay-sum div){border:1px solid var(--line);border-radius:16px;background:#fff}
+  .admin-app .kpi small,.admin-app .admin-stats small{font-size:14px}
+  .admin-app .kpi strong{font-size:23px;font-stretch:normal}
+  .admin-app .admin-stats article{padding:8px 16px;border-radius:12px}
+  .admin-app .admin-stats strong{font-size:18px;font-stretch:normal}
+  .admin-app .rep-h{margin:22px 0 10px;font-size:17px}
+  .admin-app .admin-notice,.admin-app .admin-error,.admin-shell .admin-error{border-radius:12px;color:var(--stop);font-size:15px}
+  .admin-app .admin-notice.ok,.admin-shell .admin-success{color:var(--done);font-size:15px}
+  .admin-app .admin-footnote{font-size:13.5px}
+  .admin-app .admin-footnote svg{color:var(--done)}
+  .admin-app .bday{border-radius:14px}
+  .admin-app .desk-empty{border-color:#c3c9d6;border-radius:16px;background:#fff}
+
+  /* ---------- Tables ---------- */
+  .admin-app .admin-table{font-size:14.5px}
+  .admin-app .admin-table th{padding:12px 16px;border-color:var(--line);background:var(--well);font-size:13.5px;font-weight:550}
+  .admin-app .admin-table td{border-color:var(--rest-bg);color:var(--body)}
+  .admin-app .admin-table td strong{font-size:15px;font-weight:600}
+  .admin-app .admin-table td small{font-size:13.5px}
+  .admin-app .admin-table tr.is-picked td{background:var(--act-wash)}
+  .admin-app .admin-table a[href^='tel:']{color:var(--soft);text-decoration:none}
+  .admin-app .admin-table a[href^='tel:']:hover{color:var(--act);text-decoration:underline}
+  .admin-app .month-table tfoot :is(th,td){font-size:15px}
+  .admin-app .row-menu{border-radius:12px;box-shadow:0 0 0 1px var(--line),0 16px 40px rgba(14,21,40,.18)}
+  .admin-app .row-menu button{border-radius:8px;font-size:15px}
+  .course-bar{background:var(--line)}
+  .admin-app .admin-status,.admin-app .role-tag{padding:3px 10px;border-radius:20px;font-size:13.5px;font-weight:550}
+  .admin-app .admin-status::before{content:'';display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:currentColor;vertical-align:.12em}
+  .admin-app .role-tag.owner{background:var(--act-tint);color:var(--act-dark)}
+
+  /* ---------- Course line: one bar for each session ---------- */
+  .course-line{display:flex;align-items:center;gap:4px;width:100%;max-width:460px}
+  .course-line i{flex:1 1 0;min-width:3px;max-width:34px;height:8px;border-radius:4px;background:var(--line)}
+  .course-line .is-done{background:var(--act)}
+  .course-line .is-next{background:var(--now)}
+  .course-line b{flex:none;margin-right:6px;font-size:14.5px;font-weight:600}
+  .progress-card .course-line b{display:none}
+  .today-card-dial .course-line{order:0;width:250px}
+  .today-card-dial .course-line .is-done{background:#17a267}
+
+  /* ---------- Day board: one column for each therapist ---------- */
+  .admin-app .board{margin:0 0 16px;padding:0;border:0;border-radius:0;background:none}
+  .board-week{grid-template-columns:42px repeat(7,minmax(0,1fr)) 42px;gap:8px}
+  .board-week button{border:1px solid var(--line);background:#fff}
+  .board-step{width:42px;height:42px;border-radius:10px}
+  .board-day{min-height:42px;border-radius:10px;gap:6px}
+  .board-day span{font-size:14px}.board-day strong{font-size:15.5px;font-weight:650}
+  .board-day small{min-width:0;padding:0;background:none;font-size:13.5px}
+  .board-day.is-today strong{box-shadow:none;color:var(--act)}
+  .board-week .board-day[aria-pressed=true]{border-color:var(--act);background:var(--act-tint);color:var(--act-dark)}
+  .board-day[aria-pressed=true] :is(span,small),.board-day.is-today[aria-pressed=true] strong{color:var(--act-dark)}
+  .board-day[aria-pressed=true] small{background:none}
+  .board-week button:hover{border-color:var(--edge);background:var(--well)}
+  .board-week .board-day[aria-pressed=true]:hover{background:var(--act-tint)}
+  .board-head{gap:4px 16px;margin:14px 0 10px}
+  .board-head h2{font-size:17px}
+  .board-head p{font-size:14.5px}.board-head p b{font-size:15px}
+  .board-hint{font-size:13.5px}
+  .admin-app .cols-track .board-visit{z-index:1}
+  .admin-app .board-visit{--tone:var(--rest);--fill:var(--rest-bg);justify-content:flex-start;gap:0;padding:6px 8px 4px 10px;border-radius:9px;box-shadow:none;line-height:1.3}
+  .admin-app .board-visit b{font-size:14px;font-weight:600;-webkit-line-clamp:1}
+  .admin-app .board-visit small{overflow:hidden;font-size:13px;font-weight:550;text-overflow:ellipsis}
+  .admin-app .board-visit.requested{--tone:var(--wait);--fill:var(--wait-bg)}
+  .admin-app .board-visit.confirmed{--tone:var(--plan);--fill:var(--plan-bg)}
+  .admin-app .board-visit.completed{--tone:var(--done);--fill:var(--done-bg)}
+  .admin-app .board-visit:is(.cancelled,.rescheduled){--tone:var(--soft);--fill:var(--rest-bg)}
+  .admin-app .board-visit.no_show{--tone:var(--stop);--fill:var(--stop-bg)}
+  .admin-app .board-visit[aria-pressed=true]{outline:2px solid var(--act);outline-offset:0}
+  .cols{position:relative;min-width:calc(64px + var(--cols)*132px);border:1px solid var(--line);border-radius:16px;background:#fff;overflow:clip}
+  .cols-head{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));padding-left:64px;border-bottom:1px solid var(--line)}
+  .cols-head strong{display:flex;align-items:center;gap:9px;min-width:0;padding:11px 10px;border-left:1px solid var(--rest-bg);font-size:14px;font-weight:600;line-height:1.25}
+  .cols-head strong>span{min-width:0;overflow-wrap:anywhere}
+  .cols-head i{display:grid;flex:none;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--act-tint);color:var(--act-dark);font-size:12.5px;font-style:normal;font-weight:600}
+  .cols-head small{display:block;color:var(--soft);font-size:13px;font-weight:450}
+  .cols-body{position:relative;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));margin:10px 0 10px 64px}
+  .cols-hours span{position:absolute;left:-54px;transform:translateY(-50%);color:var(--soft);font-size:13px;white-space:nowrap}
+  .cols-hours{position:absolute;inset:0 100% 0 0}
+  .cols-hours span{left:auto;right:10px}
+  .cols-track{position:relative;border-left:1px solid var(--rest-bg);background:repeating-linear-gradient(var(--rest-bg) 0 1px,transparent 1px var(--hour))}
+  .cols-track.is-free{cursor:pointer}
+  .cols-track .board-visit{min-width:0}
+  .cols-track .board-visit.is-short{flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;padding-block:0}
+  .cols-track .board-visit.is-short small{flex:none}
+  .cols-track .board-free{inset-inline:4px;height:42px;border:1.5px dashed var(--act);border-radius:9px;background:var(--act-wash);font-size:13.5px}
+  .cols-now{position:absolute;right:0;left:0;height:0;border-top:2px solid var(--now);pointer-events:none;z-index:0}
+  .cols-now span{position:absolute;right:100%;top:-13px;padding:3px 5px;border-radius:12px;background:var(--now);color:var(--ink);font-size:12px;letter-spacing:-.02em;font-weight:650;line-height:18px;white-space:nowrap}
+
+  /* ---------- Details beside a board or list ---------- */
+  .side-panel{display:none}
+
+  /* ---------- Week ---------- */
+  .week-head h2{min-width:190px}
+  .week-head .board-step{border:1px solid var(--line);background:#fff}
+  .week-grid{gap:0;border:1px solid var(--line);border-radius:16px;background:#fff;overflow:hidden}
+  .week-day{gap:5px;padding:5px;border-radius:0;background:none}
+  .week-day+.week-day{border-left:1px solid var(--rest-bg)}
+  .week-day.is-today{background:var(--act-wash)}
+  .week-date span,.week-date small{font-size:13.5px}
+  .week-date strong{font-size:17px}
+  .week-date:hover{background:var(--well)}
+  .week-day.is-today .week-date{background:none}.week-day.is-today .week-date :is(strong,span,small){color:var(--act-dark)}
+  .week-day .board-visit{padding:6px 6px 7px 10px}
+  .week-day .board-visit em{font-size:13px}
+  .week-day>p{font-size:13.5px}
+
+  /* ---------- Dashboard ---------- */
+  .admin-app .today-card{padding:16px 20px 8px}
+  .admin-app .today-card-head h2,.dash-card h2{font-size:17px}
+  .admin-app .today-card-dial>span:not(.course-line){order:1;color:var(--soft);font-size:14px}
+  .admin-app .today-card li{border-color:var(--rest-bg)}
+  .admin-app .today-card li:first-child{margin-top:8px}
+  .admin-app .today-card li.is-next{background:var(--act-wash);border-radius:12px}
+  .admin-app .today-card time{font-size:15px}
+  .admin-app .today-card time em{font-size:13px}
+  .admin-app .today-card-who small{font-size:14px}
+  .admin-app .today-card-done{font-size:14.5px}
+  .admin-app .today-card-alert{border-radius:12px;font-size:15px}
+  .dash-card{padding:16px 20px}
+  .dash-big strong{font-size:32px;font-stretch:normal}
+  .dash-big span{font-size:14.5px}
+  .dash-card dl div{border-color:var(--rest-bg)}
+  .dash-card dt{font-size:14.5px}.dash-card dd{font-size:15.5px}
+  .dash-card li{border-radius:12px;font-size:14px}
+  .dash-card li strong{font-size:19px}
+  .admin-app .stage-list .stage-chip{border:0;border-radius:12px;background:var(--well);font-size:14px}
+  .admin-app .stage-list b{color:var(--ink);font-size:20px}
+  .admin-app .stage-list .stage-chip:hover{background:var(--act-tint)}
+
+  /* ---------- Patient page ---------- */
+  .crumbs{margin:-4px 0 8px}
+  .crumbs button{font-size:14.5px}
+  .admin-app .profile-id strong{font-size:16px}
+  .admin-app .profile-card,.admin-app .progress-card,.admin-app .patient-calendar-card,.admin-app .coming-card{padding:18px 20px;border-radius:16px}
+  .admin-app .profile-card{display:flex;flex-direction:column;padding-bottom:18px}
+  .admin-app .profile-card>.appt-actions{order:1;margin-top:12px}
+  .admin-app .profile-card>.appt-actions .admin-mini:first-child{border-color:var(--line);background:#fff;color:var(--ink)}
+  .admin-app .profile-card>.appt-actions .admin-mini:first-child:hover{border-color:var(--edge);background:var(--well)}
+  .admin-app .profile-card>.profile-tabs{order:2}
+  .admin-app .profile-card>:is(.facts,.monthly-profile-meta){order:3}
+  .profile-tabs{display:flex;gap:4px;margin:16px -20px 0;padding:0 16px;border-bottom:1px solid var(--line);overflow-x:auto}
+  .profile-tabs button{flex:none;min-height:44px;padding:8px 12px;border:0;border-bottom:3px solid transparent;background:none;color:var(--soft);font:inherit;font-size:15px;font-weight:550;cursor:pointer}
+  .profile-tabs button:hover{color:var(--ink)}
+  .profile-tabs button[aria-pressed=true]{border-color:var(--act);color:var(--act-dark);font-weight:600}
+  .profile-tabs button:focus-visible{outline-offset:-3px}
+  .admin-app .facts{margin:16px 0 0}
+  .facts dt{font-size:13.5px}.facts dd{font-size:15px}
+  .admin-app .facts .linklike{font-size:14.5px}
+  .admin-app .monthly-profile-meta{margin-top:12px;font-size:14.5px}
+  .profile[data-part=overview]>:is(.in-visits,.in-payments,.as-card:not(.is-first)),.profile[data-part=assessment]>:not(.crumbs,.profile-card,.as-card),.profile[data-part=overview] .facts .is-more,
+  .profile[data-part=visits]>:not(.crumbs,.profile-card,.in-visits),
+  .profile[data-part=payments]>:not(.crumbs,.profile-card,.kpi-grid,.in-payments),
+  .profile[data-part=details]>:not(.crumbs,.profile-card),
+  .profile:is([data-part=assessment],[data-part=visits],[data-part=payments]) :is(.facts,.monthly-profile-meta){display:none}
+  .profile:is([data-part=assessment],[data-part=visits],[data-part=payments]) .profile-card{padding-bottom:0}
+  .profile:is([data-part=assessment],[data-part=visits],[data-part=payments]) .profile-tabs{border-bottom:0}
+  .admin-app .profile>.rep-h{margin-top:4px}
+  .admin-app .progress-card{flex-direction:column;align-items:stretch;gap:14px}
+  .admin-app .progress-card>*{flex:none}
+  .admin-app .progress-card h3,.admin-app .patient-calendar-heading h3,.coming-card h3{font-size:17px}
+  .admin-app .progress-card p{font-size:14.5px}
+  .progress-card .course-line{max-width:none}
+  .progress-card .course-line i{max-width:none;height:10px;border-radius:5px}
+  .admin-app :is(.patient-calendar-heading p,.patient-calendar-stats span,.patient-calendar-legend,.patient-calendar-help,.patient-calendar-weekdays span){font-size:13.5px}
+  .admin-app .patient-calendar-nav button{width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .admin-app .patient-calendar-nav strong{font-size:15px}
+  .admin-app .patient-calendar-day{border-color:var(--rest-bg);font-size:14.5px}
+  .admin-app .patient-calendar-day.today{box-shadow:0 0 0 2px var(--act)}
+  .coming-card li+li{border-color:var(--rest-bg)}
+  .coming-card time{border-radius:10px;font-size:13px}.coming-card time b{font-size:17px}
+  .coming-card strong{font-size:15px}.coming-card small,.coming-card p{font-size:14px}
+
+  /* ---------- Payments ---------- */
+  .pay-sum small,.pay-sum span{font-size:14px}
+  .pay-sum strong{font-size:25px;font-stretch:normal}
+  .admin-app :is(.daily-kpi,.daily-method-card){border-radius:12px}
+  .admin-app .daily-kpi-primary{background:var(--done-bg)}
+  .admin-app .daily-close-total{border-radius:12px;background:var(--act)}
+  .admin-app .daily-accounting-note{border-radius:12px;background:var(--well);color:var(--soft)}
+
+  /* ---------- Analytics and team ---------- */
+  .admin-app .analytics-answer{border-radius:16px;background:var(--act)}
+  .admin-app .analytics-answer p{color:#e3e9fe;font-size:16px}.admin-app .analytics-answer strong{font-size:24px;font-stretch:normal}
+  .admin-app :is(.analytics-card h2,.switch-card h3,.team-head h2,.clock strong){font-size:17px}
+  .admin-app :is(.analytics-note,.bar-table thead th,.month-chart small,.switch-card>p,.team-who small,.team-head p){color:var(--soft);font-size:14px}
+  .admin-app .bar-table{font-size:15px}
+  .admin-app .month-chart i{border-radius:6px 6px 0 0}
+  .admin-app .month-chart span{font-size:14px}
+  .admin-app .team-list li{border-color:var(--rest-bg)}
+  .admin-app .team-who strong,.admin-app .switch-row strong{font-size:15px}
+  .admin-app .switch-row small{font-size:14px}
+  .role-table{width:100%;border-collapse:collapse;font-size:14.5px}
+  .role-table :is(th,td){padding:12px 14px;border-bottom:1px solid var(--rest-bg);text-align:center}
+  .role-table tr:last-child>*{border-bottom:0}
+  .role-table thead th{border-color:var(--line);background:var(--well);color:var(--soft);font-size:13.5px;font-weight:550}
+  .role-table th:first-child{padding-left:20px;text-align:left}
+  .role-table th strong{display:block;color:var(--ink);font-size:15px;font-weight:600}
+  .role-table th small{display:block;color:var(--soft);font-size:13.5px;font-weight:400}
+  .role-table td>span{color:var(--edge)}
+  .role-table input{appearance:none;position:relative;width:46px;height:28px;margin:0;border:0;border-radius:28px;cursor:pointer}
+  .role-table input:checked{background:var(--act)}
+  .role-table input::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+  .role-table input:checked::after{transform:translateX(18px)}
+
+  /* ---------- Therapist ---------- */
+  .desk .visit-list{gap:12px}
+  .desk .visit-card,.desk .visit-card.is-next{position:relative;padding:18px 20px}
+  .desk .visit-card.is-next{border:1.5px solid var(--act);box-shadow:0 8px 24px rgba(42,79,219,.12)}
+  .desk .visit-card-time time{font-size:16px}
+  .desk .visit-card.is-next .visit-card-time time{font-size:20px}
+  .desk .visit-card-main h2{font-size:16px}
+  .desk .visit-card.is-next .visit-card-main h2{font-size:20px}
+  .desk .visit-card-main p{font-size:15px}
+  .desk .visit-card-time em{font-size:13.5px}
+  .desk .visit-day{font-size:14.5px}
+  .desk .visit-card-actions .admin-mini{min-height:48px;border-radius:12px;font-size:15.5px}
+  .desk .desk-count{font-size:15px}
+  .desk .visit-card:has(.visit-fold){padding-right:56px}
+  .visit-fold{position:absolute;top:0;right:0;display:grid;place-items:start center;width:56px;height:100%;padding-top:24px;border:0;background:none;color:var(--soft);cursor:pointer}
+  .visit-card:has(.visit-day) .visit-fold{padding-top:58px}
+  .visit-card:not(.is-brief) .visit-fold{height:68px}
+  .visit-card:not(.is-brief) .visit-fold svg{transform:rotate(180deg)}
+  .desk .visit-card.is-brief{padding-block:14px}
+  .visit-card.is-brief :is(.visit-card-actions,.visit-card-main p:nth-of-type(n+2)){display:none}
+  .visit-card.is-brief .visit-fold{place-items:center;padding-top:0;width:100%;justify-items:end;padding-right:18px}
+  .admin-app .clock{border-radius:16px}
+  .admin-app .clock.is-in{border-color:#bfe8d1}
+  .admin-app .clock p{font-size:14.5px}.admin-app .clock .admin-primary{border-radius:12px;font-size:16px}
+
+  /* ---------- Forms ---------- */
+  .admin-app .pf-backdrop{background:rgba(14,21,40,.5)}
+  .admin-app .pf-modal{border-radius:18px}
+  .admin-app .pf-modal h2{font-size:21px}
+  .admin-app .pf-sub{font-size:14.5px}
+  .admin-app .pf-grid :is(label,.pf-search-field){color:var(--body);font-size:14.5px;font-weight:550}
+  .admin-app .pf-grid :is(input,select,textarea){min-height:44px;font-size:15px}
+  .admin-app .pf-grid input:is([type=checkbox],[type=radio],[role=switch]){min-height:0;accent-color:var(--act)}
+  .admin-app .pf-close{border-radius:10px}
+  .admin-app .next-step button{min-height:52px;border-color:var(--line);border-radius:12px;font-size:15.5px}
+  .admin-app .next-step button[aria-pressed=true]{border-color:var(--act);background:var(--act-tint);color:var(--act-dark)}
+  .admin-app .known-person{border-radius:12px;background:var(--wait-bg)}
+  .admin-app .known-person p{font-size:15px}
+  .admin-app .side-pick .weekday-chip{min-height:44px;font-size:15px}
+  .admin-app .check-in-view{background:var(--ink)}
+  .admin-app .check-in-place:not(.is-ok,.is-problem){background:var(--well);color:var(--rest)}
+  .admin-app .check-in-place.is-ok{background:var(--done-bg);color:var(--done)}
+
+  /* ---------- Sign in ---------- */
+  .admin-shell{grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:0;padding:0;background:#fff}
+  .signin-art{border-radius:0;background:var(--act)}
+  .signin-art svg{inset:14% 9% 32%;width:82%;height:54%}
+  .signin-art rect{fill:#a9baf8}.signin-art rect.is-done{fill:#fff}.signin-art rect.is-now{fill:var(--now)}
+  .signin-art p{right:9%;bottom:8%;left:9%;font-weight:600;font-stretch:normal;letter-spacing:-.015em}
+  .admin-shell .admin-card{width:min(100%,430px);padding:24px;border-radius:0}
+  .admin-shell .admin-card>.admin-eyebrow{display:none}
+  .admin-shell .admin-card h1{font-size:27px}
+  .admin-shell .admin-card p{font-size:15px}
+  .admin-shell .admin-login label{font-size:14.5px}
+  .admin-shell .admin-login input{min-height:46px;border-color:#c3c9d6;border-radius:10px;font-size:16px}
+  .admin-shell :is(.admin-back,.admin-text-button){font-size:15px}
+  .admin-shell .admin-back{color:var(--soft)}
+  .admin-shell .role-choice{border-radius:14px}
+  .admin-shell .role-choice strong{font-size:16px}.admin-shell .role-choice small{font-size:14px}
+  .admin-app .update-notice{border-radius:14px;background:var(--ink)}
+}
+}
+
+@media screen and (min-width:1240px){
+html[data-look=blue]{
+  .beside:has(.side-panel){display:grid;grid-template-columns:minmax(0,1fr) 320px;align-items:start;gap:16px}
+  .admin-table-wrap.has-panel{display:none}
+  .side-panel{position:sticky;top:92px;display:flex;flex-direction:column;max-height:calc(100vh - 112px);padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:#fff;overflow-y:auto}
+  .side-empty{margin:0;color:var(--soft)}
+  .side-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .admin-app .side-panel h2{margin:12px 0 0;font-size:20px;overflow-wrap:anywhere}
+  .admin-app .side-panel h2 .linklike{font-size:20px;font-weight:650;text-align:left}
+  .side-phone{margin:2px 0 0;color:var(--soft)}
+  .side-reach{display:grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:8px;margin-top:14px}
+  .admin-app .side-panel .admin-mini{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+  .side-panel dl{display:grid;gap:12px;margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line)}
+  .side-panel dt{color:var(--soft);font-size:13.5px}
+  .side-panel dd{margin:1px 0 0;color:var(--ink);font-weight:550;line-height:1.4;overflow-wrap:anywhere}
+  .side-panel dd small{display:block;color:var(--soft);font-size:14px;font-weight:400}
+  .side-actions{margin-top:20px}
+  .side-actions .appt-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+  .side-actions .admin-mini:not(.row-menu-button){flex:1 1 auto}
+  .side-actions .admin-mini.primary{flex-basis:100%}
+  .beside:has(.side-panel) .booking-list :is(th,td):is(:nth-child(3),:nth-child(5)),.beside:has(.side-panel) .booking-list .admin-mini:not(.primary){display:none}
+  .admin-app .booking-list .admin-mini.primary{border-color:var(--line);background:#fff;color:var(--ink)}
+  .admin-app .booking-list .admin-mini.primary:hover{border-color:var(--act);background:#fff;color:var(--act-dark)}
+  .admin-app .booking-list tr:has(.linklike){cursor:pointer}
+  .admin-app .booking-list tr.is-shown td{background:var(--act-wash)}
+  .admin-app .booking-list .linklike{text-decoration:none}
+}
+}
+@media screen and (min-width:1101px){
+html[data-look=blue]{
+  .admin-app .admin-table tbody tr:not(.is-picked,.is-shown):hover td{background:var(--well)}
+
+  .admin-app .profile{gap:0 16px}
+  .admin-app .profile>.patient-calendar-card{grid-column:1;grid-row:4/7}
+  .admin-app .profile>.progress-card{grid-column:1/-1;grid-row:3;flex-flow:row wrap;align-items:center}
+  .admin-app .profile>.progress-card>.course-line{order:3;flex:1 1 100%}
+  .admin-app .profile>.progress-card>div:not(.appt-actions){flex:1}
+  .admin-app .profile>.coming-card{grid-row:4}
+  .admin-app .profile>.kpi-grid{grid-row:5}
+  .admin-app .profile[data-part=payments]>.kpi-grid{grid-column:1/-1;grid-row:auto;grid-template-columns:repeat(6,minmax(0,1fr))}
+  .admin-app .profile .kpi strong{font-size:20px}
+  /* A patient who still needs the assessment has it first. */
+  .admin-app .profile:has(>.as-card.is-first)>.progress-card{grid-row:4}
+  .admin-app .profile:has(>.as-card.is-first)>.patient-calendar-card{grid-row:5/8}
+  .admin-app .profile:has(>.as-card.is-first)>.coming-card{grid-row:5}
+  .admin-app .profile[data-part=overview]:has(>.as-card.is-first)>.kpi-grid{grid-row:6}
+}
+}
+@media screen and (min-width:961px){
+html[data-look=blue]{
+  .admin-app{grid-template-columns:232px minmax(0,1fr)}
+  .admin-app .admin-sidebar{scrollbar-color:var(--line) transparent}
+}
+}
+@media screen and (min-width:961px) and (max-height:820px){
+html[data-look=blue]{
+  .admin-app .admin-sidebar{padding-top:14px}
+  .admin-app .admin-sidebar>img{width:84px;margin-bottom:4px}
+  .admin-app .admin-sidebar :is(button,>a){min-height:37px;padding-block:5px}
+  .nav-group{margin-top:9px;margin-bottom:2px}
+}
+}
+@media screen and (max-width:1100px){
+html[data-look=blue]{
+  .admin-app .admin-table:not(.is-compact) tbody tr{border:1px solid var(--line);border-radius:16px}
+  .admin-app .admin-table:not(.is-compact) td{font-size:15px}
+  .admin-app .admin-table:not(.is-compact) td[data-label]::before{font-size:13.5px}
+  .admin-app .admin-table:not(.is-compact) tbody tr.is-picked{box-shadow:0 0 0 2px var(--act)}
+  .admin-app .admin-table-wrap:has(.admin-table:not(.is-compact)){border:0;background:none}
+}
+}
+@media screen and (max-width:760px){
+html[data-look=blue]{
+  .admin-app .admin-main{padding:0 16px calc(96px + env(safe-area-inset-bottom))}
+  .admin-app .admin-top{min-height:64px;margin:0 -16px 14px;padding:8px 16px}
+  .admin-app .admin-top h1{font-size:20px}
+  .admin-app .admin-top-heading>div{overflow:hidden}
+  .admin-app .admin-top p{overflow:hidden;font-size:14px;text-overflow:ellipsis;white-space:nowrap}
+  .admin-app :is(.admin-refresh,.bell-button,.admin-menu-toggle){min-height:44px}
+  .admin-app :is(.appt-filter,.admin-search input,.pf-grid input,.pf-grid select,.pf-grid textarea,.rep-filters input,.rep-filters select,.patient-picker-control input){font-size:16px}
+  .admin-app .admin-mini,.admin-app .admin-table .admin-mini,.admin-app .stage-chip,.admin-app .board-day{min-height:44px}
+  .admin-app .pf-grid :is(input:not([type=checkbox],[type=radio],[role=switch]),select,textarea){min-height:48px}
+  .admin-app .pf-modal{border-radius:20px 20px 0 0}
+  .admin-app .admin-tabbar{inset:auto 0 0;padding:5px 6px calc(5px + env(safe-area-inset-bottom));border-top:1px solid var(--line);border-radius:0;background:#fff;box-shadow:none}
+  .admin-app .admin-tabbar button{color:var(--soft);font-size:13px}
+  .admin-app .admin-tabbar button[aria-current=page]{background:none;color:var(--act-dark);font-weight:600}
+  .admin-app .admin-tabbar button svg{box-sizing:content-box;padding:4px 16px;border-radius:16px}
+  .admin-app .admin-tabbar button[aria-current=page] svg{background:var(--act-tint);color:var(--act)}
+  .board-week{grid-template-columns:38px repeat(7,minmax(0,1fr)) 38px;gap:4px}
+  .board-day{flex-direction:column;align-items:center;gap:0;padding:5px 0}
+  .board-week .board-step{width:38px;height:100%}
+  .week-day+.week-day{border-top:1px solid var(--rest-bg);border-left:0}
+  .role-table :is(th,td){padding:12px 6px}
+  .role-table th:first-child{padding-left:14px}
+  .role-table thead th{font-size:13px;overflow-wrap:anywhere}
+  .today-card-dial .course-line{width:auto}.today-card-dial .course-line i{display:none}.admin-app .today-card-dial>span:not(.course-line){display:inline}
+  .profile-tabs button{flex:1 0 auto}
+}
+}
+@media screen and (max-width:900px){
+html[data-look=blue]{
+  .admin-shell{grid-template-columns:minmax(0,1fr)}
+  .signin-art{min-height:150px}
+  .signin-art svg{inset:26px 0 auto 24px;width:200px;height:98px;transform:none}
+  .admin-shell .admin-card{width:100%;max-width:520px;padding:28px 22px}
+}
+}
+@media screen and (max-width:1280px){html[data-look=blue] .dash{grid-template-columns:minmax(0,1fr)}html[data-look=blue] .dash-side{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}}
+@media screen and (min-width:1101px) and (max-width:1239px){html[data-look=blue] .admin-app .booking-list .appt-actions{flex-wrap:wrap}}
+@media screen and (min-width:1240px) and (max-width:1340px){html[data-look=blue] .board-day{flex-direction:column;align-items:center;gap:0;padding:5px 0}}

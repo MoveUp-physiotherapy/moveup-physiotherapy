@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, Copy, MessageCircle, UserPlus } from 'lucide
 import { Sheet } from './DeskShell'
 import { supabase } from './lib/supabase'
 import { phoneProblem, typePhone } from './lib/phone'
+import { useLook } from './lib/look'
 import { waLink } from './lib/whatsapp'
 import { roleLabels, roleNotes, roleOrder } from './lib/roles'
 
@@ -16,6 +17,7 @@ async function callStaffApi(path, body) {
 
 export default function TeamSettings({ session, onChanged }) {
   const [team, setTeam] = useState(null)
+  const look = useLook()
   const [notice, setNotice] = useState('')
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -82,13 +84,16 @@ export default function TeamSettings({ session, onChanged }) {
     </li>)}</ul>
 
     <div className="team-head"><div><h2>What each role can do</h2><p>A change works at once for everyone with that role. The clinic owner can always do everything.</p></div></div>
-    <div className="switch-grid">{roleOrder.map(role => <section key={role} className="switch-card" aria-labelledby={`switch-${role}`}>
+    {look === 'blue' ? <div className="admin-table-wrap"><table className="role-table"><thead><tr><th>Permission</th>{roleOrder.map(role => <th key={role}>{roleLabels[role]}</th>)}</tr></thead>
+      <tbody>{[...new Set(team.permissions.map(x => x.permission))].map(key => ({ permission: key, all: team.permissions.filter(x => x.permission === key) })).map(row => <tr key={row.permission}><th scope="row"><strong>{row.all[0].label}</strong>{[...new Set(row.all.map(x => x.description))].map(text => <small key={text}>{text}</small>)}</th>
+        {roleOrder.map(role => { const x = team.permissions.find(p => p.role === role && p.permission === row.permission); return <td key={role}>{x ? <input type="checkbox" role="switch" aria-label={`${roleLabels[role]}: ${row.label}`} checked={x.allowed} onChange={() => flip(x)}/> : <span aria-label="Not for this role">–</span>}</td> })}</tr>)}</tbody></table></div>
+    : <div className="switch-grid">{roleOrder.map(role => <section key={role} className="switch-card" aria-labelledby={`switch-${role}`}>
       <h3 id={`switch-${role}`}>{roleLabels[role]}</h3><p>{roleNotes[role]}</p>
       {team.permissions.filter(x => x.role === role).map(x => <label key={x.permission} className="switch-row">
         <span><strong>{x.label}</strong><small>{x.description}</small></span>
         <input type="checkbox" role="switch" checked={x.allowed} onChange={() => flip(x)}/>
       </label>)}
-    </section>)}</div>
+    </section>)}</div>}
 
     {form && <Sheet title={form.id ? `Edit ${form.id === session.user.id ? 'your details' : 'team member'}` : 'Add team member'} intro={form.id ? form.email : 'This creates their login. You get a temporary password to send them.'} onClose={() => setForm(null)} onSubmit={save} busy={busy} error={error} submitLabel={form.id ? 'Save' : 'Create login'}>
       <div className="pf-grid">

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { fmtClock } from './lib/dates'
+import { useLook } from './lib/look'
 
 export const startOfDay = value => { const d = new Date(value); return new Date(d.getFullYear(), d.getMonth(), d.getDate()) }
 export const addDays = (day, n) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + n)
@@ -21,6 +22,25 @@ function stack(visits) {
     ends[line] = +new Date(visit.end)
     return { ...visit, line }
   })
+}
+
+// For the columns of the blue design: visits at the same time share the width, all others keep the full width.
+function sideBySide(rows) {
+  const groups = []
+  rows.forEach(visit => {
+    const last = groups.at(-1)
+    if (last && +new Date(visit.start) < last.end) { last.rows.push(visit); last.end = Math.max(last.end, +new Date(visit.end)) }
+    else groups.push({ rows: [visit], end: +new Date(visit.end) })
+  })
+  return groups.flatMap(group => { const placed = stack(group.rows), across = Math.max(...placed.map(x => x.line)) + 1; return placed.map(x => ({ ...x, across })) })
+}
+const initials = name => name.replace(/^dr\.?\s+/i, '').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()
+const HOUR = 76 // height of one hour in the columns
+
+// The visit shown beside the board: the pressed one, or else the next open one of the day.
+export function shownVisit(visits, picked) {
+  const now = new Date()
+  return visits.find(x => x.id === picked) || visits.find(x => (x.status === 'requested' || x.status === 'confirmed') && new Date(x.scheduled_end) >= now) || visits[0]
 }
 
 function useNow() {
@@ -64,6 +84,7 @@ export function WeekBoard({ visits, day, onDay, onOpenDay, onPick }) {
 // onBook(therapistId, start): called when an empty time is pressed. Leave it out if the person may not book.
 export default function DayBoard({ visits, day, onDay, selected, onPick, therapists = [], onBook }) {
   const now = useNow()
+  const columns = useLook() === 'blue'
   const [free, setFree] = useState(null) // the empty time under the pointer
   const today = startOfDay(now), monday = weekStart(day)
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i))
@@ -81,10 +102,17 @@ export default function DayBoard({ visits, day, onDay, selected, onPick, therapi
   const freeAt = (lane, event) => {
     if (!onBook || !lane.id || event.target !== event.currentTarget) return null
     const box = event.currentTarget.getBoundingClientRect()
-    const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), from, Math.floor((event.clientX - box.left) / box.width * (to - from) * 4) * 15)
+    const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), from, Math.floor((columns ? (event.clientY - box.top) / box.height : (event.clientX - box.left) / box.width) * (to - from) * 4) * 15)
     const taken = lane.rows.some(x => x.status !== 'cancelled' && new Date(x.start) < +start + 900000 && new Date(x.end) > start)
     return start < now || taken ? null : { lane: lane.id, start }
   }
+  // The same presses for a lane and for a column.
+  const pressable = lane => ({
+    onPointerMove: event => { const next = freeAt(lane, event); if (next?.lane !== free?.lane || +next?.start !== +free?.start) setFree(next) },
+    onPointerLeave: () => setFree(null),
+    onClick: event => { const next = freeAt(lane, event); setFree(null); if (next) onBook(next.lane, next.start) }
+  })
+  const titleOf = x => `${x.patient}, ${fmtClock(x.start)} – ${fmtClock(x.end)}, ${statusLabels[x.status] || x.status}`
   const showNow = +day === +today && hourOf(now) > from && hourOf(now) < to
 
   return <section className="board" aria-label="Day board">
@@ -99,19 +127,28 @@ export default function DayBoard({ visits, day, onDay, selected, onPick, therapi
       <p><span><b>{count(x => !isClosed(x))}</b> booked</span> <span><b>{count(x => x.status === 'completed')}</b> completed</span> <span><b>{count(isClosed)}</b> cancelled or no-show</span></p>
       {+day !== +today && <button type="button" className="admin-mini" onClick={() => onDay(today)}>Go to today</button>}
     </div>
-    {lanes.length > 0 && <div className="board-scroll"><div className="board-grid" style={{ '--hours': to - from }}>
+    {columns && lanes.length > 0 && <div className="board-scroll"><div className="cols" style={{ '--cols': lanes.length }}>
+      <div className="cols-head">{lanes.map(lane => <strong key={lane.id}><i aria-hidden="true">{initials(lane.name)}</i><span>{lane.name}<small>{lane.booked ? `${lane.booked} ${lane.booked === 1 ? 'visit' : 'visits'}` : 'Nothing booked'}</small></span></strong>)}</div>
+      <div className="cols-body" style={{ height: (to - from) * HOUR, '--hour': `${HOUR}px` }}>
+        <div className="cols-hours" aria-hidden="true">{hours.map(hour => <span key={hour} style={{ top: (hour - from) * HOUR }}>{hourLabel(hour)}</span>)}</div>
+        {lanes.map(lane => <div key={lane.id} className={free?.lane === lane.id ? 'cols-track is-free' : 'cols-track'} {...pressable(lane)}>
+          {free?.lane === lane.id && <span className="board-free" style={{ top: `${at(free.start)}%` }}>+ Book {fmtClock(free.start)}</span>}
+          {sideBySide(lane.rows).map(x => { const height = Math.max(26, (at(x.end) - at(x.start)) / 100 * (to - from) * HOUR - 3); return <button key={x.id} type="button" className={`board-visit ${x.status}${height < 46 ? ' is-short' : ''}`} aria-pressed={selected === x.id} title={titleOf(x)}
+            style={{ top: `${at(x.start)}%`, height, left: `calc(${x.line / x.across * 100}% + 4px)`, width: `calc(${100 / x.across}% - 8px)` }} onClick={() => onPick(x.id)}><small>{height < 46 || x.across > 1 ? fmtClock(x.start) : `${fmtClock(x.start)} to ${fmtClock(x.end)}`}</small><b>{x.patient}</b></button> })}
+        </div>)}
+        {showNow && <div className="cols-now" style={{ top: `${at(now)}%` }}><span>{fmtClock(now)}</span></div>}
+      </div></div></div>}
+    {!columns && lanes.length > 0 && <div className="board-scroll"><div className="board-grid" style={{ '--hours': to - from }}>
       <div className="board-hours" aria-hidden="true">{hours.map(hour => <span key={hour}>{hourLabel(hour)}</span>)}</div>
       {lanes.map(lane => <div key={lane.id} className="board-lane">
         <strong>{lane.name}<small>{lane.booked ? `${lane.booked} ${lane.booked === 1 ? 'visit' : 'visits'}` : 'Nothing booked'}</small></strong>
-        <div className={free?.lane === lane.id ? 'board-track is-free' : 'board-track'} style={{ height: (Math.max(0, ...lane.rows.map(x => x.line)) + 1) * 70 + 10 }}
-          onPointerMove={event => { const next = freeAt(lane, event); if (next?.lane !== free?.lane || +next?.start !== +free?.start) setFree(next) }} onPointerLeave={() => setFree(null)}
-          onClick={event => { const next = freeAt(lane, event); setFree(null); if (next) onBook(next.lane, next.start) }}>
+        <div className={free?.lane === lane.id ? 'board-track is-free' : 'board-track'} style={{ height: (Math.max(0, ...lane.rows.map(x => x.line)) + 1) * 70 + 10 }} {...pressable(lane)}>
           {free?.lane === lane.id && <span className="board-free" style={{ left: `${at(free.start)}%` }}>+ {fmtClock(free.start)}</span>}
-          {lane.rows.map(x => <button key={x.id} type="button" className={`board-visit ${x.status}`} aria-pressed={selected === x.id} title={`${x.patient}, ${fmtClock(x.start)} – ${fmtClock(x.end)}, ${statusLabels[x.status] || x.status}`}
+          {lane.rows.map(x => <button key={x.id} type="button" className={`board-visit ${x.status}`} aria-pressed={selected === x.id} title={titleOf(x)}
             style={{ left: `${at(x.start)}%`, width: `calc(${at(x.end) - at(x.start)}% - 3px)`, top: x.line * 70 + 8 }} onClick={() => onPick(x.id)}><b>{x.patient}</b><small>{fmtClock(x.start)}</small></button>)}
         </div></div>)}
       {showNow && <div className="board-now" style={{ '--at': at(now) / 100 }}><span>{fmtClock(now)}</span></div>}
     </div></div>}
-    {onBook && +day >= +today && lanes.length > 0 && <p className="board-hint">Press an empty time to book it.</p>}
+    {onBook && +day >= +today && lanes.length > 0 && <p className="board-hint">{columns ? 'Press an empty time to book it. Press a visit to see its details.' : 'Press an empty time to book it.'}</p>}
   </section>
 }
