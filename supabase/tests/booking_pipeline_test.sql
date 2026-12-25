@@ -171,7 +171,23 @@ select pg_temp.act_as('00000000-0000-4000-8000-000000000004');
 select pg_temp.ok('the therapist sees who agreed', (select count(*) = 2 and bool_and((x->>'whatsapp_agreed')::boolean = (x->>'patient_name' = 'Agrees'))
   from jsonb_array_elements(public.therapist_visits('visiting_therapist', now(), now() + interval '30 day')) x where x->>'patient_name' in ('Agrees', 'Silent')));
 
+-- The same answer in "Edit patient"
+select pg_temp.act_as('00000000-0000-4000-8000-000000000002');
+create function pg_temp.edit(p text, p_more jsonb) returns uuid language sql as $$
+  select public.reception_save_patient((pg_temp.patient(p)).id, jsonb_build_object('full_name', p, 'phone', (pg_temp.patient(p)).phone, 'address', 'Home', 'referral_source', 'Website', 'default_session_fee', '500') || p_more) $$;
+create function pg_temp.agreed(p text) returns boolean language sql as $$ select (x->>'whatsapp_consent')::boolean from jsonb_array_elements(pg_temp.desk('patients')) x where x->>'full_name' = p $$;
+select pg_temp.ok('the booking answer counts until it is changed', pg_temp.agreed('Agrees') and not pg_temp.agreed('Silent') and not pg_temp.agreed('Older Patient'));
+select pg_temp.edit('Older Patient', '{"whatsapp_consent": "true"}');
+select pg_temp.ok('an older patient can agree', pg_temp.agreed('Older Patient'));
+select pg_temp.edit('Older Patient', '{}');
+select pg_temp.ok('an older app page keeps the patient answer', pg_temp.agreed('Older Patient'));
+select pg_temp.edit('Agrees', '{"whatsapp_consent": "false"}');
+select pg_temp.ok('the patient can take it back', not pg_temp.agreed('Agrees'));
+select pg_temp.act_as('00000000-0000-4000-8000-000000000004');
+select pg_temp.ok('the therapist sees the changed answer', (select bool_and(not (x->>'whatsapp_agreed')::boolean) from jsonb_array_elements(public.therapist_visits('visiting_therapist', now(), now() + interval '30 day')) x where x->>'patient_name' = 'Agrees'));
+
 reset role;
+select pg_temp.ok('the agreement helper is closed', not has_function_privilege('authenticated', 'app_private.whatsapp_agreed(public.patients)', 'execute'));
 select pg_temp.ok('visitors cannot call the functions', not has_function_privilege('anon', 'public.register_patient(text,uuid,jsonb,jsonb,jsonb)', 'execute') and not has_function_privilege('anon', 'public.save_lead(text,uuid,jsonb,date)', 'execute'));
 select pg_temp.ok('the inner functions are closed', not has_function_privilege('authenticated', f, 'execute')) from unnest(array['app_private.write_patient(uuid,uuid,jsonb,uuid)', 'app_private.write_booking(uuid,uuid,jsonb)', 'app_private.booking_card(uuid)', 'app_private.is_lead(uuid)', 'app_private.booking_is_open(public.booking_requests)']) f;
 select count(*) || ' checks passed' as result from results;
