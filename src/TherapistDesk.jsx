@@ -5,6 +5,8 @@ import MyAttendance from './MyAttendance'
 import ProofSheet from './ProofSheet'
 import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
+import { ChevronDown } from 'lucide-react'
+import { useLook } from './lib/look'
 import { supabase } from './lib/supabase'
 import { agreementText, langLabels, savedWaLang, saveWaLang, waLink, waText } from './lib/whatsapp'
 import { loadVisits, minutesBetween } from './lib/attendance'
@@ -37,6 +39,8 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const word = words[role]
   const home = role === 'visiting_therapist'
   const [tab, setTab] = useState('today')
+  const look = useLook()
+  const [opened, setOpened] = useState(null)
   const [period, setPeriod] = useState('week')
   const [rows, setRows] = useState([])
   const [busy, setBusy] = useState(true)
@@ -111,6 +115,9 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const now = new Date()
   const next = tab === 'today' ? rows.find(x => isOpen(x) && new Date(x.scheduled_end) >= now) : null
   const done = rows.filter(x => x.status === 'completed').length
+  // Blue design: the next visit, and every visit that still needs something, stands open. The others are one line until pressed.
+  const needsMe = x => tab === 'today' && ((isOpen(x) && new Date(x.scheduled_start) <= now) || canLeave(x))
+  const folds = x => look === 'blue' && x !== next && !needsMe(x)
   const openTab = key => { if (key === tab) return; setRows([]); setNotice(''); setTab(key) }
 
   return <DeskShell access={access} role={role} tabs={tabs} tab={tab} onTab={openTab} title={titles[tab]} notice={notice} busy={busy}
@@ -131,7 +138,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
         {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call {x.phone}</a>}
         {treatmentButton(x.id, x.full_name)}</div>}
     </li>)}</ul>
-    : <ul className="visit-list">{rows.map((x, index) => <li key={x.id} className={`visit-card ${x === next ? 'is-next' : ''}`}>
+    : <ul className="visit-list">{rows.map((x, index) => <li key={x.id} className={`visit-card ${x === next ? 'is-next' : ''} ${folds(x) && opened !== x.id ? 'is-brief' : ''}`}>
       {tab !== 'today' && (index === 0 || fmtDay(rows[index - 1].scheduled_start) !== fmtDay(x.scheduled_start)) && <h3 className="visit-day">{fmtDay(x.scheduled_start)}</h3>}
       <div className="visit-card-time"><time dateTime={x.scheduled_start}>{fmtClock(x.scheduled_start)}</time>{x === next ? <em>Next</em> : <span className={`admin-status ${x.status}`}>{statusLabels[x.status]}</span>}</div>
       <div className="visit-card-main"><h2>{x.patient_name}</h2>
@@ -151,6 +158,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
         {leaveButton(x)}
         {permissions.has('visits.complete') && new Date(x.scheduled_start) <= now && (!mustCheckIn || x.checked_in_at) && <button type="button" className="admin-mini primary" onClick={() => { setError(''); setClosing(x) }}><CheckCircle2 size={16}/> {word.done}</button>}
       </div>}
+      {folds(x) && <button type="button" className="visit-fold" aria-expanded={opened === x.id} aria-label={`Details of ${x.patient_name}, ${fmtClock(x.scheduled_start)}`} onClick={() => setOpened(opened === x.id ? null : x.id)}><ChevronDown size={20}/></button>}
     </li>)}</ul>}
 
     {tab !== 'attendance' && !rows.length && <div className="desk-empty">{busy ? 'Loading…' : tab === 'patients' ? 'No patients are assigned to you yet.' : tab === 'history' ? `No ${word.many} in the last 90 days.` : `No ${word.many} ${tab === 'today' ? 'for you today' : 'planned in these dates'}.`}</div>}

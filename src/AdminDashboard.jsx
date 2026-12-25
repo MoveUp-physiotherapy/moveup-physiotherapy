@@ -4,7 +4,7 @@ import { supabase } from './lib/supabase'
 import Brand from './Brand'
 import FirstSteps from './FirstSteps'
 import TodayVisits from './TodayVisits'
-import DayBoard, { ViewSwitch, WeekBoard, sameDay, startOfDay, weekStart } from './DayBoard'
+import DayBoard, { ViewSwitch, WeekBoard, sameDay, shownVisit, startOfDay, weekStart } from './DayBoard'
 import RowMenu from './RowMenu'
 import { Sheet } from './DeskShell'
 import SessionDial from './SessionDial'
@@ -21,6 +21,9 @@ import TeamSettings from './TeamSettings'
 import TeamActivity from './TeamActivity'
 import NotificationBell from './NotificationBell'
 import Analytics from './Analytics'
+import { useLook } from './lib/look'
+import LookSwitch from './LookSwitch'
+import SidePanel from './SidePanel'
 import { matchesSearch } from './lib/search'
 import { phoneProblem, typePhone } from './lib/phone'
 import { agreementText, langLabels, savedWaLang, saveWaLang, waLink, waTemplates, waText } from './lib/whatsapp'
@@ -139,6 +142,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const [payments, setPayments] = useState([])
   const [msg, setMsg] = useState(null)
   const [profileId, setProfileId] = useState(null)
+  const [profilePart, setProfilePart] = useState('overview') // blue design: the open tab of the patient page
+  const look = useLook()
   const [stageFilter, setStageFilter] = useState('all')
   const [payView, setPayView] = useState('balances')
   const [dailyDate, setDailyDate] = useState(todayStr())
@@ -668,7 +673,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   function openProfile(id) {
     const now = new Date()
     setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1))
-    setProfileId(id); setActiveTab('patients'); setSearch('')
+    setProfileId(id); setProfilePart('overview'); setActiveTab('patients'); setSearch('')
   }
 
   async function togglePatientLeave(dateKey) {
@@ -864,6 +869,10 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const placeholders = { requests: 'Search name, phone or problem', patients: 'Search patient name, phone or address', appointments: 'Search patient name, phone, treatment or therapist', payments: 'Search patient name or phone' }
   const noticeOk = notice.startsWith('✓')
 
+  const actionsOf = (a, pt, sr) => isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className={notStarted(a)?'admin-mini':'admin-mini primary'} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<RowMenu label={pt?.full_name||'this visit'} items={[{label:'Cancel visit',danger:true,onClick:()=>setReasonFor({kind:'cancelled',visit:a})},{label:'Mark no-show',danger:true,onClick:()=>askNoShow(a)}]}/></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openReport(a.patient_id,sr.session_date)}>Report</button></div>:null
+  const beside = look === 'blue' && activeTab === 'appointments' && apptView === 'day', shown = beside && shownVisit(shownAppts, pickedVisit)
+  const shownPatient = shown && patientById.get(shown.patient_id), shownCard = shown && cardByPatient.get(shown.patient_id), shownSession = shown && sessionByAppt.get(shown.id)
+
   return <div className="admin-app">
     <button
       type="button"
@@ -889,6 +898,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       <button className={activeTab==='team'?'selected':''} onClick={()=>goTab('team')}><UserCog size={18}/> Team and roles</button></>}
       {onSwitchRole&&<button onClick={onSwitchRole}><Repeat2 size={18}/> Switch role</button>}
       {onSwitchPlace&&<button onClick={onSwitchPlace}><Repeat2 size={18}/> Switch account</button>}
+      <LookSwitch/>
       <div className="nav-person"><strong>{greetingName}</strong><small>{solo?'Solo practitioner':'Clinic owner'}</small></div>
       <button className="admin-logout" onClick={onSignOut}><LogOut size={17}/> Sign out</button>
     </aside>
@@ -951,12 +961,19 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
 
 
 
-      {activeTab==='appointments'&&apptView==='day'&&<DayBoard day={apptDay} onDay={day=>{setApptDay(day);setPickedVisit(null)}} selected={pickedVisit} onPick={showVisit} visits={boardVisits}
-        therapists={search?[]:assignable} onBook={(therapist_id,start)=>openAppt('',null,{therapist_id,date:toDateInput(start),time:toTimeInput(start)})}/>}
+      {activeTab==='appointments'&&apptView==='day'&&<div className="beside"><DayBoard day={apptDay} onDay={day=>{setApptDay(day);setPickedVisit(null)}} selected={beside?shown?.id:pickedVisit} onPick={showVisit} visits={boardVisits}
+        therapists={search?[]:assignable} onBook={(therapist_id,start)=>openAppt('',null,{therapist_id,date:toDateInput(start),time:toTimeInput(start)})}/>
+        {beside&&<SidePanel label="Visit details" empty={!shown&&(dataBusy?'Loading visits…':'No visits on this day.')} {...shown&&{
+          name:shownPatient?.full_name||'Patient',onName:shownPatient&&(()=>openProfile(shownPatient.id)),phone:shownPatient?.phone,address:shown.visit_type==='clinic'?'':shown.visit_address,
+          chips:<><span className={`admin-status ${shown.status}`}>{statusLabels[shown.status]||shown.status}</span><span className="role-tag">{visitTypeLabels[shown.visit_type]}</span></>,
+          facts:[['Time',`${fmtClock(shown.scheduled_start)} to ${fmtClock(shown.scheduled_end)}`,fmtDay(shown.scheduled_start)],['Therapist',staffById.get(shown.therapist_id)?.full_name||'Not chosen'],['Treatment',shown.service_type],
+            ['Diagnosis',planFor(shown.patient_id)?.diagnosis],['Problem',shownCard&&problemText(shownCard.service,shownCard.body_side),shownCard?.notes],['Address',shown.visit_type!=='clinic'&&shown.visit_address],
+            ['Charge',shownSession&&(shownSession.session_charge!=null?money(shownSession.session_charge):'Not set'),shownSession&&(billingLabels[shownSession.billing_status]||shownSession.billing_status)],['Reason',(shown.status==='cancelled'||shown.status==='no_show')&&shown.cancellation_reason]],
+          children:actionsOf(shown,shownPatient,shownSession)}}/>}</div>}
       {activeTab==='appointments'&&apptView==='week'&&<WeekBoard visits={boardVisits} day={apptDay} onDay={setApptDay} onOpenDay={day=>{setApptDay(day);setPickedVisit(null);setApptView('day')}}
         onPick={visit=>{setApptDay(startOfDay(visit.start));setApptView('day');showVisit(visit.id)}}/>}
 
-      {activeTab==='appointments'&&apptView!=='week'&&<div className="admin-table-wrap"><table className="admin-table">
+      {activeTab==='appointments'&&apptView!=='week'&&<div className={beside?'admin-table-wrap has-panel':'admin-table-wrap'}><table className="admin-table">
         <thead><tr><th>When</th><th>Patient</th><th>Treatment</th><th>Therapist</th><th>Visit address</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{shownAppts.map(a=>{ const pt=patientById.get(a.patient_id); const sr=sessionByAppt.get(a.id); return <tr key={a.id} id={`visit-${a.id}`} className={pickedVisit===a.id?'is-picked':''}>
           <td>{apptView==='day'?<><strong>{fmtClock(a.scheduled_start)}</strong><small>to {fmtClock(a.scheduled_end)}</small></>:<><strong>{fmtDay(a.scheduled_start)}</strong><small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></>}</td>
@@ -965,28 +982,29 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>
           <td>{a.visit_address}</td>
           <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{a.status==='completed'&&sr&&<small>{sr.session_charge!=null&&`${money(sr.session_charge)} · `}{billingLabels[sr.billing_status]||sr.billing_status}</small>}{(a.status==='cancelled'||a.status==='no_show')&&a.cancellation_reason&&<small>{a.cancellation_reason}</small>}</td>
-          <td>{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className={notStarted(a)?'admin-mini':'admin-mini primary'} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<RowMenu label={pt?.full_name||'this visit'} items={[{label:'Cancel visit',danger:true,onClick:()=>setReasonFor({kind:'cancelled',visit:a})},{label:'Mark no-show',danger:true,onClick:()=>askNoShow(a)}]}/></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openReport(a.patient_id,sr.session_date)}>Report</button></div>:'—'}</td>
+          <td>{actionsOf(a,pt,sr)||'—'}</td>
         </tr>})}{!shownAppts.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading visits…':apptView==='day'?'No visits on this day.':'No visits here yet. Add new appointments from the Bookings tab.'}</td></tr>}</tbody>
       </table></div>}
 
       {activeTab==='requests'&&<BookingList open={openRequests} dismissed={dismissedRequests} search={search} busy={dataBusy} canBook canLead
         onAppointment={x=>x.patient_id?openAppt(x.patient_id):openBooking(x,'appointment')} onCallLater={x=>openBooking(x,'later')} onDismiss={setDismissing}/>}
 
-      {prof&&<div className="profile">
+      {prof&&<div className="profile" data-part={look==='blue'?profilePart:undefined}>
         <nav className="crumbs no-print" aria-label="Where you are"><button type="button" onClick={()=>setProfileId(null)}><ChevronLeft size={18}/> All patients</button></nav>
         <p className="print-only">{access.clinic_name} — patient statement · printed {new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</p>
         <div className="profile-card">
           <div className="profile-id"><h2 className="print-only">{prof.pt.full_name}</h2><strong className="no-print">{patientNo(prof.pt)}</strong><span className={`admin-status s-${prof.stage}`}>{stageLabels[prof.stage]}</span></div>
+          {look==='blue'&&<div className="profile-tabs no-print" role="group" aria-label="Part of the patient record">{[['overview','Overview'],['visits','Visits'],['payments','Payments'],['details','Details']].map(([key,label])=><button key={key} type="button" aria-pressed={profilePart===key} onClick={()=>setProfilePart(key)}>{label}</button>)}</div>}
           <dl className="facts no-print">
             {cardByPatient.has(prof.pt.id)&&<div><dt>Problem</dt><dd>{(card=>problemText(card.service,card.body_side)+(card.notes?`: ${card.notes}`:''))(cardByPatient.get(prof.pt.id))}</dd></div>}
             <div><dt>Diagnosis</dt><dd>{planFor(prof.pt.id)?.diagnosis||'Not assessed yet'}</dd></div>
             <div><dt>Treatment</dt><dd>{treatmentStart(prof.pt.id).service_type||'Not chosen yet'} <button type="button" className="linklike" onClick={()=>setTreating(true)}>Edit treatment</button></dd></div>
             <div><dt>Session fee</dt><dd>{feeFor(prof.pt,clinic)==null?'Not set':`${money(feeFor(prof.pt,clinic))}${prof.pt.default_session_fee==null?' (usual fee)':''}`}</dd></div>
             <div><dt>Phone</dt><dd><a href={`tel:${prof.pt.phone}`}>{prof.pt.phone}</a></dd></div>
-            <div><dt>Address</dt><dd>{prof.pt.address||'Not recorded'}</dd></div>
-            <div><dt>Found through</dt><dd>{referralText(prof.pt)||'Not recorded'}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''}</dd></div>
-            <div><dt>Patient since</dt><dd>{fmtDate(prof.pt.created_at)}</dd></div>
-            <div><dt>Date of birth</dt><dd>{prof.pt.date_of_birth?fmtDate(prof.pt.date_of_birth):'Not recorded'}</dd></div>
+            <div className="is-more"><dt>Address</dt><dd>{prof.pt.address||'Not recorded'}</dd></div>
+            <div className="is-more"><dt>Found through</dt><dd>{referralText(prof.pt)||'Not recorded'}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''}</dd></div>
+            <div className="is-more"><dt>Patient since</dt><dd>{fmtDate(prof.pt.created_at)}</dd></div>
+            <div className="is-more"><dt>Date of birth</dt><dd>{prof.pt.date_of_birth?fmtDate(prof.pt.date_of_birth):'Not recorded'}</dd></div>
           </dl>
           <p className="profile-meta print-only">Patient ID {patientNo(prof.pt)} · {prof.pt.phone}{prof.pt.address?` · ${prof.pt.address}`:''}</p>
           <p className="profile-meta print-only">Referral: {referralText(prof.pt)||'not recorded'}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''} · Fee {feeFor(prof.pt,clinic)==null?'not set':`${money(feeFor(prof.pt,clinic))} per session${prof.pt.default_session_fee==null?' (usual fee)':''}`} · Patient since {fmtDay(prof.pt.created_at)}{prof.pt.date_of_birth?` · Born ${new Date(prof.pt.date_of_birth).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`:''}</p>
@@ -1006,7 +1024,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <ul>{prof.coming.slice(0,3).map(a=><li key={a.id}><time><b>{new Date(a.scheduled_start).getDate()}</b>{new Date(a.scheduled_start).toLocaleDateString('en-IN',{month:'short'})}</time>
             <div><strong>{new Date(a.scheduled_start).toLocaleDateString('en-IN',{weekday:'long'})}, {fmtClock(a.scheduled_start)}</strong><small>{staffById.get(a.therapist_id)?.full_name||'No therapist chosen'} · {visitTypeLabels[a.visit_type]}</small></div>
             <button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button></li>)}</ul>
-          {prof.coming.length>3&&<p>{prof.coming.length-3} more in All visits below.</p>}</section>}
+          {prof.coming.length>3&&<p>{prof.coming.length-3} more in {look==='blue'?'Visits':'All visits below'}.</p>}</section>}
         {profileCalendar&&<section className="patient-calendar-card" aria-label="Monthly visit calendar">
           <div className="patient-calendar-heading">
             <div>
@@ -1055,16 +1073,16 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <p className="patient-calendar-help">Tap an unmarked date to shade it as leave. Tap a red date to remove the mark. Green dates indicate completed visits. This does not cancel scheduled appointments.</p>
         </section>}
         <div className="kpi-grid">{[['Visits completed',prof.done],['Upcoming visits',prof.upcoming],['Cancelled / no-show',prof.missed],['Total charged',money(prof.charged)],['Total paid',money(prof.paid)],[prof.due<0?'Advance paid':'Balance due',money(Math.abs(prof.due))]].map(([l,v])=><article key={l} className={`kpi${l==='Balance due'&&prof.due>0?' kpi-due':''}`}><small>{l}</small><strong>{v}</strong></article>)}</div>
-        <h2 className="rep-h">Account statement</h2>
-        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date</th><th>Details</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{prof.events.map(e=><tr key={e.key}>
+        <h2 className="rep-h in-payments">Account statement</h2>
+        <div className="admin-table-wrap in-payments"><table className="admin-table"><thead><tr><th>Date</th><th>Details</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{prof.events.map(e=><tr key={e.key}>
           <td>{fmtDay(e.date)}<small>{e.kind==='visit'?fmtClock(e.date):''}</small></td>
           <td>{e.kind==='visit'?<><strong>Session {numberText(prof.numbers.get(e.sr.id))}</strong><small>{e.ap?.service_type||'Home visit'} · {staffById.get(e.sr.therapist_id)?.full_name||'—'}</small></>:<><strong>Payment{e.pay.status!=='completed'?` (${e.pay.status==='refunded'?'refunded':'void'}, not counted)`:''}</strong><small>{methodLabels[e.pay.payment_method]||e.pay.payment_method}{e.pay.transaction_reference?` · ${e.pay.transaction_reference}`:''}</small></>}</td>
           <td>{e.kind==='visit'?chargeText(e.sr):'—'}</td>
           <td>{e.kind==='payment'?money(e.pay.amount):'—'}</td>
           <td><strong className={e.bal>0?'due':''}>{e.bal>0?money(e.bal):e.bal<0?`${money(-e.bal)} adv.`:'Settled'}</strong></td>
         </tr>)}{!prof.events.length&&<tr><td colSpan="5" className="admin-empty">No charges or payments yet.</td></tr>}</tbody></table></div>
-        <h2 className="rep-h">All visits</h2>
-        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Date / time</th><th>Treatment</th><th>Therapist</th><th>Status</th><th>Charge</th><th>Payment</th><th className="no-print">Action</th></tr></thead><tbody>{prof.myAppts.map(a=>{ const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
+        <h2 className="rep-h in-visits">All visits</h2>
+        <div className="admin-table-wrap in-visits"><table className="admin-table"><thead><tr><th>Date / time</th><th>Treatment</th><th>Therapist</th><th>Status</th><th>Charge</th><th>Payment</th><th className="no-print">Action</th></tr></thead><tbody>{prof.myAppts.map(a=>{ const sr=sessionByAppt.get(a.id); return <tr key={a.id}>
           <td>{fmtDay(a.scheduled_start)}<small>{fmtClock(a.scheduled_start)} – {fmtClock(a.scheduled_end)}</small></td>
           <td>{a.service_type}<small>{a.visit_address}</small></td>
           <td>{staffById.get(a.therapist_id)?.full_name||'—'}</td>

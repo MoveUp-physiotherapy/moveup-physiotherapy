@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, ClipboardList, Plus, Search, Users } from 'lucide-react'
-import DayBoard, { ViewSwitch, WeekBoard, addDays, sameDay, startOfDay, weekStart } from './DayBoard'
+import DayBoard, { ViewSwitch, WeekBoard, addDays, sameDay, shownVisit, startOfDay, weekStart } from './DayBoard'
 import RowMenu from './RowMenu'
+import SidePanel from './SidePanel'
 import DeskShell, { Sheet } from './DeskShell'
 import PatientSearchSelect from './PatientSearchSelect'
 import BookingForm from './BookingForm'
@@ -9,6 +10,7 @@ import BookingList from './BookingList'
 import { isDue, problemText } from './lib/bookings'
 import { methodLabels, money, patientNo, referralChoices, referralName, referralText } from './lib/billing'
 import { treatmentsFor } from './lib/treatments'
+import { useLook } from './lib/look'
 import { supabase } from './lib/supabase'
 import { phoneProblem, typePhone } from './lib/phone'
 import { matchesSearch } from './lib/search'
@@ -22,6 +24,7 @@ const patientFields = ['full_name', 'phone', 'address', 'date_of_birth', 'referr
 
 export default function ReceptionDesk({ access, role, permissions, reloadAccess, onSignOut, onSwitchRole, onSwitchPlace }) {
   const can = name => permissions.has(name)
+  const look = useLook()
   const [tab, setTab] = useState('appointments')
   const [range, setRange] = useState('today')
   const [view, setView] = useState('day')
@@ -124,6 +127,15 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
   ]
   const active = tabs.some(x => x.key === tab) ? tab : 'appointments'
 
+  const actionsOf = x => isOpen(x) && (can('appointments.edit') || can('appointments.cancel')) && <div className="appt-actions">
+      {can('appointments.edit') && x.status === 'requested' && <button type="button" className="admin-mini primary" disabled={saving} onClick={() => run('reception_set_appointment_status', { p_appointment_id: x.id, p_status: 'confirmed' }, 'Appointment confirmed.')}>Confirm</button>}
+      {can('appointments.edit') && <button type="button" className="admin-mini" onClick={() => openVisit(x)}>Reschedule</button>}
+      {can('appointments.cancel') && <RowMenu label={x.patient_name} items={[
+        { label: 'Cancel appointment', danger: true, onClick: () => open({ kind: 'close', visit: x, status: 'cancelled', reason: '' }) },
+        new Date(x.scheduled_start) <= new Date() && { label: 'Mark no-show', danger: true, onClick: () => open({ kind: 'close', visit: x, status: 'no_show', reason: '' }) }]}/>}
+    </div>
+  const beside = look === 'blue' && active === 'appointments' && view === 'day', shown = beside && shownVisit(visits, picked)
+
   return <DeskShell access={access} role={role} tabs={tabs} tab={active} onTab={key => { setTab(key); setSearch(''); setNotice('') }} title={tabs.find(x => x.key === active).label}
     notice={notice} busy={busy} onRefresh={() => { setNotice(''); reloadAccess(); load() }} onSignOut={onSignOut} onSwitchRole={onSwitchRole} onSwitchPlace={onSwitchPlace}>
 
@@ -138,27 +150,27 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
       {active === 'bookings' && <button type="button" className="admin-primary admin-add" onClick={() => openBooking()}><Plus size={16}/> New booking</button>}
     </div>
 
-    {active === 'appointments' && view === 'day' && <DayBoard day={day} onDay={next => { setDay(next); setPicked(null) }} selected={picked} onPick={showVisit} visits={boardVisits}
-      therapists={search ? [] : data.therapists.filter(x => !therapist || x.id === therapist)} onBook={can('appointments.create') ? (id, start) => openVisit(null, { therapist_id: id, date: toDateInput(start), time: toTimeInput(start) }) : undefined}/>}
+    {active === 'appointments' && view === 'day' && <div className="beside"><DayBoard day={day} onDay={next => { setDay(next); setPicked(null) }} selected={beside ? shown?.id : picked} onPick={showVisit} visits={boardVisits}
+      therapists={search ? [] : data.therapists.filter(x => !therapist || x.id === therapist)} onBook={can('appointments.create') ? (id, start) => openVisit(null, { therapist_id: id, date: toDateInput(start), time: toTimeInput(start) }) : undefined}/>
+      {beside && <SidePanel label="Visit details" empty={!shown && (busy ? 'Loading appointments…' : 'No appointments on this day.')} {...shown && {
+        name: shown.patient_name, phone: shown.phone, address: shown.visit_type === 'home' ? shown.visit_address : '',
+        chips: <><span className={`admin-status ${shown.status}`}>{statusLabels[shown.status]}</span><span className="role-tag">{visitTypeLabels[shown.visit_type]}</span></>,
+        facts: [['Time', `${fmtClock(shown.scheduled_start)} to ${fmtClock(shown.scheduled_end)}`, fmtDay(shown.scheduled_start)], ['Therapist', shown.therapist_name || 'Not assigned'], ['Treatment', shown.treatment],
+          ['Problem', shown.problem && problemText(shown.problem, shown.body_side), shown.complaint], ['Address', shown.visit_type === 'home' && shown.visit_address], ['Reason', shown.reason]],
+        children: actionsOf(shown) }}/>}</div>}
     {active === 'appointments' && view === 'week' && <WeekBoard visits={boardVisits} day={day} onDay={setDay} onOpenDay={next => { setDay(next); setPicked(null); setView('day') }}
       onPick={visit => { setDay(startOfDay(visit.start)); setView('day'); showVisit(visit.id) }}/>}
 
-    {active === 'appointments' && view !== 'week' && <div className="admin-table-wrap"><table className="admin-table">
+    {active === 'appointments' && view !== 'week' && <div className={beside ? 'admin-table-wrap has-panel' : 'admin-table-wrap'}><table className="admin-table">
       <thead><tr><th>When</th><th>Patient</th><th>Treatment</th><th>Therapist</th><th>Place</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>{visits.map(x => { const actions = isOpen(x) && (can('appointments.edit') || can('appointments.cancel')); return <tr key={x.id} id={`visit-${x.id}`} className={picked === x.id ? 'is-picked' : ''}>
+      <tbody>{visits.map(x => <tr key={x.id} id={`visit-${x.id}`} className={picked === x.id ? 'is-picked' : ''}>
         <td>{view === 'day' ? <><strong>{fmtClock(x.scheduled_start)}</strong><small>to {fmtClock(x.scheduled_end)}</small></> : <><strong>{fmtDay(x.scheduled_start)}</strong><small>{fmtClock(x.scheduled_start)} – {fmtClock(x.scheduled_end)}</small></>}</td>
         <td><strong>{x.patient_name}</strong><small><a href={`tel:${x.phone}`}>{x.phone}</a></small></td>
         <td>{x.treatment}{x.problem && <small>{problemText(x.problem, x.body_side)}{x.complaint && `: ${x.complaint}`}</small>}</td><td>{x.therapist_name || 'Not assigned'}</td>
         <td>{visitTypeLabels[x.visit_type]}{x.visit_type === 'home' && <small>{x.visit_address}</small>}</td>
         <td><span className={`admin-status ${x.status}`}>{statusLabels[x.status]}</span>{x.reason && <small>{x.reason}</small>}</td>
-        <td>{actions ? <div className="appt-actions">
-          {can('appointments.edit') && x.status === 'requested' && <button type="button" className="admin-mini primary" disabled={saving} onClick={() => run('reception_set_appointment_status', { p_appointment_id: x.id, p_status: 'confirmed' }, 'Appointment confirmed.')}>Confirm</button>}
-          {can('appointments.edit') && <button type="button" className="admin-mini" onClick={() => openVisit(x)}>Reschedule</button>}
-          {can('appointments.cancel') && <RowMenu label={x.patient_name} items={[
-            { label: 'Cancel appointment', danger: true, onClick: () => open({ kind: 'close', visit: x, status: 'cancelled', reason: '' }) },
-            new Date(x.scheduled_start) <= new Date() && { label: 'Mark no-show', danger: true, onClick: () => open({ kind: 'close', visit: x, status: 'no_show', reason: '' }) }]}/>}
-        </div> : '—'}</td>
-      </tr> })}{!visits.length && <tr><td colSpan="7" className="admin-empty">{busy ? 'Loading appointments…' : 'No appointments for these dates.'}</td></tr>}</tbody>
+        <td>{actionsOf(x) || '—'}</td>
+      </tr>)}{!visits.length && <tr><td colSpan="7" className="admin-empty">{busy ? 'Loading appointments…' : 'No appointments for these dates.'}</td></tr>}</tbody>
     </table></div>}
 
     {active === 'bookings' && <BookingList open={bookings} search={search} busy={busy} canLead={canLead} canBook={canBook}

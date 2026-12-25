@@ -1,7 +1,7 @@
 /* Clients, sales team, setup page and first steps. Screen only, so printed papers keep their look. */
 @media screen{
-.clients-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.clients-bar .stage-bar{margin:0}
-.clients-bar .admin-add{display:inline-flex;align-items:center;gap:8px;width:auto;min-height:48px;margin:0;padding:10px 22px}
+.clients-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.clients-bar .stage-bar{flex:1 1 0;min-width:min(100%,420px);margin:0}
+.clients-bar .admin-add{flex:none;display:inline-flex;align-items:center;gap:8px;width:auto;min-height:48px;margin:0;padding:10px 22px}
 .client-list{margin:0;padding:0 22px;border-radius:20px;background:var(--card);list-style:none}
 .client-list li{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1.2fr) 170px;align-items:center;gap:8px 24px;padding:17px 0;border-top:1px solid #e6ebe6}.client-list li:first-child{border:0}
 .client-who{display:flex;align-items:center;gap:14px;min-width:0}.client-who>div{min-width:0}.client-who .linklike{padding:0;font-size:18px;text-align:left}.client-who small{display:block;margin-top:2px;color:var(--soft);font-size:15px;overflow-wrap:anywhere}
@@ -34,6 +34,8 @@
 @media screen{
 .brand-name{display:block;font-size:22px;font-weight:700;line-height:1.15;overflow-wrap:anywhere}
 .admin-sidebar>.brand-name{margin:0 12px 14px;color:#fff;font-size:19px}
+[data-look=blue] .admin-sidebar>.brand-name{color:var(--ink)}
+.admin-shell .setup-small a{color:inherit}
 .admin-card>.brand-name{margin:0 0 26px;color:var(--act)}
 .pf-grid label small .linklike{padding:0;font-size:inherit}
 }
