@@ -13,6 +13,7 @@ import BookingList from './BookingList'
 import WeekdayPicker, { WeekdaySummary } from './WeekdayPicker'
 import { isDue, leadIds, openBookings, problemText, whatsappAgreed } from './lib/bookings'
 import TreatmentSheet from './TreatmentSheet'
+import { AssessmentCard, AssessmentSheet, mustAssess } from './Assessment'
 import ReasonDialog, { ruleMessage } from './ReasonDialog'
 import { useTableCards } from './lib/useTableCards'
 import PatientSearchSelect from './PatientSearchSelect'
@@ -166,10 +167,12 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     }
   }, [sidebarOpen])
 
+  const [assessed, setAssessed] = useState({}) // the state of each patient's assessment
+  const [assessing, setAssessing] = useState(null) // { id, name } when a visit cannot be completed before the assessment
   const loadData = useCallback(async () => {
         setDataBusy(true); setNotice('')
     try {
-      const [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp] = await Promise.all([
+      const [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as] = await Promise.all([
         fetchAll(() => supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).order('id')),
         fetchAll(() => supabase.from('patients').select('*').order('created_at', { ascending: false }).order('id')),
         fetchAll(() => supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).order('id')),
@@ -180,7 +183,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000),
         supabase.from('treatment_plans').select('id, patient_id, diagnosis, interventions, created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(2000),
         supabase.from('clinic_settings').select('clinic_name, address, phone, registration_number, default_session_fee').maybeSingle(),
-        fetchAll(() => supabase.from('session_plans').select('id, patient_id, total_sessions, starts_on').order('id'))
+        fetchAll(() => supabase.from('session_plans').select('id, patient_id, total_sessions, starts_on').order('id')),
+        supabase.rpc('assessment_states', { p_role: 'owner' })
       ])
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
@@ -195,6 +199,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       if (tp.error) { setPlans([]); problems.push(`diagnoses (${tp.error.message})`) } else setPlans(tp.data || [])
       if (cs.error) problems.push(`clinic fee (${cs.error.message})`); else setClinic(cs.data)
       if (sp.error) { setSessionPlans([]); problems.push(`planned sessions (${sp.error.message})`) } else setSessionPlans(sp.data || [])
+      if (as.error) problems.push(`assessments (${as.error.message})`); else setAssessed(as.data || {})
       if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
     } catch (error) {
       setNotice(error.message || 'Could not load dashboard data.')
@@ -806,6 +811,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
 
   function openComplete(a) {
     if (notStarted(a)) { setReasonFor({ kind: 'early_complete', visit: a }); return }
+    if (mustAssess(assessed[a.patient_id])) { setAssessing({ id: a.patient_id, name: patientById.get(a.patient_id)?.full_name || 'this patient' }); return }
     setCError('')
     setCForm({ appt: a, charge: feeFor(patientById.get(a.patient_id), clinic) ?? '', billing_status: 'billed' })
   }
@@ -977,7 +983,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <dl className="facts no-print">
             {cardByPatient.has(prof.pt.id)&&<div><dt>Problem</dt><dd>{(card=>problemText(card.service,card.body_side)+(card.notes?`: ${card.notes}`:''))(cardByPatient.get(prof.pt.id))}</dd></div>}
             <div><dt>Diagnosis</dt><dd>{planFor(prof.pt.id)?.diagnosis||'Not assessed yet'}</dd></div>
-            <div><dt>Treatment</dt><dd>{treatmentStart(prof.pt.id).service_type||'Not chosen yet'} <button type="button" className="linklike" onClick={()=>setTreating(true)}>Edit treatment</button></dd></div>
+            <div><dt>Treatment</dt><dd>{treatmentStart(prof.pt.id).service_type||'Not chosen yet'} <button type="button" className="linklike" onClick={()=>mustAssess(assessed[prof.pt.id])?setAssessing({id:prof.pt.id,name:prof.pt.full_name}):setTreating(true)}>Edit treatment</button></dd></div>
             <div><dt>Session fee</dt><dd>{feeFor(prof.pt,clinic)==null?'Not set':`${money(feeFor(prof.pt,clinic))}${prof.pt.default_session_fee==null?' (usual fee)':''}`}</dd></div>
             <div><dt>Phone</dt><dd><a href={`tel:${prof.pt.phone}`}>{prof.pt.phone}</a></dd></div>
             <div><dt>Address</dt><dd>{prof.pt.address||'Not recorded'}</dd></div>
@@ -990,6 +996,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           {visitScheduleByPatient.get(prof.pt.id)&&<p className="profile-meta monthly-profile-meta">Monthly visits: {WeekdaySummary({weekdays:visitScheduleByPatient.get(prof.pt.id).weekdays})} · {String(visitScheduleByPatient.get(prof.pt.id).visit_time).slice(0,5)} · {visitScheduleByPatient.get(prof.pt.id).duration_minutes} min</p>}
           <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openReport(prof.pt.id)}><FileText size={14}/> Session report</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button></div>
         </div>
+        <AssessmentCard key={prof.pt.id} role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} reloadKey={assessed} onChanged={loadData} onTreat={()=>setTreating(true)}/>
         <section className="progress-card" aria-label="Sessions of this course">
           {prof.progress.planned&&<SessionDial done={prof.progress.done} total={prof.progress.planned} label={`${prof.progress.done} of ${prof.progress.planned} sessions completed`}/>}
           {prof.progress.planned?<div><h3>{prof.progress.done} of {prof.progress.planned} sessions completed</h3>
@@ -1281,6 +1288,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       {cError&&<div className="admin-error"><AlertCircle size={16}/>{cError}</div>}
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={()=>!cBusy&&setCForm(null)}>Cancel</button><button className="admin-primary" disabled={cBusy}>{cBusy?'Saving…':'Mark completed'}</button></div>
     </form></div>}
+    {assessing&&<AssessmentSheet role="owner" patientId={assessing.id} patientName={assessing.name} reason="This patient is not assessed yet. Do the assessment first, then the treatment." onClose={()=>setAssessing(null)} onChanged={loadData}/>}
     {treating&&prof&&<TreatmentSheet role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} onClose={()=>setTreating(false)} onSaved={async text=>{setTreating(false);await loadData();setNotice(text)}}/>}
 
     {payForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!payBusy)setPayForm(null)}}><form className="pf-modal" onSubmit={savePayment}>

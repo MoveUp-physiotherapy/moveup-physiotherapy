@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CalendarDays, Camera, CheckCircle2, Clock, History, MapPin, MessageCircle, Pencil, Phone, Sun, Users } from 'lucide-react'
+import { CalendarDays, Camera, CheckCircle2, ClipboardCheck, Clock, History, MapPin, MessageCircle, Pencil, Phone, Sun, Users } from 'lucide-react'
 import DeskShell, { Sheet } from './DeskShell'
 import CheckIn from './CheckIn'
+import { AssessmentSheet, mustAssess } from './Assessment'
 import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
 import { supabase } from './lib/supabase'
@@ -44,6 +45,8 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const [error, setError] = useState('')
   const [message, setMessage] = useState(null)
   const [treating, setTreating] = useState(null)
+  const [assessing, setAssessing] = useState(null)
+  const [states, setStates] = useState({}) // the assessment of each patient
   const [arriving, setArriving] = useState(null)
   const [clockReload, setClockReload] = useState(0)
 
@@ -52,11 +55,13 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     const mine = ++lastLoad.current
     if (tab === 'hours') { setBusy(false); return }
     setBusy(true)
-    const { data, error: failed } = tab === 'patients'
-      ? await supabase.rpc('therapist_patients', { p_role: role })
-      : await supabase.rpc('therapist_visits', { p_role: role, ...(([from, to]) => ({ p_from: from.toISOString(), p_to: to.toISOString() }))(datesOf(tab, period)) })
+    const [{ data, error: failed }, assessed] = await Promise.all([tab === 'patients'
+      ? supabase.rpc('therapist_patients', { p_role: role })
+      : supabase.rpc('therapist_visits', { p_role: role, ...(([from, to]) => ({ p_from: from.toISOString(), p_to: to.toISOString() }))(datesOf(tab, period)) }),
+      supabase.rpc('assessment_states', { p_role: role })])
     if (mine !== lastLoad.current) return // another page or period was opened in the meantime
     setBusy(false)
+    if (assessed.data) setStates(assessed.data)
     if (failed) { setRows([]); setNotice(`Could not load: ${failed.message}`) } else setRows(tab === 'history' ? data.reverse() : data)
   }, [tab, role, period])
   useEffect(() => { load() }, [load])
@@ -81,8 +86,13 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const mustCheckIn = home && permissions.has('checkin.required')
   const setLang = lang => { saveWaLang(message.visit.patient_id, lang); setMessage(m => ({ ...m, lang, text: waText('sessionDone', lang, m.visit.patient_name, m.visit, access.name, m.number) })) }
 
-  const treatmentButton = (id, name) => permissions.has('treatments.edit') &&
+  const treatmentButton = (id, name) => permissions.has('treatments.edit') && !mustAssess(states[id]) &&
     <button type="button" className="admin-mini" onClick={() => { setNotice(''); setTreating({ id, name }) }}><Pencil size={16}/> Edit treatment</button>
+
+  const canAssess = permissions.has('assessments.write')
+  const assessButton = (id, name, primary) => canAssess && states[id] && <button type="button" className={primary && mustAssess(states[id]) ? 'admin-mini primary' : 'admin-mini'} onClick={() => { setNotice(''); setAssessing({ id, name }) }}>
+    <ClipboardCheck size={16}/> {{ needed: 'Start assessment', draft: 'Continue assessment' }[states[id]] || 'Assessment'}</button>
+  const assessNote = id => mustAssess(states[id]) && <p className="assess-first"><ClipboardCheck size={16}/> {canAssess ? 'Assessment comes first' : 'The clinic owner has to assess this patient first'}</p>
 
   const tabs = [
     { key: 'today', label: 'Today', Icon: Sun }, { key: 'upcoming', label: 'Upcoming', Icon: CalendarDays },
@@ -108,11 +118,12 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       <div className="visit-card-main"><h2>{x.full_name}</h2>
         <p>{[x.age != null && `${x.age} years`, x.diagnosis].filter(Boolean).join(' · ')}</p>
         <Complaint of={x}/>
+        {assessNote(x.id)}
         {x.course_planned && <p><strong>{x.course_done} of {x.course_planned}</strong> planned sessions done</p>}
         <p>{x.sessions_done} {x.sessions_done === 1 ? 'session' : 'sessions'} with you{x.next_visit ? ` · Next: ${fmtDay(x.next_visit)}, ${fmtClock(x.next_visit)}` : ''}</p></div>
-      {(x.phone || permissions.has('treatments.edit')) && <div className="visit-card-actions">
+      {(x.phone || canAssess || permissions.has('treatments.edit')) && <div className="visit-card-actions">
         {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call {x.phone}</a>}
-        {treatmentButton(x.id, x.full_name)}</div>}
+        {assessButton(x.id, x.full_name, true)}{treatmentButton(x.id, x.full_name)}</div>}
     </li>)}</ul>
     : <ul className="visit-list">{rows.map((x, index) => <li key={x.id} className={`visit-card ${x === next ? 'is-next' : ''}`}>
       {tab !== 'today' && (index === 0 || fmtDay(rows[index - 1].scheduled_start) !== fmtDay(x.scheduled_start)) && <h3 className="visit-day">{fmtDay(x.scheduled_start)}</h3>}
@@ -121,6 +132,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
         <p>{x.treatment}</p>
         <Complaint of={x}/>
         {x.diagnosis && <p>Diagnosis: {x.diagnosis}</p>}
+        {isOpen(x) && assessNote(x.patient_id)}
         {x.session_number ? <p>Session {x.session_number}{x.sessions_planned && ` of ${x.sessions_planned}`}</p> : isOpen(x) && x.sessions_planned && <p>{x.sessions_done} of {x.sessions_planned} planned sessions done</p>}
         {x.checked_in_at && <p className={x.gps_captured ? 'visit-arrived' : 'visit-arrived no-gps'}><CheckCircle2 size={16}/> Checked in at {fmtClock(x.checked_in_at)}{!x.gps_captured && ', no GPS location'}</p>}
         {home && x.visit_address && isOpen(x) && <p className="visit-address"><MapPin size={16}/> {x.visit_address}</p>}</div>
@@ -128,13 +140,16 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
         {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call</a>}
         {home && x.visit_address && <a className="admin-mini" href={mapLink(x.visit_address)} target="_blank" rel="noreferrer"><MapPin size={16}/> Map</a>}
         {treatmentButton(x.patient_id, x.patient_name)}
+        {assessButton(x.patient_id, x.patient_name, !mustCheckIn || x.checked_in_at)}
         {home && !x.checked_in_at && fmtDay(x.scheduled_start) === fmtDay(now) && <button type="button" className="admin-mini primary" onClick={() => { setNotice(''); setArriving(x) }}><Camera size={16}/> Check in</button>}
-        {permissions.has('visits.complete') && new Date(x.scheduled_start) <= now && (!mustCheckIn || x.checked_in_at) && <button type="button" className="admin-mini primary" onClick={() => { setError(''); setClosing(x) }}><CheckCircle2 size={16}/> {word.done}</button>}
+        {permissions.has('visits.complete') && !mustAssess(states[x.patient_id]) && new Date(x.scheduled_start) <= now && (!mustCheckIn || x.checked_in_at) && <button type="button" className="admin-mini primary" onClick={() => { setError(''); setClosing(x) }}><CheckCircle2 size={16}/> {word.done}</button>}
       </div>}
     </li>)}</ul>}
 
     {tab !== 'hours' && !rows.length && <div className="desk-empty">{busy ? 'Loading…' : tab === 'patients' ? 'No patients are assigned to you yet.' : tab === 'history' ? `No ${word.many} in the last 90 days.` : `No ${word.many} ${tab === 'today' ? 'for you today' : 'planned in these dates'}.`}</div>}
 
+    {assessing && <AssessmentSheet role={role} patientId={assessing.id} patientName={assessing.name} onClose={() => setAssessing(null)} onChanged={load}
+      onTreat={permissions.has('treatments.edit') ? () => { setTreating(assessing); setAssessing(null) } : undefined}/>}
     {treating && <TreatmentSheet role={role} patientId={treating.id} patientName={treating.name} onClose={() => setTreating(null)}
       onSaved={async text => { setTreating(null); await load(); setNotice(text) }}/>}
     {arriving && <CheckIn visit={arriving} onClose={() => setArriving(null)} onDone={arrived}/>}
