@@ -136,6 +136,8 @@ select pg_temp.ok('balance leaves out waived sessions and void payments', (pg_te
 select pg_temp.denied('empty fee is refused when the clinic has none', $q$select public.reception_save_patient(null, '{"full_name":"New Two","phone":"6666666","referral_source":"Website","default_session_fee":""}')$q$, 'no usual fee');
 
 -- Owner whose role is 'physiotherapist' sees the work of staff
+select pg_temp.act_as('01');
+select set_config('test.session_of_a', (select id::text from public.session_records where appointment_id = pg_temp.id('201')), true);
 select pg_temp.act_as('08'); select pg_temp.complete('219');
 select pg_temp.act_as('09');
 select pg_temp.ok('owner B sees the session and diagnosis of staff', (select count(*) from public.session_records) = 1 and (select count(*) from public.treatment_plans) = 1);
@@ -143,7 +145,7 @@ select public.save_billing_settings(300, null, null, null);
 select pg_temp.ok('owner B sets a fee where no settings row existed', (select default_session_fee from public.clinic_settings) = 300);
 select public.set_session_charge((select id from public.session_records), 850, 'billed', 'Discount');
 select pg_temp.ok('owner B corrects a charge of staff', (select session_charge from public.session_records) = 850);
-select pg_temp.denied('owner B cannot change a charge of clinic A', $q$select public.set_session_charge((select entity_id from public.workspace_audit_log limit 1), 1, 'billed', 'Because')$q$, 'not found');
+select pg_temp.denied('owner B cannot change a charge of clinic A', $q$select public.set_session_charge(current_setting('test.session_of_a')::uuid, 1, 'billed', 'Because')$q$, 'not found');
 select pg_temp.ok('owner B sees no plan of clinic A', (select count(*) from public.session_plans) = 0);
 select pg_temp.act_as('01');
 select public.delete_session_plan((select id from public.session_plans where total_sessions = 8));
