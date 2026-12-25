@@ -22,7 +22,7 @@ import NotificationBell from './NotificationBell'
 import Analytics from './Analytics'
 import { matchesSearch } from './lib/search'
 import { phoneProblem, typePhone } from './lib/phone'
-import { langLabels, savedWaLang, saveWaLang, waLink, waTemplates, waText } from './lib/whatsapp'
+import { agreementText, langLabels, savedWaLang, saveWaLang, waLink, waTemplates, waText } from './lib/whatsapp'
 import { canTreat, visitTypeLabels, CLINIC_ADDRESS } from './lib/roles'
 import { joinTreatments, splitTreatments, suitsDiagnosis } from './lib/treatments'
 import SessionReport from './SessionReport'
@@ -228,7 +228,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     setNotice(text + repeatText)
     if (!appointment_id) return
     showVisit(appointment_id)
-    openMsg({ id: patient_id, full_name: form.patient_name.trim(), phone: form.phone }, 'firstVisit', { therapist_id: form.therapist_id, scheduled_start: start.toISOString(), scheduled_end: new Date(+start + Number(form.duration) * 60000).toISOString(), visit_type: form.visit_type, visit_address: form.visit_address, service_type: form.treatment, status: 'confirmed' })
+    if (form.whatsapp_consent) openMsg({ id: patient_id, full_name: form.patient_name.trim(), phone: form.phone }, 'firstVisit', { therapist_id: form.therapist_id, scheduled_start: start.toISOString(), scheduled_end: new Date(+start + Number(form.duration) * 60000).toISOString(), visit_type: form.visit_type, visit_address: form.visit_address, service_type: form.treatment, status: 'confirmed' })
   }
 
   function openEdit(pt) {
@@ -1304,7 +1304,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <label>Language<select value={msg.lang} onChange={e=>setMsgField('lang',e.target.value)}>{Object.entries(langLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label className="pf-wide">Text (you can edit it)<textarea rows={10} value={msg.text} onChange={e=>setMsgField('text',e.target.value)}/></label>
       </div>
-      <p className="pf-sub">This opens WhatsApp with the text ready. You press Send. Only message patients who agreed to WhatsApp contact.</p>
+      <p className="pf-sub">This opens WhatsApp with the text ready. You press Send. {agreementText(cardByPatient.get(msg.pt.id)?.whatsapp_consent)}</p>
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={()=>setMsg(null)}>Close</button><a className="admin-primary pf-link" href={waLink(msg.pt.phone,msg.text)} target="_blank" rel="noreferrer">Open WhatsApp</a></div>
     </div></div>}
   </div>

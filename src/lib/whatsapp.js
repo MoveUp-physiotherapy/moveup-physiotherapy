@@ -58,3 +58,6 @@ export const waText = (kind, lang, name, appointment = null, therapistName = '',
   return waTemplates[kind][lang].replace(/\{(name|date|time|therapist|when|number)\}/g, (_, key) => values[key])
 }
 export const waLink = (phone, text) => { let d = String(phone || '').replace(/\D/g, ''); if (d.startsWith('0')) d = d.slice(1); if (d.length === 10) d = '91' + d; return `https://wa.me/${d}?text=${encodeURIComponent(text)}` }
+
+// The answer comes from the booking form. Patients added before 25 Dec 2026 have no answer there.
+export const agreementText = agreed => agreed ? 'The patient agreed to WhatsApp messages.' : 'No WhatsApp agreement is saved for this patient. Ask before you send.'

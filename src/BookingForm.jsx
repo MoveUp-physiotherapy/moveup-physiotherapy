@@ -20,7 +20,7 @@ export default function BookingForm({ role, booking, start = '', slot, clinicFee
   const returning = !!booking?.patient_id // the first visit did not happen, so only the call-back day is asked here
   const firstType = !slot || therapistsFor('home').some(x => x.id === slot.therapist_id) ? 'home' : 'clinic'
   const [f, setF] = useState(() => ({
-    patient_name: booking?.patient_name || '', phone: booking?.phone || '', service: booking?.service || '', body_side: booking?.body_side || '', notes: booking?.notes || '', area: booking?.area || '',
+    patient_name: booking?.patient_name || '', phone: booking?.phone || '', service: booking?.service || '', body_side: booking?.body_side || '', notes: booking?.notes || '', area: booking?.area || '', whatsapp_consent: !!booking?.whatsapp_consent,
     call_back_on: '', address: booking?.area || '', referral_source: booking?.source === 'website' ? 'Website' : '', referral_source_other: '', referring_doctor: '', default_session_fee: '', date_of_birth: '',
     date: booking?.preferred_date >= toDateInput(new Date()) ? booking.preferred_date : '', time: '', therapist_id: '', duration: '60', visit_type: firstType,
     diagnosis: owner && isListedDiagnosis(booking?.service) ? booking.service : '', treatment: treatmentsFor('')[0], planned_sessions: '', repeat: false, weekdays: [], overlap_reason: '', ...slot
@@ -46,7 +46,7 @@ export default function BookingForm({ role, booking, start = '', slot, clinicFee
     if (problem) { setError(problem); return }
     if (stop) { setError('This phone number is already saved. Choose the person above, or say that this is somebody else.'); return }
     if (!next) { setError('Choose what happens next: set the appointment, or call back later.'); return }
-    const card = Object.fromEntries(['patient_name', 'phone', 'service', 'body_side', 'notes', 'area'].map(key => [key, f[key]]))
+    const card = Object.fromEntries(['patient_name', 'phone', 'service', 'body_side', 'notes', 'area', 'whatsapp_consent'].map(key => [key, f[key]]))
     if (next === 'later') {
       setBusy(true)
       const { error: failed } = await supabase.rpc('save_lead', { p_role: role, p_booking_id: booking?.id || null, p_card: card, p_call_back_on: f.call_back_on })
@@ -89,6 +89,7 @@ export default function BookingForm({ role, booking, start = '', slot, clinicFee
       <div className="pf-search-field"><span id="booking-side">Side, if there is one</span><div className="side-pick" role="group" aria-labelledby="booking-side">{Object.entries(sideLabels).map(([key, label]) =>
         <button key={key} type="button" aria-pressed={f.body_side === key} className={f.body_side === key ? 'weekday-chip selected' : 'weekday-chip'} onClick={() => change({ body_side: f.body_side === key ? '' : key })}>{label}</button>)}</div></div>
       <label className="pf-wide">Complaint, in the patient’s words (optional)<input maxLength={1000} value={f.notes} onChange={set('notes')} placeholder="For example: pain while climbing stairs"/></label>
+      <label className="pf-wide whatsapp-tick"><input type="checkbox" checked={f.whatsapp_consent} onChange={event => change({ whatsapp_consent: event.target.checked })}/>Patient agrees to WhatsApp messages</label>
     </div>}
 
     {!returning && canLead && canBook && <div className="next-step" role="group" aria-label="What happens next">

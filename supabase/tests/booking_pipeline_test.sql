@@ -151,6 +151,26 @@ select pg_temp.ok('the person is a patient after the first completed visit', not
 select pg_temp.act_as('00000000-0000-4000-8000-000000000009');
 select pg_temp.ok('the other clinic sees none of these people', (select count(*) from public.patients) = 0 and (select count(*) from public.booking_requests) = 1);
 
+
+-- WhatsApp agreement
+select pg_temp.act_as('00000000-0000-4000-8000-000000000002');
+select public.save_lead('receptionist', null, pg_temp.card('Agrees', '{"whatsapp_consent": true, "phone": "9000000071"}'), current_date + 3);
+select public.save_lead('receptionist', null, pg_temp.card('Silent', '{"phone": "9000000072"}'), current_date + 3);
+select pg_temp.ok('the agreement is saved', (pg_temp.lead('Agrees')).whatsapp_consent);
+select pg_temp.ok('no answer means not agreed', not (pg_temp.lead('Silent')).whatsapp_consent);
+select pg_temp.ok('reception sees the answer', (select (x->>'whatsapp_consent')::boolean from jsonb_array_elements(pg_temp.desk('bookings')) x where x->>'patient_name' = 'Agrees'));
+select public.save_lead('receptionist', (pg_temp.lead('Agrees')).id, pg_temp.card('Agrees', '{"phone": "9000000071"}'), current_date + 4);
+select pg_temp.ok('an older app page keeps the answer', (pg_temp.lead('Agrees')).whatsapp_consent);
+select public.save_lead('receptionist', (pg_temp.lead('Agrees')).id, pg_temp.card('Agrees', '{"whatsapp_consent": false, "phone": "9000000071"}'), current_date + 4);
+select pg_temp.ok('the answer can be taken back', not (pg_temp.lead('Agrees')).whatsapp_consent);
+select public.register_patient('receptionist', (pg_temp.lead('Agrees')).id, pg_temp.card('Agrees', '{"whatsapp_consent": true, "phone": "9000000071"}'),
+  '{"address": "Home", "referral_source": "Website", "default_session_fee": "500"}', pg_temp.visit(21));
+select public.register_patient('receptionist', (pg_temp.lead('Silent')).id, pg_temp.card('Silent', '{"phone": "9000000072"}'),
+  '{"address": "Home", "referral_source": "Website", "default_session_fee": "500"}', pg_temp.visit(22));
+select pg_temp.act_as('00000000-0000-4000-8000-000000000004');
+select pg_temp.ok('the therapist sees who agreed', (select count(*) = 2 and bool_and((x->>'whatsapp_agreed')::boolean = (x->>'patient_name' = 'Agrees'))
+  from jsonb_array_elements(public.therapist_visits('visiting_therapist', now(), now() + interval '30 day')) x where x->>'patient_name' in ('Agrees', 'Silent')));
+
 reset role;
 select pg_temp.ok('visitors cannot call the functions', not has_function_privilege('anon', 'public.register_patient(text,uuid,jsonb,jsonb,jsonb)', 'execute') and not has_function_privilege('anon', 'public.save_lead(text,uuid,jsonb,date)', 'execute'));
 select pg_temp.ok('the inner functions are closed', not has_function_privilege('authenticated', f, 'execute')) from unnest(array['app_private.write_patient(uuid,uuid,jsonb,uuid)', 'app_private.write_booking(uuid,uuid,jsonb)', 'app_private.booking_card(uuid)', 'app_private.is_lead(uuid)', 'app_private.booking_is_open(public.booking_requests)']) f;
