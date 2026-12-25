@@ -3,19 +3,12 @@ import { AlertCircle, CheckCircle2, Copy, MessageCircle, UserPlus } from 'lucide
 import { Sheet } from './DeskShell'
 import { supabase } from './lib/supabase'
 import { phoneProblem, typePhone } from './lib/phone'
+import { callServer } from './lib/api'
 import { useLook } from './lib/look'
 import { waLink } from './lib/whatsapp'
 import { roleLabels, roleNotes, roleOrder } from './lib/roles'
 
-async function callStaffApi(path, body) {
-  const { data } = await supabase.auth.getSession()
-  const response = await fetch(`/api/staff${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify(body) })
-  const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(result.error || 'The server did not answer. Please try again.')
-  return result
-}
-
-export default function TeamSettings({ session, onChanged }) {
+export default function TeamSettings({ session, clinicName, onChanged }) {
   const [team, setTeam] = useState(null)
   const look = useLook()
   const [notice, setNotice] = useState('')
@@ -25,6 +18,7 @@ export default function TeamSettings({ session, onChanged }) {
   const [login, setLogin] = useState(null) // shown once, never stored
   const [resetFor, setResetFor] = useState(null)
   const [copied, setCopied] = useState(false)
+  const [known, setKnown] = useState(false) // the email in the form already has a login
 
   const load = useCallback(async () => {
     const { data, error: failed } = await supabase.rpc('team_overview')
@@ -32,7 +26,7 @@ export default function TeamSettings({ session, onChanged }) {
   }, [])
   useEffect(() => { load() }, [load])
 
-  const openForm = person => { setError(''); setForm(person ? { ...person, phone: person.phone || '' } : { id: null, full_name: '', phone: '', email: '', roles: [], is_active: true }) }
+  const openForm = person => { setError(''); setKnown(false); setForm(person ? { ...person, phone: person.phone || '' } : { id: null, full_name: '', phone: '', email: '', roles: [], is_active: true }) }
   const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
   const toggleRole = role => { setError(''); set('roles', form.roles.includes(role) ? form.roles.filter(x => x !== role) : [...form.roles, role]) }
 
@@ -50,14 +44,17 @@ export default function TeamSettings({ session, onChanged }) {
         if (failed) throw failed
         setNotice(`✓ ${form.full_name.trim()} saved.`)
       } else {
-        const { password } = await callStaffApi('', { full_name: form.full_name, phone: form.phone, email: form.email, roles: form.roles })
-        setCopied(false); setLogin({ name: form.full_name.trim(), phone: form.phone, email: form.email.trim(), password })
+        let password
+        try { ({ password } = await callServer('/api/staff', { full_name: form.full_name, phone: form.phone, email: form.email, roles: form.roles, use_existing: known })) }
+        catch (failed) { if (failed.code === 'has_login') { setKnown(true); return } throw failed }
+        if (password) { setCopied(false); setLogin({ name: form.full_name.trim(), phone: form.phone, email: form.email.trim(), password }) }
+        else setNotice(`✓ ${form.full_name.trim()} is added. They sign in with the password they already have, then choose ${clinicName}.`)
       }
       setForm(null)
     })
   }
   const resetPassword = () => guarded(async () => {
-    const { password } = await callStaffApi('/password', { user_id: resetFor.id })
+    const { password } = await callServer('/api/staff/password', { user_id: resetFor.id })
     setCopied(false); setLogin({ name: resetFor.full_name, phone: resetFor.phone, email: resetFor.email, password }); setResetFor(null)
   })
 
@@ -68,7 +65,7 @@ export default function TeamSettings({ session, onChanged }) {
     if (failed) { change(item.allowed); setNotice(`Could not change this: ${failed.message}`) }
   }
 
-  const loginText = login && `Hello ${login.name}, here is your MoveUp login.\n\nOpen: ${window.location.origin}\nEmail: ${login.email}\nTemporary password: ${login.password}\n\nYou will choose your own password when you sign in.`
+  const loginText = login && `Hello ${login.name}, here is your login for ${clinicName}.\n\nOpen: ${window.location.origin}\nEmail: ${login.email}\nTemporary password: ${login.password}\n\nYou will choose your own password when you sign in.`
   const copy = async () => { try { await navigator.clipboard.writeText(loginText); setCopied(true) } catch { setCopied(false) } }
   const good = notice.startsWith('✓')
 
@@ -80,7 +77,7 @@ export default function TeamSettings({ session, onChanged }) {
       <div className="team-who"><strong>{x.full_name}{x.id === session.user.id && ' (you)'}</strong><small>{x.email}{x.phone && ` · ${x.phone}`}</small></div>
       <div className="team-roles">{x.is_owner && <span className="role-tag owner">Clinic owner</span>}{x.roles.map(r => <span key={r} className="role-tag">{roleLabels[r]}</span>)}
         {!x.is_active && <span className="role-tag off">Switched off</span>}{x.is_active && x.must_change_password && <span className="role-tag wait">Has not set own password</span>}</div>
-      <div className="appt-actions"><button type="button" className="admin-mini" onClick={() => openForm(x)}>Edit</button>{!x.is_owner && x.is_active && <button type="button" className="admin-mini" onClick={() => { setError(''); setResetFor(x) }}>New password</button>}</div>
+      <div className="appt-actions"><button type="button" className="admin-mini" onClick={() => openForm(x)}>Edit</button>{!x.is_owner && x.is_active && !x.own_login && <button type="button" className="admin-mini" onClick={() => { setError(''); setResetFor(x) }}>New password</button>}</div>
     </li>)}</ul>
 
     <div className="team-head"><div><h2>What each role can do</h2><p>A change works at once for everyone with that role. The clinic owner can always do everything.</p></div></div>
@@ -95,11 +92,12 @@ export default function TeamSettings({ session, onChanged }) {
       </label>)}
     </section>)}</div>}
 
-    {form && <Sheet title={form.id ? `Edit ${form.id === session.user.id ? 'your details' : 'team member'}` : 'Add team member'} intro={form.id ? form.email : 'This creates their login. You get a temporary password to send them.'} onClose={() => setForm(null)} onSubmit={save} busy={busy} error={error} submitLabel={form.id ? 'Save' : 'Create login'}>
+    {form && <Sheet title={form.id ? `Edit ${form.id === session.user.id ? 'your details' : 'team member'}` : 'Add team member'} intro={form.id ? form.email : 'This creates their login. You get a temporary password to send them.'} onClose={() => setForm(null)} onSubmit={save} busy={busy} error={error} submitLabel={form.id ? 'Save' : known ? 'Add with this login' : 'Create login'}>
       <div className="pf-grid">
         <label>Full name<input required minLength={2} maxLength={100} value={form.full_name} onChange={e => set('full_name', e.target.value)}/></label>
         <label>Phone number<input type="tel" maxLength={20} value={form.phone} onChange={e => set('phone', typePhone(e.target.value))}/></label>
-        {!form.id && <label className="pf-wide">Email (used to sign in)<input required type="email" autoComplete="off" value={form.email} onChange={e => set('email', e.target.value)}/></label>}
+        {!form.id && <label className="pf-wide">Email (used to sign in)<input required type="email" autoComplete="off" value={form.email} onChange={e => { setKnown(false); set('email', e.target.value) }}/></label>}
+        {known && <p className="known-login pf-wide"><strong>This email already has a login.</strong> No new password is made. If you continue, they open your clinic with the login they have. You do not see their other accounts, and those do not see your patients.</p>}
         <fieldset className="pf-wide role-checks"><legend>{form.is_owner ? 'Extra roles for the owner (optional)' : 'Role. Choose more than one if needed.'}</legend>{roleOrder.map(role => <label key={role}><input type="checkbox" checked={form.roles.includes(role)} onChange={() => toggleRole(role)}/><span><strong>{roleLabels[role]}</strong><small>{roleNotes[role]}</small></span></label>)}</fieldset>
         {form.id && !form.is_owner && <label className="pf-wide switch-row"><span><strong>Can sign in</strong><small>{form.is_active || !form.open_visits ? 'Switch off when a person leaves. Their past records stay.' : `They still have ${form.open_visits} open ${form.open_visits === 1 ? 'visit' : 'visits'}. Give those to someone else in Appointments.`}</small></span><input type="checkbox" role="switch" checked={form.is_active} onChange={e => set('is_active', e.target.checked)}/></label>}
       </div></Sheet>}

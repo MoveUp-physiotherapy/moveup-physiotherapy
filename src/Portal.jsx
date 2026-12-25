@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, ChevronRight, ClipboardList, Eye, EyeOff, House, LayoutDashboard, Stethoscope } from 'lucide-react'
+import { AlertCircle, Building2, ChevronRight, ClipboardList, Eye, EyeOff, House, LayoutDashboard, Stethoscope, UserRound } from 'lucide-react'
 import AdminDashboard from './AdminDashboard'
+import Brand from './Brand'
+import ClientsDesk from './ClientsDesk'
 import ReceptionDesk from './ReceptionDesk'
 import TherapistDesk from './TherapistDesk'
+import { openAccount } from './lib/api'
 import { supabase } from './lib/supabase'
 import { useLook } from './lib/look'
 import { roleLabels, roleNotes } from './lib/roles'
-import moveupLogo from './moveup-logo.png'
 import './roles.css'
 import './activity.css'
+import './clients.css'
 
 const OWNER = 'owner'
 const viewInfo = {
@@ -19,8 +22,11 @@ const viewInfo = {
 }
 // Kept for this browser tab only, so that a refresh does not ask again.
 const VIEW_KEY = 'moveup-role'
-const readView = () => { try { return sessionStorage.getItem(VIEW_KEY) } catch { return null } }
-const storeView = view => { try { view ? sessionStorage.setItem(VIEW_KEY, view) : sessionStorage.removeItem(VIEW_KEY) } catch { /* storage blocked: the role is asked again after a refresh */ } }
+const PLACE_KEY = 'moveup-place'
+const readKey = key => { try { return sessionStorage.getItem(key) } catch { return null } }
+const storeKey = (key, value) => { try { value ? sessionStorage.setItem(key, value) : sessionStorage.removeItem(key) } catch { /* storage blocked: it is asked again after a refresh */ } }
+// The sales pages and a clinic can belong to the same user, so the id alone is not enough.
+const placeKey = place => `${place.software ? 'software' : 'clinic'}:${place.user_id}`
 
 // Blue design: the sessions of one course. Done, now, and still to come.
 function CourseArt() {
@@ -35,11 +41,11 @@ function SignInArt() {
     <circle className="art-joint" cx="300" cy="470" r="34"/><circle className="art-joint-in" cx="300" cy="470" r="12"/>
   </svg>}<p>Today’s visits, patients and payments of your clinic, in one place.</p></div>
 }
-function Card({ children, onSubmit, className = '' }) {
+export function Card({ children, onSubmit, className = '' }) {
   const Tag = onSubmit ? 'form' : 'div'
-  return <div className="admin-shell"><SignInArt/><Tag className={`admin-card ${onSubmit ? 'admin-login' : ''} ${className}`} onSubmit={onSubmit}><img src={moveupLogo} alt="MoveUp Physiotherapy"/>{children}</Tag></div>
+  return <div className="admin-shell"><SignInArt/><Tag className={`admin-card ${onSubmit ? 'admin-login' : ''} ${className}`} onSubmit={onSubmit}><Brand/>{children}</Tag></div>
 }
-const ErrorLine = ({ children }) => children ? <div className="admin-error" role="alert"><AlertCircle size={16}/>{children}</div> : null
+export const ErrorLine = ({ children }) => children ? <div className="admin-error" role="alert"><AlertCircle size={16}/>{children}</div> : null
 
 function NewPasswordForm({ eyebrow, title, intro, onSaved, onSignOut }) {
   const [password, setPassword] = useState('')
@@ -68,7 +74,7 @@ function NewPasswordForm({ eyebrow, title, intro, onSaved, onSignOut }) {
   </Card>
 }
 
-function PasswordField({ label, ...input }) {
+export function PasswordField({ label, ...input }) {
   const [shown, setShown] = useState(false)
   return <label>{label}<span className="password-field"><input type={shown ? 'text' : 'password'} aria-label={label} {...input}/>
     <button type="button" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>{shown ? <EyeOff size={20}/> : <Eye size={20}/>}</button></span></label>
@@ -93,9 +99,9 @@ function SignIn({ message }) {
     finally { setBusy(false) }
   }
   return <Card onSubmit={submit}>
-    <span className="admin-eyebrow">PRIVATE MANAGEMENT PORTAL</span>
-    <h1>{resetMode ? 'Reset your password' : 'MoveUp workspace sign in'}</h1>
-    <p>{resetMode ? 'Enter your account email address. We will email a secure password reset link. Staff can also ask the clinic owner for a new temporary password.' : 'Clinic owners, reception and therapists all sign in here.'}</p>
+    <span className="admin-eyebrow">WELCOME</span>
+    <h1>{resetMode ? 'Reset your password' : 'Sign in'}</h1>
+    <p>{resetMode ? 'Enter your account email address. We will email a secure password reset link. Staff can also ask the clinic owner for a new temporary password.' : 'Solo practitioners, clinic owners, reception and therapists all sign in here.'}</p>
     <label>Email address<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label>
     {!resetMode && <PasswordField label="Password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/>}
     <ErrorLine>{error}</ErrorLine>
@@ -106,6 +112,28 @@ function SignIn({ message }) {
   </Card>
 }
 
+// One login, more than one account. With only one left, it opens by itself.
+function ChoosePlace({ places, only, onChoose, onSignOut }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const choose = useCallback(async place => {
+    setError(''); setBusy(true)
+    try { onChoose(place); if (!place.current) await openAccount(place.user_id) }
+    catch (failed) { setError(failed.message); setBusy(false) }
+  }, [])
+  useEffect(() => { if (only) choose(only) }, [])
+  if (only) return <Card><h1>{error ? 'Could not open your account' : 'Opening your account…'}</h1><ErrorLine>{error}</ErrorLine>
+    {error && <button type="button" className="admin-primary" onClick={() => choose(only)}>Try again</button>}<button type="button" className="admin-text-button" onClick={onSignOut}>Sign out</button></Card>
+  return <Card className="role-card"><span className="admin-eyebrow">One login, {places.length} accounts</span><h1>Where are you working now?</h1><p>The patient lists are fully separate.</p>
+    <div className="role-list">{places.map(x => {
+      const Icon = x.software ? Building2 : x.kind === 'solo' ? UserRound : x.is_owner ? LayoutDashboard : x.roles.includes('visiting_therapist') ? House : Stethoscope
+      const role = x.software ? (x.is_owner ? 'Software owner' : 'Salesman') : x.kind === 'solo' ? 'Solo practitioner' : [...(x.is_owner ? ['Clinic owner'] : []), ...x.roles.map(r => roleLabels[r])].join(', ')
+      return <button key={placeKey(x)} type="button" className="role-choice" disabled={busy} onClick={() => choose(x)}><span className="role-choice-icon"><Icon size={22}/></span>
+        <span><strong>{x.software ? 'Clients and sales' : x.kind === 'solo' ? 'My own patients' : x.clinic_name}</strong><small>{role}{x.visits_today > 0 && ` · ${x.visits_today} ${x.visits_today === 1 ? 'visit' : 'visits'} today`}</small></span><ChevronRight size={20}/></button>
+    })}</div><ErrorLine>{error}</ErrorLine>
+    <button type="button" className="admin-text-button" onClick={onSignOut}>Sign out</button></Card>
+}
+
 export default function Portal() {
   const [session, setSession] = useState(null)
   const [ready, setReady] = useState(false)
@@ -113,7 +141,9 @@ export default function Portal() {
   const [message, setMessage] = useState('')
   const [access, setAccess] = useState(null)
   const [accessError, setAccessError] = useState('')
-  const [view, setView] = useState(readView)
+  const [view, setView] = useState(() => readKey(VIEW_KEY))
+  const [places, setPlaces] = useState([])
+  const [place, setPlace] = useState(() => readKey(PLACE_KEY))
   const userId = session?.user?.id
 
   useEffect(() => {
@@ -130,20 +160,22 @@ export default function Portal() {
 
   const loadAccess = useCallback(async () => {
     setAccessError('')
-    const { data, error } = await supabase.rpc('my_access')
+    const [{ data, error }, { data: mine }] = await Promise.all([supabase.rpc('my_access'), supabase.rpc('my_places')])
     if (error) { setAccessError(`Could not check your access: ${error.message}`); return }
-    if (!data) { setAccess(null); setAccessError('This account does not have active staff access. Please contact the clinic owner.'); return }
-    setAccess(data)
+    setPlaces(mine || [])
+    if (!data && !mine?.length) { setAccess(null); setAccessError('This account does not have active staff access. Please contact the clinic owner.'); return }
+    setAccess(data || { roles: [] }) // sales people have no clinic
   }, [])
   // Depends on the person, not the session, because the session object also changes on every token refresh.
   useEffect(() => { setAccess(null); if (userId) loadAccess() }, [userId, loadAccess])
 
-  const chooseView = next => { storeView(next); setView(next) }
-  const signOut = async () => { chooseView(null); setMessage(''); await supabase.auth.signOut(); setSession(null) }
+  const chooseView = next => { storeKey(VIEW_KEY, next); setView(next) }
+  const choosePlace = next => { chooseView(null); storeKey(PLACE_KEY, next && placeKey(next)); setPlace(next && placeKey(next)) }
+  const signOut = async () => { choosePlace(null); setMessage(''); await supabase.auth.signOut(); setSession(null) }
 
   if (!supabase) return <Card><h1>Sign-in is not available</h1><p>The database settings are missing from this version of the app.</p></Card>
   if (!ready) return <Card>Loading secure sign-in…</Card>
-  if (recovery) return <NewPasswordForm eyebrow="ACCOUNT RECOVERY" title="Set a new password" intro="Choose a new password for your MoveUp workspace account."
+  if (recovery) return <NewPasswordForm eyebrow="ACCOUNT RECOVERY" title="Set a new password" intro="Choose a new password for your account."
     onSaved={async () => { await signOut(); setRecovery(false); setMessage('Password updated. Sign in with your new password.') }}/>
   if (!session) return <SignIn key={message} message={message}/>
   if (!access) return <Card><h1>{accessError ? 'No access yet' : 'Checking your access…'}</h1><ErrorLine>{accessError}</ErrorLine>
@@ -151,6 +183,13 @@ export default function Portal() {
     <button type="button" className="admin-text-button" onClick={signOut}>Sign out</button></Card>
   if (access.must_change_password) return <NewPasswordForm eyebrow="FIRST SIGN-IN" title="Set your own password" onSignOut={signOut} onSaved={loadAccess}
     intro={`Welcome, ${access.name}. You signed in with a temporary password. Choose your own password to continue.`}/>
+
+  // Another tab may have opened another account, so the choice counts only while it fits the person who is signed in.
+  const only = places.length === 1 ? places[0] : null
+  const now = places.find(x => x.current && (x === only || placeKey(x) === place))
+  if (places.length && !now) return <ChoosePlace places={places} only={only} onChoose={choosePlace} onSignOut={signOut}/>
+  const onSwitchPlace = places.length > 1 ? () => choosePlace(null) : null
+  if (now?.software) return <ClientsDesk onSignOut={signOut} onSwitchPlace={onSwitchPlace}/>
 
   const views = [...(access.is_owner ? [OWNER] : []), ...access.roles.map(x => x.role)]
   const current = views.length === 1 ? views[0] : views.includes(view) ? view : null
@@ -164,7 +203,7 @@ export default function Portal() {
   </Card>
 
   const role = access.roles.find(x => x.role === current)
-  const shared = { access, onSignOut: signOut, onSwitchRole: views.length > 1 ? () => chooseView(null) : null }
+  const shared = { access, onSignOut: signOut, onSwitchRole: views.length > 1 ? () => chooseView(null) : null, onSwitchPlace }
   if (current === OWNER) return <AdminDashboard session={session} {...shared}/>
   const staff = { ...shared, role: current, permissions: new Set(role.permissions), reloadAccess: loadAccess }
   // The key makes a full reset on a role change, so nothing from one role stays on screen in the other.

@@ -36,7 +36,7 @@ const mapLink = address => `https://www.google.com/maps/search/?api=1&query=${en
 // Written at booking, in the patient's words.
 const Complaint = ({ of: x }) => x.problem ? <p>Problem: {problemText(x.problem, x.body_side)}{x.complaint && `. “${x.complaint}”`}</p> : null
 
-export default function TherapistDesk({ access, role, permissions, reloadAccess, onSignOut, onSwitchRole }) {
+export default function TherapistDesk({ access, role, permissions, reloadAccess, onSignOut, onSwitchRole, onSwitchPlace }) {
   const word = words[role]
   const home = role === 'visiting_therapist'
   const [tab, setTab] = useState('today')
@@ -82,7 +82,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     setClosing(null); await load(); setNotice(`✓ ${visit.patient_name}: ${word.one} completed.`)
     if (visit.phone) {
       const lang = savedWaLang(visit.patient_id)
-      setMessage({ visit, number: data.session_number, lang, text: waText('sessionDone', lang, visit.patient_name, visit, access.name, data.session_number) })
+      setMessage({ visit, number: data.session_number, lang, text: waText(access, 'sessionDone', lang, visit.patient_name, visit, access.name, data.session_number) })
     }
   }
   async function checkIn(photo, place) {
@@ -105,7 +105,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const leaveButton = x => canLeave(x) && <button type="button" className="admin-mini primary" onClick={() => { setNotice(''); setLeaving(x) }}><LogOut size={16}/> Check out</button>
   const canClock = permissions.has('attendance.record')
   const mustCheckIn = home && permissions.has('checkin.required')
-  const setLang = lang => { saveWaLang(message.visit.patient_id, lang); setMessage(m => ({ ...m, lang, text: waText('sessionDone', lang, m.visit.patient_name, m.visit, access.name, m.number) })) }
+  const setLang = lang => { saveWaLang(message.visit.patient_id, lang); setMessage(m => ({ ...m, lang, text: waText(access, 'sessionDone', lang, m.visit.patient_name, m.visit, access.name, m.number) })) }
 
   const treatmentButton = (id, name) => permissions.has('treatments.edit') && !mustAssess(states[id]) &&
     <button type="button" className="admin-mini" onClick={() => { setNotice(''); setTreating({ id, name }) }}><Pencil size={16}/> Edit treatment</button>
@@ -131,7 +131,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const openTab = key => { if (key === tab) return; setRows([]); setNotice(''); setTab(key) }
 
   return <DeskShell access={access} role={role} tabs={tabs} tab={tab} onTab={openTab} title={titles[tab]} notice={notice} busy={busy}
-    onRefresh={() => { setNotice(''); reloadAccess(); load(); setClockReload(n => n + 1) }} onSignOut={onSignOut} onSwitchRole={onSwitchRole}>
+    onRefresh={() => { setNotice(''); reloadAccess(); load(); setClockReload(n => n + 1) }} onSignOut={onSignOut} onSwitchRole={onSwitchRole} onSwitchPlace={onSwitchPlace}>
 
     {tab === 'today' && canClock && <TimeClock userId={access.user_id} role={role} reloadKey={clockReload}/>}
     {tab === 'upcoming' && <div className="period-bar"><div className="activity-views" role="group" aria-label="Period">{['week', 'month', 'nextMonth'].map(key => <button key={key} type="button" aria-pressed={period === key} onClick={() => { if (key !== period) { setRows([]); setPeriod(key) } }}>{calendarPeriods[key]}</button>)}</div>

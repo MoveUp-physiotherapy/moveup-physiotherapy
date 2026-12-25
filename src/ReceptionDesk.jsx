@@ -22,7 +22,7 @@ const isOpen = visit => visit.status === 'requested' || visit.status === 'confir
 const nothing = { clinic_session_fee: null, appointments: [], patients: [], therapists: [], bookings: [] }
 const patientFields = ['full_name', 'phone', 'address', 'date_of_birth', 'referral_source', 'referral_source_other', 'referring_doctor', 'default_session_fee', 'whatsapp_consent']
 
-export default function ReceptionDesk({ access, role, permissions, reloadAccess, onSignOut, onSwitchRole }) {
+export default function ReceptionDesk({ access, role, permissions, reloadAccess, onSignOut, onSwitchRole, onSwitchPlace }) {
   const can = name => permissions.has(name)
   const look = useLook()
   const [tab, setTab] = useState('appointments')
@@ -137,7 +137,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
   const beside = look === 'blue' && active === 'appointments' && view === 'day', shown = beside && shownVisit(visits, picked)
 
   return <DeskShell access={access} role={role} tabs={tabs} tab={active} onTab={key => { setTab(key); setSearch(''); setNotice('') }} title={tabs.find(x => x.key === active).label}
-    notice={notice} busy={busy} onRefresh={() => { setNotice(''); reloadAccess(); load() }} onSignOut={onSignOut} onSwitchRole={onSwitchRole}>
+    notice={notice} busy={busy} onRefresh={() => { setNotice(''); reloadAccess(); load() }} onSignOut={onSignOut} onSwitchRole={onSwitchRole} onSwitchPlace={onSwitchPlace}>
 
     <div className="admin-toolbar">
       <div className="admin-search"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} aria-label="Search" placeholder={active === 'bookings' ? 'Search name, phone or problem' : active === 'patients' ? 'Search name, phone or address' : 'Search patient, phone or therapist'}/></div>

@@ -1,4 +1,6 @@
 import { handleStaffRequest } from "./staff-api.js";
+import { handleSetupRequest } from "./setup-api.js";
+import { handlePlacesRequest } from "./places-api.js";
 import { deleteExpiredEvidence } from "./evidence-cleanup.js";
 
 export default {
@@ -14,6 +16,11 @@ export default {
     if (url.pathname === "/api/staff" || url.pathname.startsWith("/api/staff/")) {
       return handleStaffRequest(request, env);
     }
+
+    // One-time links of new clients
+    if (url.pathname.startsWith("/api/setup/")) return handleSetupRequest(request, env);
+    // One login with more than one account
+    if (url.pathname.startsWith("/api/places/")) return handlePlacesRequest(request, env);
 
     // Everything else is the app
     return env.ASSETS.fetch(request);

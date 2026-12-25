@@ -1,0 +1,41 @@
+/* Clients, sales team, setup page and first steps. Screen only, so printed papers keep their look. */
+@media screen{
+.clients-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.clients-bar .stage-bar{flex:1 1 0;min-width:min(100%,420px);margin:0}
+.clients-bar .admin-add{flex:none;display:inline-flex;align-items:center;gap:8px;width:auto;min-height:48px;margin:0;padding:10px 22px}
+.client-list{margin:0;padding:0 22px;border-radius:20px;background:var(--card);list-style:none}
+.client-list li{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1.2fr) 170px;align-items:center;gap:8px 24px;padding:17px 0;border-top:1px solid #e6ebe6}.client-list li:first-child{border:0}
+.client-who{display:flex;align-items:center;gap:14px;min-width:0}.client-who>div{min-width:0}.client-who .linklike{padding:0;font-size:18px;text-align:left}.client-who small{display:block;margin-top:2px;color:var(--soft);font-size:15px;overflow-wrap:anywhere}
+.client-icon{display:grid;flex:none;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--act-tint);color:var(--act)}
+.client-now{display:grid;justify-items:start;gap:7px;font-size:16px;line-height:1.3}
+.trail{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%;max-width:230px}.trail i{height:7px;border-radius:4px;background:#d5dcd5}.trail i.on{background:var(--act)}
+.client-now.is-approve .trail i:first-child,.client-now.is-expired .trail i:nth-child(2){background:var(--now)}
+.client-do{display:flex;justify-content:flex-end}.client-do .admin-mini{white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}.client-wait{color:var(--soft);font-size:15px}
+.client-list .client-none{display:block;padding:34px 0;color:var(--soft);text-align:center}.clients-foot{margin:14px 4px 0;color:var(--soft);font-size:15px}
+.kind-choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 18px;padding:0;border:0}.kind-choice legend{margin-bottom:8px;padding:0;font-size:15.5px;font-weight:560}
+.kind-choice label{position:relative;display:grid;gap:2px;align-content:start;padding:16px;border:2px solid var(--line);border-radius:18px;cursor:pointer}.kind-choice label.on{border-color:var(--act);background:var(--act-tint)}.kind-choice label:focus-within{outline:3px solid #1c7ed6;outline-offset:2px}
+.kind-choice input{position:absolute;opacity:0}.kind-choice svg{color:var(--act);margin-bottom:6px}.kind-choice strong{font-size:17px}.kind-choice small{color:var(--soft);font-size:14.5px;line-height:1.35}
+.known-login{margin:0;padding:12px 16px;border-radius:14px;background:var(--plan-bg);color:var(--plan);font-size:15.5px}.known-login strong{display:block}
+.client-facts.client-facts{grid-template-columns:1fr 1fr;gap:4px 18px;background:var(--well);margin-bottom:16px}.client-facts dt{font-size:14.5px}.client-facts dd{font-size:16.5px;margin-bottom:6px}
+.stop-link.stop-link{min-height:44px;color:var(--stop)}
+.client-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 16px;padding:0;list-style:none}.client-steps li{padding-top:10px;border-top:7px solid #d5dcd5}.client-steps .on{border-color:var(--act)}.client-steps strong{display:block;font-size:15px;line-height:1.25}.client-steps small{color:var(--soft);font-size:14px;line-height:1.25;display:block}
+.admin-app .approve-switch{margin-bottom:26px;padding:16px 22px;border:0;border-radius:20px;background:var(--card)}
+.admin-app .pf-modal.share{max-width:760px}.share-ways{display:grid;grid-template-columns:220px minmax(0,1fr);gap:26px}.share figure{margin:0}.share figure svg{display:block;width:100%;border-radius:16px;background:var(--well)}.share figcaption{margin-top:10px;font-size:15.5px;line-height:1.35}.share h3{margin:0 0 8px;font-size:17px}
+.share-text{margin:0;padding:16px 18px;border-radius:4px 18px 18px 18px;background:var(--done-bg);font-size:15.5px;line-height:1.42;white-space:pre-line;overflow-wrap:anywhere}
+.share .pf-actions{flex-wrap:wrap}.share .pf-actions a.admin-mini{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.setup-facts{display:grid;gap:10px;margin:0 0 18px;padding:14px 18px;border-radius:16px;background:var(--well)}.setup-facts dt{color:var(--soft);font-size:15px}.setup-facts dd{margin:0;font-size:18px;font-weight:620;overflow-wrap:anywhere}.admin-shell .admin-card .setup-small{margin:14px 0 0;font-size:15px}
+.first-steps{margin-bottom:16px;padding:22px 26px 8px;border-radius:20px;background:var(--card)}.first-steps h2{margin:0 0 6px;font-size:24px}.first-steps ol{margin:0;padding:0;list-style:none}
+.first-steps li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:16px;padding:14px 0;border-top:1px solid #e6ebe6}.first-steps li:first-child{border:0}.first-steps li p{margin:1px 0 0;color:var(--soft);font-size:16px}.first-steps strong{font-size:18px;font-weight:620}
+.step-dot{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--rest-bg);font-weight:650}.is-next .step-dot{background:var(--now)}.is-done .step-dot{background:var(--done-bg);color:var(--done)}
+}
+@media screen and (max-width:760px){.client-list{padding:0 16px}.client-list li{grid-template-columns:minmax(0,1fr)}.trail{max-width:none}.client-do .admin-mini{width:100%;min-height:46px}.clients-bar .admin-add{width:100%;justify-content:center;order:-1}.clients-bar .stage-bar{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}.clients-bar .stage-chip{flex:none}
+.share-ways{grid-template-columns:minmax(0,1fr);gap:18px}.share figure{display:grid;grid-template-columns:132px minmax(0,1fr);align-items:center;gap:16px}.share figcaption{margin:0}.share .pf-actions>*{flex:1 1 40%;justify-content:center}.client-steps{grid-template-columns:1fr 1fr}
+.first-steps{padding:18px 16px 6px}.first-steps li{grid-template-columns:40px minmax(0,1fr)}.first-steps li .admin-mini{grid-column:2;justify-self:start}.kind-choice small{font-size:14px}.kind-choice label{padding:12px}}
+/* A clinic without a logo shows its name in the same place. */
+@media screen{
+.brand-name{display:block;font-size:22px;font-weight:700;line-height:1.15;overflow-wrap:anywhere}
+.admin-sidebar>.brand-name{margin:0 12px 14px;color:#fff;font-size:19px}
+[data-look=blue] .admin-sidebar>.brand-name{color:var(--ink)}
+.admin-shell .setup-small a{color:inherit}
+.admin-card>.brand-name{margin:0 0 26px;color:var(--act)}
+.pf-grid label small .linklike{padding:0;font-size:inherit}
+}
