@@ -4,6 +4,7 @@ import AdminDashboard from './AdminDashboard'
 import ReceptionDesk from './ReceptionDesk'
 import TherapistDesk from './TherapistDesk'
 import { supabase } from './lib/supabase'
+import { useLook } from './lib/look'
 import { roleLabels, roleNotes } from './lib/roles'
 import moveupLogo from './moveup-logo.png'
 import './roles.css'
@@ -21,13 +22,18 @@ const VIEW_KEY = 'moveup-role'
 const readView = () => { try { return sessionStorage.getItem(VIEW_KEY) } catch { return null } }
 const storeView = view => { try { view ? sessionStorage.setItem(VIEW_KEY, view) : sessionStorage.removeItem(VIEW_KEY) } catch { /* storage blocked: the role is asked again after a refresh */ } }
 
-// Drawn for MoveUp: a joint moving through its range, measured on a goniometer scale.
+// Blue design: the sessions of one course. Done, now, and still to come.
+function CourseArt() {
+  return <svg viewBox="0 0 540 350" preserveAspectRatio="xMidYMid meet">{Array.from({ length: 12 }, (_, i) => { const h = [104, 138, 172, 203, 233, 260, 284, 305, 322, 335, 343, 348][i]; return <rect key={i} className={i < 8 ? 'is-done' : i === 8 ? 'is-now' : ''} x={i * 46} y={350 - h} width="34" height={h} rx="17"/> })}</svg>
+}
+// Green design. Drawn for MoveUp: a joint moving through its range, measured on a goniometer scale.
 function SignInArt() {
-  return <div className="signin-art" aria-hidden="true"><svg viewBox="0 0 600 600" preserveAspectRatio="xMidYMid meet">
+  const look = useLook()
+  return <div className="signin-art" aria-hidden="true">{look === 'blue' ? <CourseArt/> : <svg viewBox="0 0 600 600" preserveAspectRatio="xMidYMid meet">
     {Array.from({ length: 61 }, (_, i) => { const a = Math.PI * (1.08 + i * 0.0145), long = i % 10 === 0, r = long ? 372 : 392; return <line key={i} className={i <= 44 ? 'is-done' : ''} x1={300 + Math.cos(a) * r} y1={470 + Math.sin(a) * r} x2={300 + Math.cos(a) * 416} y2={470 + Math.sin(a) * 416}/> })}
     <path className="art-limb" d="M300 470 L46 398"/><path className="art-limb is-ghost" d="M300 470 L176 250"/><path className="art-limb is-ghost" d="M300 470 L290 218"/><path className="art-limb is-now" d="M300 470 L446 240"/>
     <circle className="art-joint" cx="300" cy="470" r="34"/><circle className="art-joint-in" cx="300" cy="470" r="12"/>
-  </svg><p>Today’s visits, patients and payments of your clinic, in one place.</p></div>
+  </svg>}<p>Today’s visits, patients and payments of your clinic, in one place.</p></div>
 }
 function Card({ children, onSubmit, className = '' }) {
   const Tag = onSubmit ? 'form' : 'div'
