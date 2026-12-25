@@ -2,6 +2,8 @@
 -- Run on a scratch copy of the database, never on the live one:
 --   psql -v ON_ERROR_STOP=1 -d <scratch database> -f supabase/tests/booking_pipeline_test.sql
 begin;
+-- These patients have no assessment. That rule has its own test, soap_assessment_test.sql.
+create or replace function app_private.require_assessed(p_patient uuid) returns void language plpgsql stable security definer set search_path = '' as $$ begin end $$;
 
 create temp table results (name text);
 grant all on results to authenticated;
