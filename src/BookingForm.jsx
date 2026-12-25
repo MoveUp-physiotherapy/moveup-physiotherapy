@@ -19,10 +19,11 @@ export default function BookingForm({ role, booking, start = '', slot, clinicFee
   const owner = role === 'owner'
   const returning = !!booking?.patient_id // the first visit did not happen, so only the call-back day is asked here
   const firstType = !slot || therapistsFor('home').some(x => x.id === slot.therapist_id) ? 'home' : 'clinic'
+  const onlyTherapist = type => { const all = therapistsFor(type); return all.length === 1 ? all[0].id : '' }
   const [f, setF] = useState(() => ({
     patient_name: booking?.patient_name || '', phone: booking?.phone || '', service: booking?.service || '', body_side: booking?.body_side || '', notes: booking?.notes || '', area: booking?.area || '', whatsapp_consent: !!booking?.whatsapp_consent,
     call_back_on: '', address: booking?.area || '', referral_source: booking?.source === 'website' ? 'Website' : '', referral_source_other: '', referring_doctor: '', default_session_fee: '', date_of_birth: '',
-    date: booking?.preferred_date >= toDateInput(new Date()) ? booking.preferred_date : '', time: '', therapist_id: '', duration: '60', visit_type: firstType,
+    date: booking?.preferred_date >= toDateInput(new Date()) ? booking.preferred_date : '', time: '', therapist_id: onlyTherapist(firstType), duration: '60', visit_type: firstType,
     diagnosis: owner && isListedDiagnosis(booking?.service) ? booking.service : '', treatment: treatmentsFor('')[0], planned_sessions: '', repeat: false, weekdays: [], overlap_reason: '', ...slot
   }))
   const [next, setNext] = useState(start || (slot || !canLead ? 'appointment' : !canBook ? 'later' : ''))
@@ -107,8 +108,8 @@ export default function BookingForm({ role, booking, start = '', slot, clinicFee
       <label>Date<input required type="date" min={toDateInput(new Date())} value={f.date} onChange={set('date')}/></label>
       <label>Start time<input required type="time" value={f.time} onChange={set('time')}/></label>
       <label>Length<select value={f.duration} onChange={set('duration')}>{durationOptions.map(m => <option key={m} value={m}>{m} minutes</option>)}</select></label>
-      <label>Visit at<select value={f.visit_type} onChange={event => change({ visit_type: event.target.value, therapist_id: therapistsFor(event.target.value).some(x => x.id === f.therapist_id) ? f.therapist_id : '' })}>{Object.entries(visitTypeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      <label className="pf-wide">Therapist<select required value={f.therapist_id} onChange={set('therapist_id')}><option value="">Choose a therapist</option>{therapists.map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+      <label>Visit at<select value={f.visit_type} onChange={event => change({ visit_type: event.target.value, therapist_id: therapistsFor(event.target.value).some(x => x.id === f.therapist_id) ? f.therapist_id : onlyTherapist(event.target.value) })}>{Object.entries(visitTypeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      {therapists.length !== 1 && <label className="pf-wide">Therapist<select required value={f.therapist_id} onChange={set('therapist_id')}><option value="">Choose a therapist</option>{therapists.map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>}
       {clash && <label className="pf-wide">Reason for booking at the same time<input required minLength={5} value={f.overlap_reason} onChange={event => { setError(''); setF(old => ({ ...old, overlap_reason: event.target.value })) }} placeholder="e.g. both patients are in the same home"/></label>}
       <label className="pf-wide">Home address<input required minLength={3} maxLength={500} value={f.address} onChange={set('address')} placeholder="Full address"/></label>
       <label>How did they find the clinic?<select required value={f.referral_source} onChange={set('referral_source')}><option value="">Choose one</option>{referralChoices(f.referral_source).map(x => <option key={x}>{x}</option>)}</select></label>
