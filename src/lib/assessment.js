@@ -91,7 +91,7 @@ const history = [
 const area = { key: 'area', label: 'Problem area', type: 'select', options: problemAreas }
 const operation = long('operation', 'Operation, date and doctor’s limits', '', { show: a => a.start === 'After surgery' || a.area === 'After surgery' })
 const jointMoves = [
-  table('moves', 'Movement', a => at(a).moves, a => at(a).sides ? [['ar', 'Active right °'], ['al', 'Active left °'], ['pr', 'Passive right °'], ['pl', 'Passive left °']] : [['ar', 'Active °'], ['pr', 'Passive °'], ['n', 'Pain or note']], { show: a => !!at(a) }),
+  table('moves', 'Movement', a => at(a).moves, a => at(a).sides ? [['ar', 'Active right'], ['al', 'Active left'], ['pr', 'Passive right'], ['pl', 'Passive left']] : [['ar', 'Active'], ['pr', 'Passive'], ['n', 'Pain or note']], { show: a => !!at(a), hint: 'In degrees.' }),
   table('strength', 'Muscle strength', a => at(a).moves, a => at(a).sides ? RL(power) : [['r', 'Grade', power]], { show: a => !!at(a), hint: 'MRC grade, 0 to 5.' }),
   long('movement', 'Movement and strength', '', { show: a => !at(a) })
 ]

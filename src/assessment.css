@@ -47,7 +47,7 @@
 .as-pages a{display:block;width:104px;height:132px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--well);color:var(--ink);text-decoration:none}
 .as-pages img{width:100%;height:100%;object-fit:cover}
 .as-pages span{display:grid;place-content:center;justify-items:center;gap:4px;height:100%;font-size:15px}
-.as-pages button{position:absolute;top:-10px;right:-10px;display:grid;place-items:center;width:36px;height:36px;min-height:0;padding:0;border:2px solid var(--card);border-radius:50%;background:var(--ink);color:#fff;cursor:pointer}
+.admin-app .as-pages button{position:absolute;top:-10px;right:-10px;display:grid;place-items:center;width:36px;height:36px;min-height:0;padding:0;border:2px solid var(--card);border-radius:50%;background:var(--ink);color:#fff;cursor:pointer}
 .as-choose{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .as-choose button{display:grid;align-content:start;justify-items:start;gap:3px;min-height:96px;padding:16px 20px;border:1px solid var(--edge);border-radius:18px;background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .as-choose button:hover{border-color:var(--act);background:var(--act-tint)}
