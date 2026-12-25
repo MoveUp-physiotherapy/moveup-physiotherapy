@@ -26,3 +26,6 @@ export function leadIds(requests, appointments) {
   const seen = new Set(appointments.filter(x => x.status === 'completed').map(x => x.patient_id))
   return new Set(requests.map(x => x.patient_id).filter(id => id && !seen.has(id)))
 }
+
+// The answer in "Edit patient" wins over the one in the booking form. The same rule as whatsapp_agreed in the database.
+export const whatsappAgreed = (patient, card) => patient?.whatsapp_consent ?? card?.whatsapp_consent ?? false
