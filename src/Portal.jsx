@@ -96,7 +96,7 @@ function SignIn({ message }) {
     {sent && <div className="admin-success">{sent}</div>}
     <button className="admin-primary" disabled={busy}>{busy ? 'Please wait…' : resetMode ? 'Send reset link' : 'Sign in securely'}</button>
     <button type="button" className="admin-text-button" onClick={() => { setResetMode(v => !v); setError(''); setSent('') }}>{resetMode ? '← Back to sign in' : 'Forgot your password?'}</button>
-    <a className="admin-back" href="/">← Back to public website</a>
+    <p className="admin-back"><a href="#privacy">Privacy policy</a> · <a href="#terms">Terms of use</a></p>
   </Card>
 }
 
@@ -135,7 +135,7 @@ export default function Portal() {
   const chooseView = next => { storeView(next); setView(next) }
   const signOut = async () => { chooseView(null); setMessage(''); await supabase.auth.signOut(); setSession(null) }
 
-  if (!supabase) return <Card><h1>Admin service unavailable</h1><p>Supabase configuration is missing. Please check the website environment variables.</p><a href="/">Return to website</a></Card>
+  if (!supabase) return <Card><h1>Sign-in is not available</h1><p>The database settings are missing from this version of the app.</p></Card>
   if (!ready) return <Card>Loading secure sign-in…</Card>
   if (recovery) return <NewPasswordForm eyebrow="ACCOUNT RECOVERY" title="Set a new password" intro="Choose a new password for your MoveUp workspace account."
     onSaved={async () => { await signOut(); setRecovery(false); setMessage('Password updated. Sign in with your new password.') }}/>

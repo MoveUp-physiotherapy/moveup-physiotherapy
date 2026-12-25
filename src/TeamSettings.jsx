@@ -66,7 +66,7 @@ export default function TeamSettings({ session, onChanged }) {
     if (failed) { change(item.allowed); setNotice(`Could not change this: ${failed.message}`) }
   }
 
-  const loginText = login && `Hello ${login.name}, here is your MoveUp login.\n\nOpen: ${window.location.origin}/#admin\nEmail: ${login.email}\nTemporary password: ${login.password}\n\nYou will choose your own password when you sign in.`
+  const loginText = login && `Hello ${login.name}, here is your MoveUp login.\n\nOpen: ${window.location.origin}\nEmail: ${login.email}\nTemporary password: ${login.password}\n\nYou will choose your own password when you sign in.`
   const copy = async () => { try { await navigator.clipboard.writeText(loginText); setCopied(true) } catch { setCopied(false) } }
   const good = notice.startsWith('✓')
 

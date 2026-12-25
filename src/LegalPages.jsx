@@ -54,7 +54,7 @@ export default function LegalPage({ kind }) {
   const isPrivacy = kind === 'privacy'
   const sections = isPrivacy ? privacy : terms
   return <div className="legal">
-    <header className="legal-head"><a href="#home" aria-label="Back to MoveUp Physiotherapy"><img src={moveupLogo} alt="MoveUp Physiotherapy" /></a><a className="legal-back" href="#home">← Back to website</a></header>
+    <header className="legal-head"><a href="#" aria-label="Back to sign in"><img src={moveupLogo} alt="MoveUp Physiotherapy" /></a><a className="legal-back" href="#">← Back to sign in</a></header>
     <main className="legal-body">
       <h1>{isPrivacy ? 'Privacy Policy' : 'Terms of Use'}</h1>
       <p className="legal-date">Last updated: {UPDATED}</p>

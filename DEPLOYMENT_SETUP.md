@@ -34,7 +34,7 @@ The Cloudflare account ID is already configured in the workflow, so no second se
 
 The workflow reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from the Cloudflare KV namespace `moveup-build-settings`. To change one, edit it in Cloudflare under **Storage & databases > Workers KV**, then run the workflow again.
 
-Both values are visible in the browser by design. Never put the Supabase secret key there. Without these values, login and the booking form do not work, so the workflow stops before deploying.
+Both values are visible in the browser by design. Never put the Supabase secret key there. Without these values, login does not work, so the workflow stops before deploying.
 
 ### 4. Run the first deployment
 

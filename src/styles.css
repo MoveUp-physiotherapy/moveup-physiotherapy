@@ -34,7 +34,7 @@
 .admin-login input:focus,.admin-search:focus-within{border-color:#43aa91;box-shadow:0 0 0 3px rgba(67,170,145,.12)}
 .admin-primary{width:100%;border:0;border-radius:10px;background:#173f38;color:white;padding:15px;font:inherit;font-weight:750;cursor:pointer;margin-top:8px}
 .admin-primary:disabled{opacity:.65;cursor:wait}
-.admin-back{display:block;text-align:center;margin-top:22px;color:#58716a;font-size:13px;text-decoration:none}
+.admin-card .admin-back{text-align:center;margin:22px 0 0;color:#58716a;font-size:13px}.admin-back a{color:inherit}
 .admin-error,.admin-notice{display:flex;gap:9px;align-items:flex-start;background:#fff2ed;color:#a3472c;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.5;margin:14px 0}
 .admin-app{min-height:100vh;background:#f5f6f2;color:#1b332e;display:grid;grid-template-columns:250px minmax(0,1fr)}
 .admin-sidebar{background:#fff;border-right:1px solid #e5eae5;padding:28px 18px;display:flex;flex-direction:column;gap:9px;min-height:100vh}
