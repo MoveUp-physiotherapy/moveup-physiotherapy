@@ -29,7 +29,7 @@ jobs:
           fi
           for name in VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY; do
             if ! value=$(curl -fsS --retry 3 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$SETTINGS_URL/$name") || [ -z "$value" ]; then
-              echo "::error::Could not read $name from Cloudflare KV. Without it login and booking do not work, so nothing was deployed. The API token needs Workers KV Storage access."
+              echo "::error::Could not read $name from Cloudflare KV. Without it login does not work, so nothing was deployed. The API token needs Workers KV Storage access."
               exit 1
             fi
             case "$value" in

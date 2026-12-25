@@ -1,4 +1,4 @@
-// One rule for every phone number box: the website, the owner's forms, reception, the team list and the worker.
+// One rule for every phone number box: the owner's forms, reception, the team list and the worker.
 export const PHONE_ERROR = 'Enter a 10-digit phone number. For a number outside India, start with + and the country code.'
 
 // Used while typing. Drops letters, and turns Hindi and Gujarati digits into 0-9.

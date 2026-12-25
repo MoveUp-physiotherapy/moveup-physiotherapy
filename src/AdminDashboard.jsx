@@ -885,7 +885,6 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       <span className="nav-group">Team</span>
       <button className={activeTab==='activity'?'selected':''} onClick={()=>goTab('activity')}><Clock size={18}/> Attendance</button>
       <button className={activeTab==='team'?'selected':''} onClick={()=>goTab('team')}><UserCog size={18}/> Team and roles</button>
-      <a href="/">View public website ↗</a>
       {onSwitchRole&&<button onClick={onSwitchRole}><Repeat2 size={18}/> Switch role</button>}
       <div className="nav-person"><strong>{greetingName||'MoveUp Team'}</strong><small>Clinic owner</small></div>
       <button className="admin-logout" onClick={onSignOut}><LogOut size={17}/> Sign out</button>

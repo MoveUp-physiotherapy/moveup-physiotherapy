@@ -41,7 +41,7 @@ Rules for the next engine:
 
 ## 2. Current state in one paragraph
 
-A live, branded public site accepts home-visit requests into Supabase. A private admin dashboard at `/#admin` lets the owner sign in, register patients (from website requests or directly), schedule and complete home visits, record payments and see patient balances, view a dashboard of key figures, print or export visit statements, and open prefilled WhatsApp messages in English, Hindi or Gujarati. Public Privacy Policy and Terms pages exist at `/#privacy` and `/#terms`. There is one user (the owner). Therapist logins, prepaid packages, automatic WhatsApp sending, and the custom domain are not done.
+The address opens the sign-in form directly; the public website and its booking form were removed on 25 December 2026 (the last version is in Git commit `4854696`). The private workspace lets the owner sign in, register patients (from website requests or directly), schedule and complete home visits, record payments and see patient balances, view a dashboard of key figures, print or export visit statements, and open prefilled WhatsApp messages in English, Hindi or Gujarati. Public Privacy Policy and Terms pages exist at `/#privacy` and `/#terms`. There is one user (the owner). Therapist logins, prepaid packages, automatic WhatsApp sending, and the custom domain are not done.
 
 ---
 
@@ -149,7 +149,7 @@ Navigation (sidebar): **Dashboard · Bookings · Appointments · Patients · Pay
 
 **WhatsApp:** "click-to-chat". It builds `https://wa.me/<number>?text=<message>` (10-digit numbers get `91` prepended). The owner edits the text and presses Send in WhatsApp. It is free, manual, and sends nothing automatically. Consent is **not stored on patients**. The only recorded consent is `booking_requests.whatsapp_consent`, so the modal reminds the owner to message only patients who agreed.
 
-**Public site:** hash routing only (`#admin`, `#privacy`, `#terms`; other hashes are page anchors). Booking form fields: name, phone, area, service (4 options), optional date, optional note, WhatsApp consent checkbox.
+**Addresses:** `#privacy` and `#terms` open the legal pages. Every other address, including the older `#admin`, opens the sign-in form or the signed-in person's screen. There is no public booking form; new people are added in Bookings.
 
 ---
 
@@ -203,7 +203,7 @@ src/lib/supabase.js        exports `supabase` and `isSupabaseConfigured` (env-dr
 src/moveup-logo.png
 ```
 
-**App.jsx routing:** `const [hash, setHash] = useState(window.location.hash)`; `#admin` → `<AdminDashboard/>`, `#privacy`/`#terms` → `<LegalPage kind=…/>`, otherwise the marketing page. There is no react-router.
+**App.jsx routing:** `const [hash, setHash] = useState(window.location.hash)`; `#privacy`/`#terms` → `<LegalPage kind=…/>`, otherwise `<Portal/>`. There is no react-router.
 
 **AdminDashboard.jsx structure (top to bottom):**
 1. Constants/helpers: `blankPatient`, `waTemplates` (en/hi/gu), `waText`, `waLink`, option lists, status/billing labels, `money`, `isCharged`, `periodRange`, date formatters.

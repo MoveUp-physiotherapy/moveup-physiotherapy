@@ -1,4 +1,4 @@
-// The one list of diagnoses and treatments, used by the admin app, the public booking form and worker.js.
+// The one list of diagnoses and treatments.
 // A treatment is listed under a diagnosis only when the linked source names it for that diagnosis (pages read on 24 Dec 2026).
 // Only names are used here. The text, videos and programmes on those sites belong to them.
 // Electrotherapy is left out for low back pain and sciatica (NICE NG59 advises against it), and manual therapy for
@@ -152,8 +152,8 @@ export const joinTreatments = names => names.join(', ')
 // Typed text can hold several treatments. The comma separates them, as in the stored text.
 export const parseTyped = text => text.split(',').map(name => name.trim().replace(/\s+/g, ' ')).filter(Boolean)
 
-// The public website groups the same names under MoveUp's four areas of care. The area titles are
-// also the values of older bookings and visits, so they must stay valid.
+// MoveUp's four areas of care, as the earlier public website listed them. Older bookings and visits hold these names
+// and area titles, so they must stay valid.
 export const treatmentAreas = [
   { id: 'msk', title: 'Musculoskeletal physiotherapy', group: 'Pain and joints', other: 'Other pain or joint problem',
     conditions: ['Low back pain', 'Sciatica (lumbar radiculopathy)', 'Neck pain', 'Cervical spondylosis', 'Frozen shoulder', 'Rotator cuff pain or tear', 'Tennis elbow', 'Hip osteoarthritis', 'Knee osteoarthritis', 'Plantar fasciitis (heel pain)'] },

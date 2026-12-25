@@ -1,5 +1,5 @@
 /* The look of the clinic app: colours, type, shapes and page layout. Loaded last.
-   Screen only. Printed papers keep their own styles. The public website is not touched. */
+   Screen only. Printed papers keep their own styles. */
 @import '@fontsource-variable/anek-latin/wdth.css';
 @import '@fontsource-variable/anek-gujarati/wght.css';
 @import '@fontsource-variable/anek-devanagari/wght.css';
