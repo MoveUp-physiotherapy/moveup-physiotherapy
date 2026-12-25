@@ -11,7 +11,7 @@ import TreatmentPicker from './TreatmentPicker'
 import BookingForm from './BookingForm'
 import BookingList from './BookingList'
 import WeekdayPicker, { WeekdaySummary } from './WeekdayPicker'
-import { isDue, leadIds, openBookings, problemText } from './lib/bookings'
+import { isDue, leadIds, openBookings, problemText, whatsappAgreed } from './lib/bookings'
 import TreatmentSheet from './TreatmentSheet'
 import ReasonDialog, { ruleMessage } from './ReasonDialog'
 import { useTableCards } from './lib/useTableCards'
@@ -22,7 +22,7 @@ import NotificationBell from './NotificationBell'
 import Analytics from './Analytics'
 import { matchesSearch } from './lib/search'
 import { phoneProblem, typePhone } from './lib/phone'
-import { langLabels, savedWaLang, saveWaLang, waLink, waTemplates, waText } from './lib/whatsapp'
+import { agreementText, langLabels, savedWaLang, saveWaLang, waLink, waTemplates, waText } from './lib/whatsapp'
 import { canTreat, visitTypeLabels, CLINIC_ADDRESS } from './lib/roles'
 import { joinTreatments, splitTreatments, suitsDiagnosis } from './lib/treatments'
 import SessionReport from './SessionReport'
@@ -228,11 +228,11 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     setNotice(text + repeatText)
     if (!appointment_id) return
     showVisit(appointment_id)
-    openMsg({ id: patient_id, full_name: form.patient_name.trim(), phone: form.phone }, 'firstVisit', { therapist_id: form.therapist_id, scheduled_start: start.toISOString(), scheduled_end: new Date(+start + Number(form.duration) * 60000).toISOString(), visit_type: form.visit_type, visit_address: form.visit_address, service_type: form.treatment, status: 'confirmed' })
+    if (form.whatsapp_consent) openMsg({ id: patient_id, full_name: form.patient_name.trim(), phone: form.phone }, 'firstVisit', { therapist_id: form.therapist_id, scheduled_start: start.toISOString(), scheduled_end: new Date(+start + Number(form.duration) * 60000).toISOString(), visit_type: form.visit_type, visit_address: form.visit_address, service_type: form.treatment, status: 'confirmed' })
   }
 
   function openEdit(pt) {
-    setPForm({ id: pt.id, full_name: pt.full_name || '', phone: pt.phone || '', address: pt.address || '', date_of_birth: pt.date_of_birth || '', referral_source: referralName(pt.referral_source), referral_source_other: pt.referral_source_other || '', referring_doctor: pt.referring_doctor || '', default_session_fee: pt.default_session_fee ?? '', assigned_therapist: pt.assigned_therapist || '' })
+    setPForm({ id: pt.id, full_name: pt.full_name || '', phone: pt.phone || '', address: pt.address || '', date_of_birth: pt.date_of_birth || '', referral_source: referralName(pt.referral_source), referral_source_other: pt.referral_source_other || '', referring_doctor: pt.referring_doctor || '', default_session_fee: pt.default_session_fee ?? '', assigned_therapist: pt.assigned_therapist || '', whatsapp_consent: whatsappAgreed(pt, cardByPatient.get(pt.id)) })
     setPError(''); setDupAck(false)
   }
   function openMsg(pt, kind = 'thanks', appointment = null) {
@@ -437,7 +437,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         full_name:name,phone,address:f.address.trim()||null,date_of_birth:f.date_of_birth||null,
         referral_source:f.referral_source||null,
         referral_source_other:f.referral_source==='Other'?f.referral_source_other.trim():null,
-        referring_doctor:f.referring_doctor.trim()||null,default_session_fee:fee,assigned_therapist:f.assigned_therapist||null
+        referring_doctor:f.referring_doctor.trim()||null,default_session_fee:fee,assigned_therapist:f.assigned_therapist||null,whatsapp_consent:f.whatsapp_consent
       }
       const {error}=await supabase.from('patients').update({...row,updated_at:new Date().toISOString()}).eq('id',f.id)
       if(error) throw error
@@ -1200,6 +1200,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <label>Fee for one session (₹)<input required={!clinicFee(clinic)} type="number" min="0" step="1" inputMode="numeric" value={pForm.default_session_fee} onChange={e=>setF('default_session_fee',e.target.value)} placeholder={clinicFee(clinic)?String(clinicFee(clinic)):''}/>{clinicFee(clinic)&&<small>Leave empty for the usual fee of {money(clinicFee(clinic))}.</small>}</label>
         <label>Date of birth (optional)<input type="date" max={todayStr()} value={pForm.date_of_birth} onChange={e=>setF('date_of_birth',e.target.value)}/></label>
         <label className="pf-wide">Assigned therapist (optional)<select value={pForm.assigned_therapist} onChange={e=>setF('assigned_therapist',e.target.value)}><option value="">Not assigned</option>{assignable.map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}{pForm.assigned_therapist&&!assignable.some(x=>x.id===pForm.assigned_therapist)&&<option value={pForm.assigned_therapist}>{staffById.get(pForm.assigned_therapist)?.full_name||'Earlier therapist'} (not active)</option>}</select></label>
+        <label className="pf-wide whatsapp-tick"><input type="checkbox" checked={pForm.whatsapp_consent} onChange={e=>setF('whatsapp_consent',e.target.checked)}/>Patient agrees to WhatsApp messages</label>
       </div>
       {pError&&<div className="admin-error"><AlertCircle size={16}/>{pError}</div>}
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={closeForm}>Cancel</button><button className="admin-primary" disabled={pBusy}>{pBusy?'Saving…':'Save patient'}</button></div>
@@ -1304,7 +1305,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <label>Language<select value={msg.lang} onChange={e=>setMsgField('lang',e.target.value)}>{Object.entries(langLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label className="pf-wide">Text (you can edit it)<textarea rows={10} value={msg.text} onChange={e=>setMsgField('text',e.target.value)}/></label>
       </div>
-      <p className="pf-sub">This opens WhatsApp with the text ready. You press Send. Only message patients who agreed to WhatsApp contact.</p>
+      <p className="pf-sub">This opens WhatsApp with the text ready. You press Send. {agreementText(whatsappAgreed(patientById.get(msg.pt.id),cardByPatient.get(msg.pt.id)))}</p>
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={()=>setMsg(null)}>Close</button><a className="admin-primary pf-link" href={waLink(msg.pt.phone,msg.text)} target="_blank" rel="noreferrer">Open WhatsApp</a></div>
     </div></div>}
   </div>

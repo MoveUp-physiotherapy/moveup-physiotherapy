@@ -6,7 +6,7 @@ import ProofSheet from './ProofSheet'
 import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
 import { supabase } from './lib/supabase'
-import { langLabels, savedWaLang, saveWaLang, waLink, waText } from './lib/whatsapp'
+import { agreementText, langLabels, savedWaLang, saveWaLang, waLink, waText } from './lib/whatsapp'
 import { loadVisits, minutesBetween } from './lib/attendance'
 import { problemText } from './lib/bookings'
 import { calendarPeriods, calendarRange, dayStart, fmtClock, fmtDay } from './lib/dates'
@@ -163,7 +163,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     {closing && <Sheet title={`${word.done}?`} intro={`${closing.patient_name} · ${fmtDay(closing.scheduled_start)}, ${fmtClock(closing.scheduled_start)}. The session is added to the patient’s record.`} onClose={() => setClosing(null)} onSubmit={complete} busy={saving} error={error} submitLabel="Yes, completed"/>}
 
     {message && <div className="pf-backdrop"><div className="pf-modal" role="dialog" aria-label="WhatsApp message">
-      <h2>Tell {message.visit.patient_name} on WhatsApp</h2><p className="pf-sub">WhatsApp opens with this message. You press Send there.</p>
+      <h2>Tell {message.visit.patient_name} on WhatsApp</h2><p className="pf-sub">WhatsApp opens with this message. You press Send there. {agreementText(message.visit.whatsapp_agreed)}</p>
       <div className="pf-grid"><label className="pf-wide">Language<select value={message.lang} onChange={e => setLang(e.target.value)}>{Object.entries(langLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label className="pf-wide">Message<textarea rows={8} value={message.text} onChange={e => setMessage(m => ({ ...m, text: e.target.value }))}/></label></div>
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={() => setMessage(null)}>Skip</button><a className="admin-primary pf-link" href={waLink(message.visit.phone, message.text)} target="_blank" rel="noreferrer" onClick={() => setMessage(null)}><MessageCircle size={17}/>&nbsp;Open WhatsApp</a></div>

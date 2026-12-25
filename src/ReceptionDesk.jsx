@@ -18,7 +18,7 @@ import { calendarPeriods, calendarRange, durationOptions, fmtClock, fmtDay, toDa
 const statusLabels = { requested: 'Requested', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const isOpen = visit => visit.status === 'requested' || visit.status === 'confirmed'
 const nothing = { clinic_session_fee: null, appointments: [], patients: [], therapists: [], bookings: [] }
-const patientFields = ['full_name', 'phone', 'address', 'date_of_birth', 'referral_source', 'referral_source_other', 'referring_doctor', 'default_session_fee']
+const patientFields = ['full_name', 'phone', 'address', 'date_of_birth', 'referral_source', 'referral_source_other', 'referring_doctor', 'default_session_fee', 'whatsapp_consent']
 
 export default function ReceptionDesk({ access, role, permissions, reloadAccess, onSignOut, onSwitchRole }) {
   const can = name => permissions.has(name)
@@ -204,6 +204,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
       {form.referral_source === 'Other' && <label className="pf-wide">Describe the source<input required value={form.referral_source_other} onChange={e => set('referral_source_other', e.target.value)}/></label>}
       <label>Fee for one session (₹)<input required={!data.clinic_session_fee} type="number" min="0" inputMode="numeric" value={form.default_session_fee} onChange={e => set('default_session_fee', e.target.value)} placeholder={data.clinic_session_fee ? String(data.clinic_session_fee) : ''}/>{data.clinic_session_fee && <small>Leave empty for the usual fee of {money(data.clinic_session_fee)}.</small>}</label>
       <label>Date of birth (optional)<input type="date" max={toDateInput(new Date())} value={form.date_of_birth} onChange={e => set('date_of_birth', e.target.value)}/></label>
+      <label className="pf-wide whatsapp-tick"><input type="checkbox" checked={form.whatsapp_consent} onChange={e => set('whatsapp_consent', e.target.checked)}/>Patient agrees to WhatsApp messages</label>
     </div></Sheet>}
 
     {form?.kind === 'close' && <Sheet title={form.status === 'cancelled' ? 'Cancel appointment' : 'Mark as no-show'} intro={`${form.visit.patient_name} · ${fmtDay(form.visit.scheduled_start)}, ${fmtClock(form.visit.scheduled_start)}`} onClose={() => setForm(null)} busy={saving} error={error}
