@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, LogOut, Menu, RefreshCw, Repeat2, X } from 'lucide-react'
 import { roleLabels } from './lib/roles'
+import LookSwitch from './LookSwitch'
 import { useTableCards } from './lib/useTableCards'
 import moveupLogo from './moveup-logo.png'
 import './admin-patients.css'
@@ -21,8 +22,10 @@ export default function DeskShell({ access, role, tabs, tab, onTab, title, notic
     <button type="button" className={open ? 'admin-sidebar-backdrop is-open' : 'admin-sidebar-backdrop'} aria-label="Close menu" aria-hidden={!open} tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}/>
     <aside id="desk-menu" className={open ? 'admin-sidebar is-open' : 'admin-sidebar'} aria-label="Menu">
       <img src={moveupLogo} alt="MoveUp Physiotherapy"/>
+      <span className="nav-group blue-only">{role === 'receptionist' ? 'Front desk' : 'My work'}</span>
       {tabs.map(({ key, label, Icon, count }) => <button key={key} type="button" className={tab === key ? 'selected' : ''} onClick={() => go(key)}><Icon size={18}/> {label}{count > 0 && <b className="is-waiting">{count}</b>}</button>)}
       {onSwitchRole && <button type="button" onClick={onSwitchRole}><Repeat2 size={18}/> Switch role</button>}
+      <LookSwitch/>
       <div className="nav-person"><strong>{access.name}</strong><small>{roleLabels[role]}</small></div>
       <button type="button" className="admin-logout" onClick={onSignOut}><LogOut size={17}/> Sign out</button>
     </aside>
