@@ -192,14 +192,14 @@ export const specialities = {
   }
 }
 
-const titles = [['s', 'S', 'Patient says', 'What the patient says'], ['o', 'O', 'You find', 'What you find'], ['a', 'A', 'Diagnosis', 'What it is'], ['p', 'P', 'Plan', 'The plan']]
+const titles = [['s', 'S', 'Patient says', 'What the patient says'], ['o', 'O', 'You find', 'Findings'], ['a', 'A', 'Diagnosis', 'Diagnosis'], ['p', 'P', 'Plan', 'Plan']]
 const outside = [
   { key: 'r', letter: '1', short: 'The report', title: 'The other report', fields: [
     { key: 'files', label: 'Photo or PDF of the report', type: 'files', need: 'Add a photo or PDF of the report. Without the report, do a full assessment.' },
     text('outside_by', 'Who assessed the patient', 'Name of the physiotherapist or clinic', { need: 'Write who did the earlier assessment.' }),
     { key: 'outside_date', label: 'Date of that assessment', type: 'date', past: true, need: 'Enter the date of the earlier assessment.' },
     long('outside_findings', 'Main findings of the report', '', { need: 'Write the main findings of the report.' })] },
-  { key: 'c', letter: '2', short: 'Your check', title: 'Your short check today', fields: [
+  { key: 'c', letter: '2', short: 'Your check', title: 'Short check', fields: [
     painNow, long('check_movement', 'Movement today', 'What moves well, what is limited or painful', { need: 'Write what you found when you checked the movement today.' }), ...warnings, assess[0]] }
 ]
 export const kindTitle = (kind, a = {}) => kind === 'outside' ? 'Assessed by another physiotherapist' : `${specialities[a.speciality]?.label || 'Full'} assessment`

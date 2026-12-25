@@ -671,7 +671,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   function openProfile(id) {
     const now = new Date()
     setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1))
-    setProfileId(id); setActiveTab('patients'); setSearch('')
+    setProfileId(id); setActiveTab('patients'); setSearch(''); window.scrollTo(0, 0)
   }
 
   async function togglePatientLeave(dateKey) {

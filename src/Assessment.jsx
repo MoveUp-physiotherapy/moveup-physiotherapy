@@ -263,15 +263,16 @@ export function AssessmentCard({ role, patientId, patientName, reloadKey, onChan
   const { data, error, reload } = useAssessments(role, patientId)
   const [open, setOpen] = useState(null)
   const seen = useRef(reloadKey)
+  const [wide] = useState(() => window.matchMedia('(min-width:761px)').matches) // on a phone the long record starts closed
   useEffect(() => { if (seen.current !== reloadKey) { seen.current = reloadKey; reload() } }, [reloadKey, reload])
   const draft = data?.items.some(x => !x.finished_at), any = data?.items.some(x => x.finished_at)
-  return <section className="as-card no-print" aria-label="Assessment">
+  return <section className={mustAssess(data?.state) ? 'as-card is-first no-print' : 'as-card no-print'} aria-label="Assessment">
     <header><div><h3>Assessment</h3>
       {data && !any && <p>{data.state === 'earlier' ? 'No assessment is saved. This patient was already under treatment, so nothing is blocked.' : draft ? 'Started, not finished. Treatment opens after it is finished.' : 'Not done yet. Treatment opens after the assessment.'}</p>}
       {any && draft && <p>A new assessment is started, not finished.</p>}</div>
       {data && <button type="button" className={any && !draft ? 'admin-mini' : 'admin-mini primary'} onClick={() => setOpen({ start: any ? 'new' : '' })}>{draft ? 'Continue assessment' : any ? 'New assessment' : 'Start assessment'}</button>}</header>
     {error && <div className="admin-error" role="alert"><AlertCircle size={16}/>{error}</div>}
-    {any && <AssessmentList data={data} onEdit={(item, part) => setOpen({ start: { item, part } })}/>}
+    {any && <details className="as-read" open={wide}><summary>Read the assessment</summary><AssessmentList data={data} onEdit={(item, part) => setOpen({ start: { item, part } })}/></details>}
     {open && <AssessmentSheet role={role} patientId={patientId} patientName={patientName} start={open.start} onClose={() => { setOpen(null); reload() }} onChanged={onChanged} onTreat={() => { setOpen(null); reload(); onTreat() }}/>}
   </section>
 }
