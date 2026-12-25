@@ -30,6 +30,8 @@
 .check-in-place span{flex:1}
 .check-in-place.is-ok{background:#e3f1ec;color:#17564a}
 .check-in-place.is-problem{background:#fdf3dc;color:#6b4a00}
+.proof-reason{display:block;margin:0 0 14px;color:#18322e;font-size:15px;font-weight:600}
+.proof-reason input{display:block;width:100%;min-height:50px;margin-top:7px;padding:10px 14px;border:1px solid #c5d1c9;border-radius:12px;background:#fff;color:inherit;font:inherit;font-size:16px;font-weight:400}
 .check-in-buttons{display:flex;gap:10px}
 .check-in-buttons :is(.admin-mini,.admin-primary){display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:1 1 0;width:auto;min-height:54px;margin:0;font-size:16px}
 .check-in-buttons .admin-primary{flex-grow:1.6}
