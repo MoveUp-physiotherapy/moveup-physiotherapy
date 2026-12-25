@@ -24,7 +24,16 @@ create function pg_temp.photo(p_visit text, p_file text default '01') returns te
 create function pg_temp.upload(p_visit text, p_file text default '01') returns void language sql as $$
   insert into storage.objects (bucket_id, name) values ('visit-check-ins', pg_temp.photo(p_visit, p_file)) $$;
 create function pg_temp.check_in(p_visit text, p_file text default '01', p_lat float8 default 23.0225, p_lng float8 default 72.5714) returns jsonb language sql as $$
-  select public.therapist_check_in(('00000000-0000-4000-8000-000000000' || p_visit)::uuid, pg_temp.photo(p_visit, p_file), p_lat, p_lng, 12, case when p_lat is null then 'denied' end) $$;
+  select public.therapist_check_in(('00000000-0000-4000-8000-000000000' || p_visit)::uuid, pg_temp.photo(p_visit, p_file), p_lat, p_lng, 12, case when p_lat is null then 'denied' end, case when p_lat is null then 'Location is blocked' end) $$;
+-- A Time In with a new photo and a place, for the person who is signed in.
+create sequence pg_temp.shots;
+grant all on sequence pg_temp.shots to authenticated;
+create function pg_temp.selfie() returns text language sql as $$
+  insert into storage.objects (bucket_id, name) values ('visit-check-ins', 'attendance/' || (current_setting('request.jwt.claims')::json->>'sub') || '/00000000-0000-4000-8000-' || lpad(nextval('pg_temp.shots')::text, 12, '0') || '.jpg');
+  select 'attendance/' || (current_setting('request.jwt.claims')::json->>'sub') || '/00000000-0000-4000-8000-' || lpad(currval('pg_temp.shots')::text, 12, '0') || '.jpg' $$;
+create function pg_temp.time_in(p_role text default 'clinical_therapist') returns jsonb language sql as $$
+  select public.attendance_time_in(p_role, pg_temp.selfie(), 23.03, 72.58, 10) $$;
+create function pg_temp.time_out() returns jsonb language sql as $$ select public.attendance_time_out(23.03, 72.58, 10) $$;
 
 -- Two clinics. 01 owner A, 02 reception, 03 clinic therapist, 04 visiting therapist, 05 both, 09 owner B.
 insert into auth.users (id, email, encrypted_password)
@@ -58,23 +67,24 @@ set local role authenticated;
 
 -- Attendance
 select pg_temp.act_as('03');
-select pg_temp.ok('time in opens a shift', public.attendance_time_in()->>'state' = 'open');
-select pg_temp.denied('no second time in', 'select public.attendance_time_in()', 'already pressed');
+select pg_temp.ok('time in opens a shift', pg_temp.time_in()->>'state' = 'open');
+select pg_temp.denied('no photo while timed in', 'select pg_temp.selfie()', 'row-level security');
+select pg_temp.denied('no time in without its photo', $q$select public.attendance_time_in('clinical_therapist', 'attendance/00000000-0000-4000-8000-000000000003/x.jpg')$q$, 'photo did not arrive');
 select pg_temp.denied('therapist cannot correct hours', $q$select public.save_attendance(null, '00000000-0000-4000-8000-000000000003', now() - interval '5 hour', now() - interval '4 hour', 'Wrong')$q$, 'owner');
 select pg_temp.denied('therapist cannot see the team', 'select public.team_activity(now(), now())', 'owner');
 reset role; update public.staff_attendance set time_in = now() - interval '3 hours'; set local role authenticated;
-select pg_temp.ok('time out closes it', public.attendance_time_out()->>'state' = 'closed');
+select pg_temp.ok('time out closes it', pg_temp.time_out()->>'state' = 'closed');
 select pg_temp.denied('no time out without time in', 'select public.attendance_time_out()', 'no open Time In');
 select pg_temp.ok('own history', jsonb_array_length(public.my_attendance(now() - interval '1 day', now() + interval '1 day')) = 1);
 select pg_temp.act_as('05');
 select pg_temp.ok('history shows only own shifts', jsonb_array_length(public.my_attendance(now() - interval '1 day', now() + interval '1 day')) = 0);
-select public.attendance_time_in();
+select pg_temp.time_in();
 reset role; update public.staff_attendance set time_in = now() - interval '20 hours' where time_out is null; set local role authenticated;
 select pg_temp.denied('a forgotten shift cannot be closed the next day', 'select public.attendance_time_out()', 'no open Time In');
-select pg_temp.ok('a new day can start after a forgotten time out', public.attendance_time_in()->>'state' = 'open');
+select pg_temp.ok('a new day can start after a forgotten time out', pg_temp.time_in()->>'state' = 'open');
 select pg_temp.ok('the forgotten shift is marked', (select count(*) from jsonb_array_elements(public.my_attendance(now() - interval '2 day', now() + interval '1 day')) s where s->>'state' = 'missed') = 1);
 select pg_temp.act_as('04');
-select pg_temp.denied('visiting therapist has no clinic attendance', 'select public.attendance_time_in()', 'access');
+select pg_temp.denied('visiting therapist has no clinic attendance', $q$select pg_temp.time_in('clinical_therapist')$q$, 'access');
 select pg_temp.act_as('02');
 select pg_temp.denied('reception has no clinic attendance', 'select public.attendance_time_in()', 'access');
 
@@ -87,7 +97,7 @@ select public.save_attendance(id, null, now() - interval '20 hour', now() - inte
 select pg_temp.ok('correction is saved', (select s->>'state' = 'closed' and (s->>'corrected')::boolean from missed, jsonb_array_elements(public.team_activity(now() - interval '2 day', now() + interval '1 day')->'attendance') s where (s->>'id')::uuid = missed.id));
 select pg_temp.ok('correction is in the audit log', (select reason = 'Forgot to press' from public.workspace_audit_log where action = 'attendance_corrected'));
 select pg_temp.denied('hours cannot overlap', $q$select public.save_attendance(null, '00000000-0000-4000-8000-000000000005', now() - interval '13 hour', now() - interval '11 hour', 'Extra')$q$, 'overlap');
-select pg_temp.denied('hours only for clinical therapists', $q$select public.save_attendance(null, '00000000-0000-4000-8000-000000000004', now() - interval '13 hour', now() - interval '11 hour', 'Extra')$q$, 'clinical therapist');
+select pg_temp.denied('hours only for therapists', $q$select public.save_attendance(null, '00000000-0000-4000-8000-000000000002', now() - interval '13 hour', now() - interval '11 hour', 'Extra')$q$, 'Choose a therapist');
 select pg_temp.act_as('09');
 select pg_temp.denied('another owner cannot correct', format($q$select public.save_attendance(%L, null, now() - interval '20 hour', now() - interval '12 hour', 'Other')$q$, id), 'not found') from missed;
 
@@ -127,7 +137,7 @@ create temp table seen as select v from jsonb_array_elements(public.team_activit
 select pg_temp.ok('owner sees home visits only', (select count(*) from seen) = 4);
 select pg_temp.ok('owner sees photo, place and both times', (select v->'check_in'->>'latitude' = '23.0225' and v->'check_in'->>'photo_path' = pg_temp.photo('201') and v->>'completed_at' is not null from seen where v->>'id' like '%201'));
 select pg_temp.ok('missing location is visible', (select not (v->'check_in'->>'gps_captured')::boolean and v->'check_in'->>'location_problem' = 'denied' and v->'check_in'->>'latitude' is null from seen where v->>'id' like '%205'));
-select pg_temp.ok('owner can open both photos', (select count(*) from storage.objects) = 2);
+select pg_temp.ok('owner can open both photos', (select count(*) from storage.objects where name not like 'attendance/%') = 2);
 select pg_temp.ok('owner was notified', (select count(*) from public.notifications where user_id = '00000000-0000-4000-8000-000000000001' and message like 'Rahul has reached Amit''s home.%') = 2);
 select pg_temp.ok('notification has no clinical detail', (select count(*) from public.notifications where message ilike '%Exercise%' or message like '%1111111%') = 0);
 select pg_temp.ok('no place in the audit log', (select count(*) from public.workspace_audit_log where to_jsonb(workspace_audit_log)::text like '%23.0225%') = 0);
@@ -172,7 +182,7 @@ insert into storage.objects (bucket_id, name, created_at) values ('visit-check-i
 update public.visit_check_ins set evidence_expires_at = now() - interval '2 days' where appointment_id = '00000000-0000-4000-8000-000000000201';
 set local role authenticated; select pg_temp.act_as('01');
 select pg_temp.ok('expired evidence is hidden before the clean-up runs', (select (v->'check_in'->>'expired')::boolean and v->'check_in'->>'latitude' is null and v->'check_in'->>'photo_path' is null
-  from jsonb_array_elements(public.team_activity(now() - interval '1 day', now() + interval '1 day')->'home_visits') v where v->>'id' like '%201') and (select count(*) from storage.objects) = 1);
+  from jsonb_array_elements(public.team_activity(now() - interval '1 day', now() + interval '1 day')->'home_visits') v where v->>'id' like '%201') and (select count(*) from storage.objects where name not like 'attendance/%') = 1);
 select pg_temp.ok('owner is warned when the clean-up is late', (public.team_activity(now(), now())->>'evidence_overdue')::int = 1);
 reset role;
 select pg_temp.ok('clean-up asks for the expired and the unfinished photo only', (select jsonb_agg(x order by x) from jsonb_array_elements(public.purge_visit_evidence()) x) = to_jsonb(array[pg_temp.photo('201'), pg_temp.photo('204', '07')]));

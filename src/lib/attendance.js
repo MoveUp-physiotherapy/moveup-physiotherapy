@@ -1,3 +1,5 @@
+import { supabase } from './supabase'
+
 const start = date => new Date(date.getFullYear(), date.getMonth(), date.getDate())
 export const periodLabels = { day: 'Day', week: 'Week', month: 'Month' }
 
@@ -28,3 +30,12 @@ export const shiftMinutes = shift => shift.state === 'closed' ? Math.round((new 
 export const totalMinutes = shifts => shifts.reduce((sum, shift) => sum + shiftMinutes(shift), 0)
 export const daysPresent = shifts => new Set(shifts.map(shift => start(new Date(shift.time_in)).getTime())).size
 export const hoursText = minutes => `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`
+
+// A therapist's visits. Home visits also carry the time of leaving.
+export async function loadVisits(role, period) {
+  const [visits, outs] = await Promise.all([supabase.rpc('therapist_visits', { p_role: role, ...period }),
+    role === 'visiting_therapist' ? supabase.rpc('my_check_outs', period) : { data: {}, error: null }])
+  const error = visits.error || outs.error
+  return error ? { data: null, error } : { data: visits.data.map(x => ({ ...x, checked_out_at: outs.data[x.id] || null })), error: null }
+}
+export const minutesBetween = (from, to) => Math.max(0, Math.round((new Date(to) - new Date(from)) / 60000))
