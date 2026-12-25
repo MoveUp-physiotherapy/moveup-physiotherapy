@@ -5,7 +5,7 @@ import TimeClock from './TimeClock'
 import { supabase } from './lib/supabase'
 import { fmtClock, fmtDay } from './lib/dates'
 import { useTableCards } from './lib/useTableCards'
-import { daysPresent, hoursText, periodRange, shiftMinutes, totalMinutes } from './lib/attendance'
+import { daysPresent, hoursText, loadVisits, minutesBetween, periodRange, shiftMinutes, totalMinutes } from './lib/attendance'
 
 const gpsText = captured => captured != null && <small className={captured ? '' : 'due'}>{captured ? 'Location saved' : 'No location'}</small>
 
@@ -22,7 +22,7 @@ export default function MyAttendance({ userId, role, canClock, reloadKey }) {
   const load = useCallback(async () => {
     const [from, to] = periodRange(kind, date), period = { p_from: from.toISOString(), p_to: to.toISOString() }
     const none = { data: [], error: null }
-    const [hours, own] = await Promise.all([canClock ? supabase.rpc('my_attendance', period) : none, home ? supabase.rpc('therapist_visits', { p_role: role, ...period }) : none])
+    const [hours, own] = await Promise.all([canClock ? supabase.rpc('my_attendance', period) : none, home ? loadVisits(role, period) : none])
     const failed = hours.error || own.error
     setError(failed ? `Could not load your attendance: ${failed.message}` : '')
     if (failed) return
@@ -43,10 +43,10 @@ export default function MyAttendance({ userId, role, canClock, reloadKey }) {
         {shifts.length ? <ShiftTable shifts={shifts}/> : <div className="desk-empty">No working hours in this period.</div>}</>}
       {home && <><h2 className="rep-h">Home check-ins</h2>
         <p className="desk-count"><strong>{visits.filter(x => x.checked_in_at).length} of {visits.length}</strong> home visits checked in</p>
-        {visits.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Visit</th><th>Patient</th><th>Checked in</th><th>Visit status</th></tr></thead><tbody>
+        {visits.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Visit</th><th>Patient</th><th>Checked in</th><th>Checked out</th></tr></thead><tbody>
           {visits.map(x => <tr key={x.id}><td><strong>{fmtDay(x.scheduled_start)}</strong><small>Planned {fmtClock(x.scheduled_start)}</small></td><td>{x.patient_name}</td>
             <td>{x.checked_in_at ? <>{fmtClock(x.checked_in_at)}{gpsText(x.gps_captured)}</> : <span className="admin-status s-new">Not checked in</span>}</td>
-            <td>{x.status === 'completed' ? 'Completed' : 'Open'}</td></tr>)}</tbody></table></div> : <div className="desk-empty">No home visits in this period.</div>}</>}
+            <td>{x.checked_in_at && x.checked_out_at ? <>{fmtClock(x.checked_out_at)}<small>{minutesBetween(x.checked_in_at, x.checked_out_at)} min there</small></> : '—'}</td></tr>)}</tbody></table></div> : <div className="desk-empty">No home visits in this period.</div>}</>}
     </>}
   </>
 }

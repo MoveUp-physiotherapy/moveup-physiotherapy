@@ -6,7 +6,7 @@ import { ShiftTable } from './MyAttendance'
 import { supabase } from './lib/supabase'
 import { fmtClock, fmtDay, toDateInput, toTimeInput } from './lib/dates'
 import { useTableCards } from './lib/useTableCards'
-import { daysPresent, hoursText, periodRange, totalMinutes } from './lib/attendance'
+import { daysPresent, hoursText, minutesBetween, periodRange, totalMinutes } from './lib/attendance'
 
 const statusText = { requested: 'Planned', confirmed: 'Planned', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const problemText = { denied: 'the therapist’s phone had location blocked', timeout: 'the phone did not find it in time', unavailable: 'the phone could not find it', unsupported: 'the browser could not give it' }
@@ -73,9 +73,10 @@ export default function TeamActivity({ view, onView, date, onDate, reloadKey }) 
       <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Therapist</th><th>Visits</th><th>Checked in</th><th>Completed</th><th>Still open</th></tr></thead><tbody>
         {therapists.map(x => <tr key={x.id || 'none'}><td><strong>{x.name}</strong></td><td>{x.planned}</td><td>{x.checked}</td><td>{x.done}</td><td>{x.pending}</td></tr>)}</tbody></table></div>
       <h2 className="rep-h">Visits</h2>
-      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Planned</th><th>Patient</th><th>Therapist</th><th>Checked in</th><th>Completed</th><th>Action</th></tr></thead><tbody>
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Planned</th><th>Patient</th><th>Therapist</th><th>Checked in</th><th>Checked out</th><th>Completed</th><th>Action</th></tr></thead><tbody>
         {visits.map(x => <tr key={x.id}><td>{fmtClock(x.scheduled_start)}<small>{fmtDay(x.scheduled_start)}</small></td><td><strong>{x.patient_name}</strong></td><td>{x.therapist_name || '—'}</td>
           <td>{x.check_in ? <>{fmtClock(x.check_in.checked_in_at)}<small className={x.check_in.gps_captured && !x.check_in.far_from_home ? '' : 'due'}>{x.check_in.far_from_home ? `${distance(x.check_in.metres_from_home)} from the saved home` : x.check_in.gps_captured ? 'Location saved' : 'No location'}</small></> : x.status === 'completed' ? <span className="admin-status s-new">No check-in</span> : '—'}</td>
+          <td>{x.check_in?.check_out ? <>{fmtClock(x.check_in.check_out.marked_at)}<small>{minutesBetween(x.check_in.checked_in_at, x.check_in.check_out.marked_at)} min there</small></> : '—'}</td>
           <td>{x.completed_at && x.status === 'completed' ? <>{fmtClock(x.completed_at)}<small>{fmtDay(x.completed_at)}</small></> : <span className={`admin-status ${x.status}`}>{statusText[x.status]}</span>}</td>
           <td>{x.check_in && <button type="button" className="admin-mini" onClick={() => setShown(x)}>View check-in</button>}</td></tr>)}</tbody></table></div>
     </> : <div className="desk-empty">No home visits in this period.</div>}
@@ -142,7 +143,8 @@ function CheckInView({ visit, onClose, onSaveHome }) {
   const compared = c.metres_from_home != null
   return <ViewSheet title={`Check-in at ${visit.patient_name}’s home`} onClose={onClose} intro={`${c.therapist_name}, ${fmtDay(c.checked_in_at)} at ${fmtClock(c.checked_in_at)}. Planned for ${fmtClock(visit.scheduled_start)}.`}>
     {c.expired ? <Expired/> : <><PrivatePhoto path={c.photo_path} alt={`Photo taken by ${c.therapist_name} at check-in`}/>
-      <Place mark={c}/>
+      <Place mark={c} label={c.check_out && 'Check-in'}/>
+      {c.check_out && <Place mark={c.check_out} label={`Check-out at ${fmtClock(c.check_out.marked_at)}`}/>}
       {c.gps_captured && <div className={`check-in-place ${c.far_from_home ? 'is-problem' : compared ? 'is-ok' : ''}`}><span>{c.far_from_home ? `About ${distance(c.metres_from_home)} from the saved home. Ask the therapist, or save this place if the saved one is wrong.`
         : compared ? 'This matches the saved home.' : 'No home is saved for this address yet. If the map shows the right place, save it. Later check-ins are then compared with it.'}</span>
         {(c.far_from_home || !compared) && <button type="button" className="admin-mini" disabled={busy} onClick={saveHome}><House size={16}/> {busy ? 'Saving…' : 'Save as home'}</button>}</div>}

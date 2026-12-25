@@ -4,6 +4,7 @@
 --   * Time In takes a live photo and the location. Time Out takes the location only.
 --   * Both therapist roles can record attendance. The owner can switch it off for either role.
 --   * The location is read only at the press. Nobody is followed during the day.
+--   * The therapist can check out when leaving a home: time and location, no photo. The owner sees the time spent there.
 --   * If the phone gives no location, a typed reason is needed. The owner sees the reason.
 --   * The owner can save the place of one check-in as the patient's home. Check-ins far from it get a mark, but are
 --     never blocked. No address is sent to a map service.
@@ -22,6 +23,18 @@ alter table public.staff_attendance add column role text not null default 'clini
 
 alter table public.visit_check_ins add column location_reason text
   constraint visit_check_ins_location_reason_check check (length(location_reason) between 3 and 200);
+
+-- Leaving the patient's home. The place is evidence and goes away together with the check-in photo.
+alter table public.visit_check_ins
+  add column checked_out_at timestamptz,
+  add column out_gps_captured boolean,
+  add column out_location_problem text check (out_location_problem in ('denied', 'unavailable', 'timeout', 'unsupported')),
+  add column out_location_reason text check (length(out_location_reason) between 3 and 200),
+  add column out_latitude double precision check (out_latitude between -90 and 90),
+  add column out_longitude double precision check (out_longitude between -180 and 180),
+  add column out_accuracy_m double precision check (out_accuracy_m >= 0),
+  add constraint visit_check_ins_out_check check ((checked_out_at is null) = (out_gps_captured is null) and checked_out_at >= checked_in_at),
+  add constraint visit_check_ins_out_location_check check ((out_latitude is null) = (out_longitude is null) and (out_latitude is null or out_gps_captured));
 
 -- Photo and place of a Time In or Time Out. Hours that the owner enters by hand have none.
 create table public.attendance_marks (
@@ -94,7 +107,7 @@ returns double precision language sql immutable set search_path = '' as $$
 $$;
 
 -- A check-in farther than this from the saved home gets a mark, after the phone's own error is taken off.
-create function app_private.far_from_home_metres() returns double precision language sql immutable set search_path = '' as $$ select 300::double precision $$;
+create function app_private.far_from_home_metres() returns double precision language sql immutable set search_path = '' as $$ select 200::double precision $$;
 
 -- Metres from the saved home. Empty when there is no saved home for this address or no place left to compare.
 create function app_private.metres_from_home(p_check public.visit_check_ins)
@@ -351,6 +364,44 @@ begin
 end;
 $$;
 
+-- Leaving the home. It does not complete the visit, and a visit can be completed without it.
+create function app_private.therapist_check_out(p_appointment_id uuid, p_latitude double precision, p_longitude double precision,
+  p_accuracy double precision, p_location_problem text, p_location_reason text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_workspace uuid := app_private.require_role('visiting_therapist');
+  v_check public.visit_check_ins%rowtype;
+  v_gps boolean := p_latitude is not null and p_longitude is not null;
+begin
+  select * into v_check from public.visit_check_ins c
+  where c.appointment_id = p_appointment_id and c.workspace_id = v_workspace and c.therapist_id = auth.uid()
+  order by c.checked_in_at desc limit 1 for update;
+  if not found then raise exception 'Check in at this visit first.' using errcode = '22023'; end if;
+  if v_check.checked_out_at is not null then raise exception 'You have already checked out of this visit.' using errcode = '22023'; end if;
+  if v_check.checked_in_at < now() - app_private.longest_shift() then raise exception 'It is too late to check out of this visit.' using errcode = '22023'; end if;
+  update public.visit_check_ins set checked_out_at = now(), out_gps_captured = v_gps,
+    out_latitude = case when v_gps then p_latitude end, out_longitude = case when v_gps then p_longitude end, out_accuracy_m = case when v_gps then p_accuracy end,
+    out_location_problem = case when not v_gps then coalesce(p_location_problem, 'unavailable') end,
+    out_location_reason = app_private.location_reason(v_gps, p_location_reason)
+  where id = v_check.id returning * into v_check;
+  perform app_private.log_staff_action(v_workspace, auth.uid(), 'visit_check_in', v_check.id, 'visit_checked_out',
+    jsonb_build_object('appointment_id', p_appointment_id, 'gps_captured', v_gps));
+  return jsonb_build_object('checked_out_at', v_check.checked_out_at, 'gps_captured', v_gps);
+end;
+$$;
+
+-- The therapist's own check-outs in a period, as { visit id: time }.
+create function app_private.my_check_outs(p_from timestamptz, p_to timestamptz)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_workspace uuid := app_private.require_role('visiting_therapist');
+begin
+  return (select coalesce(jsonb_object_agg(c.appointment_id, c.checked_out_at order by c.checked_in_at), '{}')
+    from public.visit_check_ins c join public.appointments a on a.id = c.appointment_id
+    where c.workspace_id = v_workspace and c.therapist_id = auth.uid() and c.checked_out_at is not null
+      and a.scheduled_start >= p_from and a.scheduled_start < p_to);
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Owner
 -- ---------------------------------------------------------------------------
@@ -396,6 +447,11 @@ begin
           'accuracy_m', case when c.evidence_expires_at > now() then c.accuracy_m end,
           -- Distance from the saved home. It disappears together with the place it was measured from.
           'metres_from_home', case when c.evidence_expires_at > now() then round(app_private.metres_from_home(c)) end,
+          'check_out', case when c.checked_out_at is not null then jsonb_build_object('marked_at', c.checked_out_at, 'gps_captured', c.out_gps_captured,
+            'location_problem', c.out_location_problem, 'location_reason', c.out_location_reason,
+            'latitude', case when c.evidence_expires_at > now() then c.out_latitude end,
+            'longitude', case when c.evidence_expires_at > now() then c.out_longitude end,
+            'accuracy_m', case when c.evidence_expires_at > now() then c.out_accuracy_m end) end,
           'far_from_home', c.evidence_expires_at > now() and app_private.is_far_from_home(c)) end
       ) order by a.scheduled_start), '[]')
       from public.appointments a
@@ -463,8 +519,8 @@ $$;
 create or replace function public.purge_visit_evidence()
 returns jsonb language plpgsql security definer set search_path = '' as $$
 begin
-  update public.visit_check_ins set latitude = null, longitude = null, accuracy_m = null
-  where evidence_expires_at <= now() and latitude is not null;
+  update public.visit_check_ins set latitude = null, longitude = null, accuracy_m = null, out_latitude = null, out_longitude = null, out_accuracy_m = null
+  where evidence_expires_at <= now() and (latitude is not null or out_latitude is not null);
   update public.attendance_marks set latitude = null, longitude = null, accuracy_m = null
   where evidence_expires_at <= now() and latitude is not null;
   with done as (
@@ -509,6 +565,12 @@ create function public.therapist_check_in(p_appointment_id uuid, p_photo_path te
   p_longitude double precision default null, p_accuracy double precision default null, p_location_problem text default null, p_location_reason text default null)
   returns jsonb language sql set search_path = '' as $$
   select app_private.therapist_check_in(p_appointment_id, p_photo_path, p_latitude, p_longitude, p_accuracy, p_location_problem, p_location_reason) $$;
+create function public.therapist_check_out(p_appointment_id uuid, p_latitude double precision default null, p_longitude double precision default null,
+  p_accuracy double precision default null, p_location_problem text default null, p_location_reason text default null)
+  returns jsonb language sql set search_path = '' as $$
+  select app_private.therapist_check_out(p_appointment_id, p_latitude, p_longitude, p_accuracy, p_location_problem, p_location_reason) $$;
+create function public.my_check_outs(p_from timestamptz, p_to timestamptz) returns jsonb language sql stable set search_path = '' as $$
+  select app_private.my_check_outs(p_from, p_to) $$;
 create function public.save_patient_home(p_check_in_id uuid) returns void language sql set search_path = '' as $$
   select app_private.save_patient_home(p_check_in_id) $$;
 
@@ -520,10 +582,12 @@ begin
     select p.oid::regprocedure as sig, p.proname from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'app_private') and p.proname in (
       'location_reason', 'metres_between', 'far_from_home_metres', 'metres_from_home', 'is_far_from_home', 'save_patient_home', 'require_attendance',
-      'can_add_attendance_photo', 'add_attendance_mark', 'attendance_marks_json', 'attendance_time_in', 'attendance_time_out', 'therapist_check_in')
+      'can_add_attendance_photo', 'add_attendance_mark', 'attendance_marks_json', 'attendance_time_in', 'attendance_time_out', 'therapist_check_in',
+      'therapist_check_out', 'my_check_outs')
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f.sig);
-    if f.proname in ('save_patient_home', 'can_add_attendance_photo', 'attendance_time_in', 'attendance_time_out', 'therapist_check_in') then
+    if f.proname in ('save_patient_home', 'can_add_attendance_photo', 'attendance_time_in', 'attendance_time_out', 'therapist_check_in',
+        'therapist_check_out', 'my_check_outs') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
   end loop;

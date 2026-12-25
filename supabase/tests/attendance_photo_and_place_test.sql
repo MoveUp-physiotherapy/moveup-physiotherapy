@@ -105,18 +105,32 @@ select pg_temp.act_as('04');
 select pg_temp.upload('201');
 select pg_temp.ok('first check-in', (pg_temp.check_in('201')->>'gps_captured')::boolean);
 select pg_temp.denied('therapist cannot save the home', $q$select public.save_patient_home('00000000-0000-4000-8000-000000000201')$q$, 'owner');
+select pg_temp.denied('no check-out before a check-in', $q$select public.therapist_check_out('00000000-0000-4000-8000-000000000205', 23, 72, 5)$q$, 'Check in at');
 select pg_temp.upload('205'); select pg_temp.check_in('205', '01', null, null);
+select pg_temp.denied('check-out without a location needs a reason', $q$select public.therapist_check_out('00000000-0000-4000-8000-000000000201')$q$, 'why the location');
+select pg_temp.ok('check-out saves the place', (public.therapist_check_out('00000000-0000-4000-8000-000000000201', 23.0226, 72.5714, 8)->>'gps_captured')::boolean);
+select pg_temp.denied('no second check-out', $q$select public.therapist_check_out('00000000-0000-4000-8000-000000000201', 23, 72, 5)$q$, 'already checked out');
+select pg_temp.ok('therapist sees the own check-out', (select count(*) = 1 from jsonb_object_keys(public.my_check_outs(now() - interval '1 day', now() + interval '1 day'))));
+select pg_temp.ok('check-out does not complete the visit', (select v->>'status' = 'confirmed' from jsonb_array_elements(public.therapist_visits('visiting_therapist', now() - interval '1 day', now() + interval '1 day')) v where v->>'id' like '%201'));
+select pg_temp.ok('a completed visit can still be checked out', public.therapist_complete_visit('visiting_therapist', '00000000-0000-4000-8000-000000000205') is not null
+  and not (public.therapist_check_out('00000000-0000-4000-8000-000000000205', null, null, null, 'timeout', 'In the lift')->>'gps_captured')::boolean);
+select pg_temp.act_as('05');
+select pg_temp.denied('no check-out of another person''s visit', $q$select public.therapist_check_out('00000000-0000-4000-8000-000000000201', 23, 72, 5)$q$, 'Check in at');
+select pg_temp.ok('no check-outs of another person', public.my_check_outs(now() - interval '1 day', now() + interval '1 day') = '{}');
+select pg_temp.act_as('03');
+select pg_temp.denied('clinic therapist has no check-out', $q$select public.therapist_check_out('00000000-0000-4000-8000-000000000201', 23, 72, 5)$q$, 'access');
 
 select pg_temp.act_as('01');
 create function pg_temp.seen(p_visit text) returns jsonb language sql as $$
   select v->'check_in' from jsonb_array_elements(public.team_activity(now() - interval '1 day', now() + interval '1 day')->'home_visits') v where v->>'id' like '%' || p_visit $$;
 select pg_temp.ok('no mark before a home is saved', pg_temp.seen('201')->>'metres_from_home' is null and not (pg_temp.seen('201')->>'far_from_home')::boolean);
+select pg_temp.ok('owner sees both check-outs', pg_temp.seen('201')->'check_out'->>'latitude' = '23.0226' and pg_temp.seen('205')->'check_out'->>'location_reason' = 'In the lift');
 select pg_temp.ok('owner reads the reason', pg_temp.seen('205')->>'location_reason' = 'Location is blocked');
 select pg_temp.ok('the reason is in the message', (select count(*) from public.notifications where message like '%No location. Reason: Location is blocked') = 1);
 select pg_temp.denied('a check-in without a place cannot be the home', format('select public.save_patient_home(%L)', pg_temp.seen('205')->>'id'), 'no location');
 select public.save_patient_home((pg_temp.seen('201')->>'id')::uuid);
 select pg_temp.ok('distance from the home is zero there', (pg_temp.seen('201')->>'metres_from_home')::float = 0);
-select pg_temp.ok('no place in the audit log', (select count(*) from public.workspace_audit_log where to_jsonb(workspace_audit_log)::text ~ '23\.0225|23\.03') = 0);
+select pg_temp.ok('no place in the audit log', (select count(*) from public.workspace_audit_log where to_jsonb(workspace_audit_log)::text ~ '23\.022|23\.03') = 0);
 create temp table first_check as select (pg_temp.seen('201')->>'id') as id;
 select pg_temp.act_as('09');
 select pg_temp.denied('another owner cannot save the home', format('select public.save_patient_home(%L)', id), 'not found') from first_check;
@@ -128,10 +142,10 @@ select pg_temp.act_as('01');
 select pg_temp.ok('the far check-in is marked with its distance', (pg_temp.seen('210')->>'far_from_home')::boolean and (pg_temp.seen('210')->>'metres_from_home')::float between 2200 and 2250);
 select pg_temp.ok('the owner gets the words in the message', (select count(*) from public.notifications where message like '%far from the saved home.') = 1);
 select pg_temp.ok('another address is not compared', pg_temp.seen('211')->>'metres_from_home' is null and not (pg_temp.seen('211')->>'far_from_home')::boolean);
-reset role; update public.visit_check_ins set latitude = 23.0245, accuracy_m = 10 where appointment_id = '00000000-0000-4000-8000-000000000210'; set local role authenticated;
-select pg_temp.ok('about 220 m is not far', not (pg_temp.seen('210')->>'far_from_home')::boolean);
-reset role; update public.visit_check_ins set latitude = 23.0265, accuracy_m = 200 where appointment_id = '00000000-0000-4000-8000-000000000210'; set local role authenticated;
-select pg_temp.ok('the phone''s own error is taken off', not (pg_temp.seen('210')->>'far_from_home')::boolean and (pg_temp.seen('210')->>'metres_from_home')::float > 400);
+reset role; update public.visit_check_ins set latitude = 23.0240, accuracy_m = 10 where appointment_id = '00000000-0000-4000-8000-000000000210'; set local role authenticated;
+select pg_temp.ok('about 170 m is not far', not (pg_temp.seen('210')->>'far_from_home')::boolean);
+reset role; update public.visit_check_ins set latitude = 23.0245, accuracy_m = 50 where appointment_id = '00000000-0000-4000-8000-000000000210'; set local role authenticated;
+select pg_temp.ok('the phone''s own error is taken off', not (pg_temp.seen('210')->>'far_from_home')::boolean and (pg_temp.seen('210')->>'metres_from_home')::float > 200);
 
 -- Owner's attendance list
 create temp table shifts as select s from jsonb_array_elements(public.team_activity(now() - interval '1 day', now() + interval '1 day')->'attendance') s;
@@ -177,13 +191,17 @@ select pg_temp.ok('owner is warned when the clean-up is late', (public.team_acti
 reset role;
 select pg_temp.ok('clean-up asks for the expired and the unfinished photo only', (select jsonb_agg(x order by x) from jsonb_array_elements(public.purge_visit_evidence()) x)
   = (select jsonb_agg(p order by p) from (select path from shot union select 'attendance/00000000-0000-4000-8000-000000000004/00000000-0000-4000-8000-000000000777.jpg') x(p)));
+update public.visit_check_ins set evidence_expires_at = now() where appointment_id = '00000000-0000-4000-8000-000000000201';
+select public.purge_visit_evidence();
+select pg_temp.ok('both places of a visit are deleted, both times stay', (select latitude is null and out_latitude is null and out_accuracy_m is null and checked_out_at is not null from public.visit_check_ins where appointment_id = '00000000-0000-4000-8000-000000000201'));
+delete from storage.objects where name = pg_temp.photo('201');
 select pg_temp.ok('the place is deleted at once', (select count(*) from public.attendance_marks where evidence_expires_at <= now() and latitude is not null) = 0);
 delete from storage.objects o using shot where o.name = shot.path or o.name like '%777.jpg';
 select pg_temp.ok('nothing is left to delete', public.purge_visit_evidence() = '[]');
 select pg_temp.ok('both deletions are confirmed and logged', (select count(*) from public.workspace_audit_log where action = 'attendance_evidence_deleted') = 2);
 select pg_temp.ok('the hours stay', (select count(*) from public.staff_attendance where user_id = '00000000-0000-4000-8000-000000000004') = 2);
 select pg_temp.ok('the saved home stays with the patient', (select count(*) from public.patient_home_points) = 1);
-delete from public.appointments where patient_id = '00000000-0000-4000-8000-000000000101'; delete from public.patients where id = '00000000-0000-4000-8000-000000000101';
+delete from public.session_records where patient_id = '00000000-0000-4000-8000-000000000101'; delete from public.appointments where patient_id = '00000000-0000-4000-8000-000000000101'; delete from public.patients where id = '00000000-0000-4000-8000-000000000101';
 select pg_temp.ok('and goes away with the patient', (select count(*) from public.patient_home_points) = 0);
 
 -- Signed-out visitors
@@ -192,6 +210,7 @@ select set_config('request.jwt.claims', '', true);
 do $$ begin
   begin perform public.attendance_time_in(); raise exception 'FAILED: anon can time in'; exception when insufficient_privilege then null; end;
   begin perform public.attendance_time_out(); raise exception 'FAILED: anon can time out'; exception when insufficient_privilege then null; end;
+  begin perform public.therapist_check_out(null); raise exception 'FAILED: anon can check out'; exception when insufficient_privilege then null; end;
   begin perform public.save_patient_home(null); raise exception 'FAILED: anon can save a home'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
