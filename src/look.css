@@ -244,6 +244,7 @@
 .admin-app .patient-calendar-day{border-color:var(--line);color:var(--ink);font-size:15.5px}
 .admin-app :is(.patient-calendar-day.visit,.visit-dot){border-color:transparent;background:var(--done-bg);color:var(--done);font-weight:680}
 .admin-app :is(.patient-calendar-day.leave,.leave-dot){border-color:transparent;background:var(--stop-bg);color:var(--stop)}
+.admin-app :is(.patient-calendar-day.unclosed,.unclosed-dot){border-color:transparent;background:var(--wait-bg);color:var(--wait)}
 .admin-app .patient-calendar-day.today{box-shadow:0 0 0 3px var(--now)}
 .admin-app .patient-calendar-day small{background:var(--act);font-size:12px;min-width:18px;height:18px}
 

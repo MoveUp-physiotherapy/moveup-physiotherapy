@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, ChevronLeft, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, BarChart3, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Pencil, Printer, Download, UserCog, Repeat2, Clock } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
@@ -177,8 +177,11 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const [assessing, setAssessing] = useState(null) // { id, name } when a visit cannot be completed before the assessment
   const [stops, setStops] = useState({}) // the patients who stopped treatment, by id
   const [stopping, setStopping] = useState(null) // { patient, stop } while the stop or restart window is open
-  const loadData = useCallback(async () => {
-        setDataBusy(true); setNotice('')
+  const loadedAt = useRef(0)
+  // quiet: a reload that nobody asked for. It keeps the message on the screen, and changes nothing if a part does not load.
+  const loadData = useCallback(async (quiet = false) => {
+    loadedAt.current = Date.now()
+    setDataBusy(true); if (!quiet) setNotice('')
     try {
       const [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx] = await Promise.all([
         fetchAll(() => supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).order('id')),
@@ -195,6 +198,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         supabase.rpc('assessment_states', { p_role: 'owner' }),
         supabase.rpc('stopped_patients', { p_role: 'owner' })
       ])
+      if (quiet && [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx].some(x => x.error)) return
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
       const problems = []
@@ -212,11 +216,47 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       if (sx.error) problems.push(`stopped treatments (${sx.error.message})`); else setStops(sx.data || {})
       if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
     } catch (error) {
-      setNotice(error.message || 'Could not load dashboard data.')
+      if (!quiet) setNotice(error.message || 'Could not load dashboard data.')
     } finally { setDataBusy(false) }
   }, [])
 
   useEffect(() => { loadData() }, [loadData])
+  // Reception and therapists change visits too, so coming back to this page after a minute shows their changes.
+  useEffect(() => {
+    const check = () => { if (document.visibilityState === 'visible' && Date.now() - loadedAt.current > 60000) loadData(true) }
+    document.addEventListener('visibilitychange', check); window.addEventListener('focus', check)
+    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check) }
+  }, [loadData])
+
+  // While a patient page is open, look every 5 seconds for visits that reception or a therapist cancelled or completed.
+  const latest = useRef({})
+  latest.current = { appts, sessions }
+  useEffect(() => {
+    if (!profileId) return
+    let stopped = false, waiting = false
+    const check = async () => {
+      if (waiting || document.visibilityState !== 'visible') return
+      waiting = true
+      const before = latest.current
+      try {
+        const [ap, se] = await Promise.all([
+          fetchAll(() => supabase.from('appointments').select('*').eq('patient_id', profileId).order('scheduled_start', { ascending: true }).order('id')),
+          fetchAll(() => supabase.from('session_records').select('id, appointment_id, patient_id, therapist_id, session_date, session_charge, billing_status').eq('patient_id', profileId).order('id'))
+        ])
+        if (stopped || ap.error || se.error) return
+        // Rows changed on this screen while the answer was on its way are newer, so they stay until the next look.
+        const merge = (old, rows) => current => {
+          if (current !== old) return current
+          const byId = list => JSON.stringify([...list].sort((a, b) => a.id < b.id ? -1 : 1))
+          return byId(current.filter(x => x.patient_id === profileId)) === byId(rows) ? current : [...current.filter(x => x.patient_id !== profileId), ...rows]
+        }
+        setAppts(merge(before.appts, ap.data)); setSessions(merge(before.sessions, se.data))
+      } catch { /* No connection for a moment. The next look tries again. */ } finally { waiting = false }
+    }
+    check()
+    const timer = setInterval(check, 5000)
+    return () => { stopped = true; clearInterval(timer) }
+  }, [profileId])
 
   // A new person always starts here. slot keeps the time that was pressed on the day board.
   function openBooking(row = null, start = '', slot) { setAForm(null); goTab('requests'); setBooking({ row, start, slot }) }
@@ -650,8 +690,13 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     patientSessions.forEach(x => { const key = toDateInput(new Date(x.session_date)); visitsByDate.set(key, (visitsByDate.get(key) || 0) + 1) })
     const completedDates = new Set(visitsByDate.keys())
     const monthPrefix = `${year}-${pad(month + 1)}`
-    const patientLeaveRows = leaveDays.filter(x => x.patient_id === profileId && String(x.leave_date).slice(0, 7) === monthPrefix && !completedDates.has(String(x.leave_date).slice(0, 10)))
-    const leaveDates = new Set(patientLeaveRows.map(x => String(x.leave_date).slice(0, 10)))
+    const leaveDates = new Set(leaveDays.filter(x => x.patient_id === profileId && String(x.leave_date).slice(0, 7) === monthPrefix).map(x => String(x.leave_date).slice(0, 10)))
+    const apptsByDate = new Map()
+    appts.forEach(a => {
+      if (a.patient_id !== profileId) return
+      const key = toDateInput(new Date(a.scheduled_start))
+      if (key.startsWith(monthPrefix)) apptsByDate.set(key, [...(apptsByDate.get(key) || []), a])
+    })
     const sessionCharges = patientSessions.filter(x => isCharged(x.billing_status)).reduce((sum, x) => sum + Number(x.session_charge || 0), 0)
     const paymentsReceived = payments.filter(x => {
       if (x.patient_id !== profileId || x.status !== 'completed' || !x.payment_date) return false
@@ -664,19 +709,26 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       if (day < 1 || day > dayCount) return { key: `blank-${index}`, empty: true }
       const date = new Date(year, month, day), dateKey = toDateInput(date)
       const visitCount = visitsByDate.get(dateKey) || 0
-      const status = visitCount ? 'visit' : leaveDates.has(dateKey) ? 'leave' : 'empty'
-      return { key: dateKey, day, dateKey, status, visitCount, isToday: dateKey === todayStr() }
+      const dayAppts = apptsByDate.get(dateKey) || []
+      const open = dayAppts.find(a => isOpenStatus(a.status)), missed = dayAppts.find(a => a.status === 'cancelled' || a.status === 'no_show')
+      const onLeave = leaveDates.has(dateKey)
+      // Green wins. A date is red when leave is marked, or by itself when its visit was cancelled or missed and no other visit is left on it.
+      const status = visitCount ? 'visit' : onLeave || (missed && !open) ? 'leave' : open && new Date(open.scheduled_end) < new Date() ? 'unclosed' : 'empty'
+      const text = { visit: 'visited', leave: onLeave ? 'leave' : missed?.status === 'no_show' ? 'no-show' : 'visit cancelled', unclosed: 'visit not closed yet', empty: open ? 'visit booked' : 'no visit' }[status]
+      return { key: dateKey, day, dateKey, status, text, open, missed, onLeave, visitCount, isToday: dateKey === todayStr() }
     })
     return {
       monthLabel: firstDay.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
       cells,
       visitedDays: completedDates.size,
       completedSessions: patientSessions.length,
-      leaveCount: leaveDates.size,
+      // Days after the patient stopped treatment are red, but the patient did not miss them.
+      missedDays: cells.filter(x => x.status === 'leave' && (x.onLeave || !x.missed.treatment_stop_id)).length,
+      clashes: cells.filter(x => x.status === 'leave' && x.open),
       sessionCharges,
       paymentsReceived
     }
-  }, [profileId, calendarMonth, sessions, leaveDays, payments])
+  }, [profileId, calendarMonth, sessions, leaveDays, payments, appts])
 
   function goTab(tab) { setReport(null); setActiveTab(tab); setSearch(''); setProfileId(null); setSidebarOpen(false) }
   function openProfile(id) {
@@ -685,16 +737,16 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     setProfileId(id); setProfilePart('overview'); setActiveTab('patients'); setSearch(''); window.scrollTo(0, 0)
   }
 
-  async function togglePatientLeave(dateKey) {
+  // To make the date of a booked visit red, close that visit. The date then turns red by itself.
+  const closeForRed = visit => setReasonFor({ kind: notStarted(visit) ? 'cancelled' : 'no_show', visit })
+  async function pressDate({ dateKey, open, missed, onLeave }) {
     if (!profileId || leaveBusy) return
-    const existing = leaveDays.find(x => x.patient_id === profileId && String(x.leave_date).slice(0, 10) === dateKey)
-    const hasCompletedVisit = sessions.some(x =>
-      x.patient_id === profileId && x.session_date && toDateInput(new Date(x.session_date)) === dateKey
-    )
-    if (hasCompletedVisit) {
-      setNotice('A completed visit is already recorded on this date. Visited days remain shaded green.')
+    if (!onLeave && open) { closeForRed(open); return }
+    if (!onLeave && missed) {
+      setNotice(`This date is red because the visit was ${missed.status === 'no_show' ? 'a no-show' : 'cancelled'}${missed.cancellation_reason ? ` (${missed.cancellation_reason})` : ''}. It turns green when a visit on this date is completed.`)
       return
     }
+    const existing = leaveDays.find(x => x.patient_id === profileId && String(x.leave_date).slice(0, 10) === dateKey)
 
     setLeaveBusy(true)
     setNotice('')
@@ -703,7 +755,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         const { error } = await supabase.from('patient_leave_days').delete().eq('id', existing.id)
         if (error) throw error
         setLeaveDays(rows => rows.filter(x => x.id !== existing.id))
-        setNotice('✓ Leave mark removed.')
+        setNotice(missed && !open ? '✓ Leave mark removed. The date stays red because its visit was cancelled or missed.' : '✓ Leave mark removed.')
       } else {
         const { data, error } = await supabase.from('patient_leave_days')
           .insert({ patient_id: profileId, leave_date: dateKey, created_by: session.user.id })
@@ -1041,7 +1093,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
             <div>
               <span className="patient-calendar-eyebrow">PATIENT ATTENDANCE</span>
               <h3>Monthly visit record</h3>
-              <p>Track completed visit days and patient leave days</p>
+              <p>Completed visits, and days the patient missed or was on leave</p>
             </div>
             <div className="patient-calendar-nav" aria-label="Change calendar month">
               <button type="button" onClick={()=>setCalendarMonth(m=>new Date(m.getFullYear(),m.getMonth()-1,1))} aria-label="Previous month">‹</button>
@@ -1051,15 +1103,15 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           </div>
           <div className="patient-calendar-stats">
             <div><strong>{profileCalendar.visitedDays}</strong><span>Days visited</span></div>
-            <div><strong>{profileCalendar.leaveCount}</strong><span>Leave days</span></div>
+            <div><strong>{profileCalendar.missedDays}</strong><span>Missed or leave days</span></div>
             <div><strong>{profileCalendar.completedSessions}</strong><span>Completed sessions</span></div>
             <div><strong>{money(profileCalendar.sessionCharges)}</strong><span>Session charges</span></div>
             <div><strong>{money(profileCalendar.paymentsReceived)}</strong><span>Payments received</span></div>
           </div>
           <div className="patient-calendar-legend">
             <span><i className="visit-dot"/> Visited</span>
-            <span><i className="leave-dot"/> Leave</span>
-            <span><i className="empty-dot"/> No visit recorded</span>
+            <span><i className="leave-dot"/> Leave, cancelled or no-show</span>
+            <span><i className="unclosed-dot"/> Visit not closed yet</span>
           </div>
           <div className="patient-calendar-grid patient-calendar-weekdays" aria-hidden="true">
             {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=><span key={day}>{day}</span>)}
@@ -1072,16 +1124,18 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
                   type="button"
                   className={`patient-calendar-day ${cell.status}${cell.isToday?' today':''}`}
                   disabled={cell.status==='visit'||leaveBusy}
-                  onClick={()=>togglePatientLeave(cell.dateKey)}
-                  title={cell.status==='visit'?'Completed visit':cell.status==='leave'?'Tap to remove leave mark':'Tap to mark as leave'}
-                  aria-label={`${new Date(`${cell.dateKey}T00:00:00`).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}: ${cell.status==='visit'?'visited':cell.status==='leave'?'leave':'not recorded'}`}
+                  onClick={()=>pressDate(cell)}
+                  title={cell.status==='visit'?'Completed visit':cell.onLeave?'Tap to remove leave mark':cell.open?(notStarted(cell.open)?'Visit booked. Tap to cancel it':'Visit not closed yet. Tap to mark no-show'):cell.missed?'Visit cancelled or no-show':'Tap to mark as leave'}
+                  aria-label={`${new Date(`${cell.dateKey}T00:00:00`).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}: ${cell.text}`}
                 >
                   <span>{cell.day}</span>
                   {cell.visitCount>1&&<small>{cell.visitCount}</small>}
                 </button>
             )}
           </div>
-          <p className="patient-calendar-help">Tap an unmarked date to shade it as leave. Tap a red date to remove the mark. Green dates indicate completed visits. This does not cancel scheduled appointments.</p>
+          {profileCalendar.clashes.map(cell=><div key={cell.key} className="patient-calendar-clash"><span><AlertCircle size={16}/>{fmtDay(cell.open.scheduled_start)} is marked as leave, but the {fmtClock(cell.open.scheduled_start)} visit is still open.</span>
+            <button type="button" className="admin-mini" onClick={()=>closeForRed(cell.open)}>{notStarted(cell.open)?'Cancel visit':'Mark no-show'}</button></div>)}
+          <p className="patient-calendar-help">A date turns red by itself when its visit is cancelled or a no-show, and green when it is completed. Tap an empty date to mark leave. If a visit is booked on that date, you are asked to cancel it first.</p>
         </section>}
         <div className="kpi-grid">{[['Visits completed',prof.done],['Upcoming visits',prof.upcoming],['Cancelled / no-show',prof.missed],['Total charged',money(prof.charged)],['Total paid',money(prof.paid)],[prof.due<0?'Advance paid':'Balance due',money(Math.abs(prof.due))]].map(([l,v])=><article key={l} className={`kpi${l==='Balance due'&&prof.due>0?' kpi-due':''}`}><small>{l}</small><strong>{v}</strong></article>)}</div>
         <h2 className="rep-h in-payments">Account statement</h2>
