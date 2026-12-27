@@ -4,6 +4,7 @@ import DeskShell, { Sheet } from './DeskShell'
 import MyAttendance from './MyAttendance'
 import ProofSheet from './ProofSheet'
 import { AssessmentSheet, mustAssess } from './Assessment'
+import { stoppedText } from './StopTreatment'
 import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
 import { ChevronDown } from 'lucide-react'
@@ -53,6 +54,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const [treating, setTreating] = useState(null)
   const [assessing, setAssessing] = useState(null)
   const [states, setStates] = useState({}) // the assessment of each patient
+  const [stops, setStops] = useState({}) // my patients who stopped treatment
   const [arriving, setArriving] = useState(null)
   const [leaving, setLeaving] = useState(null)
   const [clockReload, setClockReload] = useState(0)
@@ -62,13 +64,14 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     const mine = ++lastLoad.current
     if (tab === 'attendance') { setBusy(false); return }
     setBusy(true)
-    const [{ data, error: failed }, assessed] = await Promise.all([tab === 'patients'
+    const [{ data, error: failed }, assessed, stopped] = await Promise.all([tab === 'patients'
       ? supabase.rpc('therapist_patients', { p_role: role })
       : loadVisits(role, (([from, to]) => ({ p_from: from.toISOString(), p_to: to.toISOString() }))(datesOf(tab, period))),
-      supabase.rpc('assessment_states', { p_role: role })])
+      supabase.rpc('assessment_states', { p_role: role }), tab === 'patients' && supabase.rpc('stopped_patients', { p_role: role })])
     if (mine !== lastLoad.current) return // another page or period was opened in the meantime
     setBusy(false)
     if (assessed.data) setStates(assessed.data)
+    if (stopped?.data) { setStops(stopped.data); data?.sort((a, b) => !!stopped.data[a.id] - !!stopped.data[b.id]) }
     if (failed) { setRows([]); setNotice(`Could not load: ${failed.message}`) } else setRows(tab === 'history' ? data.reverse() : data)
   }, [tab, role, period])
   useEffect(() => { load() }, [load])
@@ -142,7 +145,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       <div className="visit-card-main"><h2>{x.full_name}</h2>
         <p>{[x.age != null && `${x.age} years`, x.diagnosis].filter(Boolean).join(' · ')}</p>
         <Complaint of={x}/>
-        {assessNote(x.id)}
+        {stops[x.id] ? <p className="stopped-note">{stoppedText(stops[x.id])}.</p> : assessNote(x.id)}
         {x.course_planned && <p><strong>{x.course_done} of {x.course_planned}</strong> planned sessions done</p>}
         <p>{x.sessions_done} {x.sessions_done === 1 ? 'session' : 'sessions'} with you{x.next_visit ? ` · Next: ${fmtDay(x.next_visit)}, ${fmtClock(x.next_visit)}` : ''}</p></div>
       {(x.phone || canAssess || permissions.has('treatments.edit')) && <div className="visit-card-actions">

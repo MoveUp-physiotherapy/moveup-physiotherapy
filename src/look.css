@@ -528,3 +528,10 @@
 .admin-app .pf-grid .monthly-setup-toggle{flex-direction:row}
 .admin-app .pf-grid label.whatsapp-tick{display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;cursor:pointer}
 .admin-app .whatsapp-tick input[type=checkbox]{flex:none;width:20px;height:20px;margin:0}
+
+/* A patient who stopped treatment */
+.admin-app :is(.admin-status,.admin-table .admin-status).s-stopped{background:var(--stop-bg);color:var(--stop)}
+.admin-app .stopped-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:8px 0;padding:10px 14px;border-radius:12px;background:var(--stop-bg);color:var(--stop);font-size:15px;font-weight:500;line-height:1.4}
+.admin-app .stopped-note svg{flex:none}
+.admin-app .stopped-note span{flex:1 1 200px}
+@media print{.admin-app .stopped-note{display:none}}
