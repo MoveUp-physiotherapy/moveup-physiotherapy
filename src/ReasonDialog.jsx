@@ -7,6 +7,7 @@ const kinds = {
   no_show: { title: 'Mark as no-show', label: 'What happened?', button: 'Mark no-show', min: 3, reasons: ['Patient was not at home', 'Patient did not answer the call', 'Patient refused the visit'] },
   refunded: { title: 'Refund payment', label: 'Reason for the refund', note: 'This only records the refund. Return the money to the patient yourself.', button: 'Mark refunded', min: 5, reasons: ['Visit was cancelled', 'Patient paid extra', 'Treatment stopped early'] },
   void: { title: 'Void payment', label: 'Reason for the void', note: 'Use this only when the payment was entered by mistake.', button: 'Mark void', min: 5, reasons: ['Entered twice', 'Wrong amount entered', 'Wrong patient chosen'] },
+  stopped: { title: 'Stop treatment', label: 'Why did the patient stop?', note: 'All coming visits are cancelled and the monthly schedule is switched off. Completed visits and payments stay. You can restart the treatment at any time.', button: 'Stop treatment', min: 3, reasons: ['Feels better', 'Too costly', 'Moved or travelling', 'Went to another clinic', 'Not happy with the result', 'Health problem or hospital', 'Does not answer calls'] },
   early_complete: { title: 'This visit has not started yet', note: 'A visit can be marked completed only after its start time. If it already took place, change the visit to the actual time first, then mark it completed.' },
   early_no_show: { title: 'This visit has not started yet', note: 'A visit can be marked no-show only after its start time. If the patient has already said no, close this and use Cancel.' }
 }
@@ -18,7 +19,7 @@ export function ruleMessage(error) {
   return text
 }
 
-export default function ReasonDialog({ kind, subtitle, onSubmit, onClose, onEdit }) {
+export default function ReasonDialog({ kind, subtitle, extra, onSubmit, onClose, onEdit }) {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -39,6 +40,7 @@ export default function ReasonDialog({ kind, subtitle, onSubmit, onClose, onEdit
       <h2>{info.title}</h2>
       <p className="pf-sub">{subtitle}</p>
       {info.note && <p className="pf-sub">{info.note}</p>}
+      {extra && <p className="pf-sub"><strong>{extra}</strong></p>}
       {info.reasons && <>
         <div className="appt-actions" style={{ marginBottom: 14 }}>{info.reasons.map(text => <button key={text} type="button" className="admin-mini" aria-pressed={reason === text} disabled={busy} onClick={() => { setReason(text); setProblem('') }}>{text}</button>)}</div>
         <div className="pf-grid"><label className="pf-wide">{info.label}<input required value={reason} disabled={busy} onChange={e => setReason(e.target.value)} placeholder="Tap one above or write your own"/></label></div>
