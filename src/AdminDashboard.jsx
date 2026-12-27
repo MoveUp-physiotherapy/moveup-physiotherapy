@@ -18,6 +18,7 @@ import ReasonDialog, { ruleMessage } from './ReasonDialog'
 import { useTableCards } from './lib/useTableCards'
 import PersonSearch from './PersonSearch'
 import PatientSearchSelect from './PatientSearchSelect'
+import ScheduleVisits, { busyText, countOf, isMissed, scheduleText } from './ScheduleVisits'
 import StopTreatment, { EndMark, EndNote, StoppedNote, endActions, endLabels, endStage } from './StopTreatment'
 import TeamSettings from './TeamSettings'
 import TeamActivity from './TeamActivity'
@@ -50,37 +51,6 @@ const monthEndInput = value => {
 }
 const monthLabel = value => value ? new Date(`${value}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : ''
 
-function buildScheduledOccurrences(schedule, month, existingAppointments = [], leaveRows = []) {
-  if (!month || !Array.isArray(schedule.weekdays) || !schedule.weekdays.length) return []
-  const [year, monthNumber] = month.split('-').map(Number)
-  const lastDay = new Date(year, monthNumber, 0).getDate()
-  const today = todayStr()
-  const startsOn = String(schedule.starts_on || today).slice(0,10)
-  const [hours, minutes] = String(schedule.visit_time || '').slice(0,5).split(':').map(Number)
-  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) throw new Error('Choose an appointment time before generating visits.')
-  const allowedDays = new Set(schedule.weekdays.map(Number))
-  const occupiedDates = new Set(existingAppointments
-    .map(item => toDateInput(new Date(item.scheduled_start))))
-  const leaveDates = new Set(leaveRows.map(item=>String(item.leave_date).slice(0,10)))
-  const rows = []
-  for (let day=1; day<=lastDay; day++) {
-    const date = new Date(year,monthNumber-1,day)
-    const dateKey = toDateInput(date)
-    if (!allowedDays.has(date.getDay()) || dateKey < startsOn || dateKey < today) continue
-    if (occupiedDates.has(dateKey) || leaveDates.has(dateKey)) continue
-    const start = new Date(year,monthNumber-1,day,hours,minutes,0,0)
-    if (start.getTime() < Date.now()) continue
-    const end = new Date(start.getTime()+Number(schedule.duration_minutes||60)*60000)
-    rows.push({
-      visit_schedule_id:schedule.id, patient_id:schedule.patient_id,
-      therapist_id:schedule.therapist_id||null,
-      scheduled_start:start.toISOString(), scheduled_end:end.toISOString(),
-      visit_type:schedule.visit_type, visit_address:schedule.visit_address, service_type:schedule.service_type, status:'confirmed'
-    })
-  }
-  return rows
-}
-
 const periodRange = p => { const n = new Date(), y = n.getFullYear(), m = n.getMonth(); if (p === 'month') return [new Date(y, m, 1), new Date(y, m + 1, 1)]; if (p === 'last') return [new Date(y, m - 1, 1), new Date(y, m, 1)]; if (p === 'year') return [new Date(y, 0, 1), new Date(y + 1, 0, 1)]; return [new Date(0), new Date(8.64e15)] }
 const statusLabels = { requested: 'Requested', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show', rescheduled: 'Rescheduled' }
 const pad = n => String(n).padStart(2, '0')
@@ -105,6 +75,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const [visitSchedules, setVisitSchedules] = useState([])
   const [plans, setPlans] = useState([])
   const [scheduleMonth, setScheduleMonth] = useState(currentMonthValue())
+  const [scheduleAsk, setScheduleAsk] = useState(null)
+  const [fillingAll, setFillingAll] = useState(false)
   const [monthlyForm, setMonthlyForm] = useState(null)
   const [monthlyBusy, setMonthlyBusy] = useState(false)
   const [monthlyError, setMonthlyError] = useState('')
@@ -273,9 +245,9 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     let repeatText = ''
     if (form?.repeat) {
       try {
-        const { created } = await saveMonthlySchedule({ patient_id, weekdays: form.weekdays, visit_time: form.time, duration_minutes: Number(form.duration), therapist_id: form.therapist_id,
-          service_type: form.treatment, visit_type: form.visit_type, visit_address: form.visit_address, starts_on: form.date }, form.date.slice(0, 7))
-        repeatText = ` ${created} more ${created === 1 ? 'visit' : 'visits'} added until the end of the month.`
+        const { created, busy } = await saveMonthlySchedule({ patient_id, weekdays: form.weekdays, visit_time: form.time, duration_minutes: Number(form.duration), therapist_id: form.therapist_id,
+          service_type: form.treatment, visit_type: form.visit_type, visit_address: form.visit_address, starts_on: form.date }, form.date.slice(0, 7), [])
+        repeatText = ` ${created} more ${created === 1 ? 'visit' : 'visits'} added until the end of the month.${busy.length ? ` ${busyText(busy)}` : ''}`
       } catch (error) { repeatText = ` The weekly visits were not completed: ${error.message} Please check them with “Set monthly schedule”.` }
     }
     setBooking(null)
@@ -319,55 +291,6 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   function closeForm() { if (!pBusy) setPForm(null) }
   function setF(key, value) { setPForm(p => ({ ...p, [key]: value })); setDupAck(false) }
 
-  async function generateScheduleAppointments(schedule, month) {
-    if (!schedule?.id) throw new Error('Save the patient’s monthly schedule first.')
-    if (!month || month < currentMonthValue()) throw new Error('Choose the current month or a future month.')
-    const monthStart = new Date(`${month}-01T00:00:00`)
-    const nextMonthStart = new Date(monthStart.getFullYear(),monthStart.getMonth()+1,1)
-    const {data:existing,error:existingError}=await supabase.from('appointments')
-      .select('scheduled_start,status,treatment_stop_id').eq('patient_id',schedule.patient_id)
-      .gte('scheduled_start',monthStart.toISOString()).lt('scheduled_start',nextMonthStart.toISOString())
-    if(existingError) throw existingError
-    const leaveRows=leaveDays.filter(row=>row.patient_id===schedule.patient_id&&String(row.leave_date).slice(0,7)===month)
-    const rows=buildScheduledOccurrences(schedule,month,(existing||[]).filter(row=>!row.treatment_stop_id),leaveRows)
-    if(!rows.length) return {created:0,matched:0}
-    const {data,error}=await supabase.from('appointments')
-      .upsert(rows,{onConflict:'visit_schedule_id,scheduled_start',ignoreDuplicates:true}).select('id')
-    if(error) throw new Error(ruleMessage(error))
-    return {created:data?.length||0,matched:rows.length}
-  }
-
-  async function syncFutureScheduledAppointmentTimes(schedule) {
-    const {data:linked,error}=await supabase.from('appointments')
-      .select('id,scheduled_start,status')
-      .eq('visit_schedule_id',schedule.id)
-      .in('status',['requested','confirmed'])
-      .gt('scheduled_start',new Date().toISOString())
-    if(error) throw error
-
-    const [hours,minutes]=String(schedule.visit_time||'').slice(0,5).split(':').map(Number)
-    if(!Number.isInteger(hours)||!Number.isInteger(minutes)) throw new Error('Choose an appointment time before saving the schedule.')
-    const now=Date.now()
-    let updated=0,skippedPastToday=0
-
-    for(const appointment of linked||[]) {
-      const oldStart=new Date(appointment.scheduled_start)
-      const start=new Date(oldStart.getFullYear(),oldStart.getMonth(),oldStart.getDate(),hours,minutes,0,0)
-      if(start.getTime()<=now) {
-        skippedPastToday++
-        continue
-      }
-      const end=new Date(start.getTime()+Number(schedule.duration_minutes||60)*60000)
-      const {error:updateError}=await supabase.from('appointments')
-        .update({scheduled_start:start.toISOString(),scheduled_end:end.toISOString()})
-        .eq('id',appointment.id)
-        .eq('visit_schedule_id',schedule.id)
-      if(updateError) throw new Error(ruleMessage(updateError))
-      updated++
-    }
-    return {updated,skippedPastToday}
-  }
-
   // The latest active treatment plan holds the patient's diagnosis. Database rules show it only to the owner and the patient's therapist.
   const planFor = patientId => plans.find(plan => plan.patient_id === patientId)
   const treatmentStart = patientId => {
@@ -387,56 +310,32 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     return !error || error.code === '42501' ? ' The diagnosis was not saved, because only an admin login or the patient’s own therapist can change it.' : ` The diagnosis was not saved: ${error.message}`
   }
 
-  async function saveMonthlySchedule(values, month) {
-    const weekdays=[...new Set((values.weekdays||[]).map(Number))].sort((a,b)=>a-b)
-    if(!values.patient_id) throw new Error('Choose a patient.')
-    if(!weekdays.length) throw new Error('Choose at least one weekday.')
-    if(!values.starts_on) throw new Error('Choose a schedule start date.')
-    if(!values.visit_time||!values.service_type||!values.therapist_id) throw new Error('Complete the time, therapist and treatment.')
-    if(!values.visit_address?.trim()) throw new Error('Enter the visit address.')
-    const payload={
-      patient_id:values.patient_id, weekdays, visit_time:values.visit_time,
-      duration_minutes:Number(values.duration_minutes||60), therapist_id:values.therapist_id,
-      service_type:values.service_type, visit_type:values.visit_type, visit_address:values.visit_address.trim(),
-      starts_on:values.starts_on, is_active:true, created_by:session.user.id
-    }
-    const {data:schedule,error}=await supabase.from('patient_visit_schedules')
-      .upsert(payload,{onConflict:'patient_id'}).select('*').single()
-    if(error) throw error
-    const timeSync = await syncFutureScheduledAppointmentTimes(schedule)
-    const generated = await generateScheduleAppointments(schedule,month)
-    return { ...generated, updated: timeSync.updated, skippedPastToday: timeSync.skippedPastToday }
+  // The database saves the schedule and changes its visits in one step. Without `cancel` it saves nothing when visits
+  // fall outside the new days, and returns them in `ask`.
+  async function saveMonthlySchedule(values, month, cancel = null) {
+    if(!values.weekdays?.length) throw new Error('Choose at least one weekday.')
+    const {data,error}=await supabase.rpc('save_visit_schedule',{p_patient_id:values.patient_id,p_month:`${month}-01`,p_cancel:cancel,p_schedule:{
+      weekdays:values.weekdays.map(Number), visit_time:values.visit_time, duration_minutes:Number(values.duration_minutes), therapist_id:values.therapist_id,
+      service_type:values.service_type, visit_type:values.visit_type, visit_address:values.visit_address, starts_on:values.starts_on
+    }})
+    if(error) throw new Error(ruleMessage(error))
+    return data
   }
 
   async function generateForAllScheduledPatients() {
-    if(monthlyBusy) return
-    if(!visitSchedules.length) {
-      setNotice('Set up a monthly schedule for each existing patient once. Then this action can generate appointments for everyone.')
-      return
-    }
-    setMonthlyBusy(true); setNotice('')
-    let created=0, completed=0
-    const failed=[]
-    try {
-      for(const schedule of visitSchedules) {
-        try {
-          const result=await generateScheduleAppointments(schedule,scheduleMonth)
-          created+=result.created; completed++
-        } catch(error) {
-          failed.push(`${patientById.get(schedule.patient_id)?.full_name||'A patient'}: ${error.message}`)
-        }
-      }
-      await loadData()
-      setNotice(failed.length
-        ? `Generated ${created} appointment(s) for ${completed} schedule(s). Some schedules need attention: ${failed.join('; ')}`
-        : `✓ Generated ${created} new appointment(s) for ${completed} patient schedule(s) in ${monthLabel(scheduleMonth)}. Existing visits and leave days were skipped.`)
-    } finally { setMonthlyBusy(false) }
+    setMonthlyBusy(true); setMonthlyError('')
+    const {data,error}=await supabase.rpc('fill_visit_schedules',{p_month:`${scheduleMonth}-01`})
+    setMonthlyBusy(false)
+    if(error) {setMonthlyError(ruleMessage(error));return}
+    setFillingAll(false)
+    await loadData()
+    const problems=data.problems.map(x=>`${x.name}: ${x.message||busyText(x.busy)}`)
+    setNotice(`✓ ${countOf(data.created,'new visit')} added for ${countOf(data.patients,'patient')} in ${monthLabel(scheduleMonth)}.${problems.length?` Please check: ${problems.join(' ')}`:''}`)
   }
 
   function openMonthlySchedule(patientId='') {
     const patient=patients.find(item=>item.id===patientId)
     const saved=visitScheduleByPatient.get(patientId)
-    const createdDate=patient?.created_at?String(patient.created_at).slice(0,10):todayStr()
     setMonthlyError('')
     setMonthlyForm({
       patient_id:patientId, weekdays:saved?.weekdays?.map(Number)||[],
@@ -446,29 +345,37 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       visit_type:saved?.visit_type||'home',
       ...treatmentStart(patientId),
       visit_address:saved?.visit_address||patient?.address||'',
-      starts_on:saved?.starts_on||(createdDate>todayStr()?createdDate:todayStr()),
+      starts_on:saved?.starts_on>todayStr()?saved.starts_on:todayStr(),
       month:scheduleMonth
     })
   }
 
-  async function submitMonthlySchedule(e) {
-    e.preventDefault(); setMonthlyError('')
-    const form=monthlyForm
+  async function submitMonthlySchedule(cancel=null) {
+    const form=monthlyForm, name=patientById.get(form.patient_id)?.full_name
+    setMonthlyError('')
     if(!form.patient_id) {setMonthlyError('Choose a patient.');return}
-    if(form.month<currentMonthValue()) {setMonthlyError('Choose the current month or a future month.');return}
     setMonthlyBusy(true)
     try {
-      const result=await saveMonthlySchedule({
-        patient_id:form.patient_id,weekdays:form.weekdays,visit_time:form.visit_time,
-        duration_minutes:Number(form.duration_minutes),therapist_id:form.therapist_id,
-        service_type:form.service_type,visit_type:form.visit_type,visit_address:form.visit_address,starts_on:form.starts_on
-      },form.month)
+      const result=await saveMonthlySchedule(form,form.month,cancel)
+      if(result.ask) {setScheduleAsk({visits:result.ask,name,days:WeekdaySummary({weekdays:form.weekdays})});return}
       const diagnosisProblem=await saveDiagnosis(form.patient_id,form.diagnosis,form.fixDiagnosis)
-      setScheduleMonth(form.month); setMonthlyForm(null)
+      setScheduleMonth(form.month); setScheduleAsk(null); setMonthlyForm(null)
       await loadData()
-      setNotice(`✓ Monthly schedule saved. ${result.updated} future appointment time(s) updated and ${result.created} new appointment(s) created for ${patients.find(item=>item.id===form.patient_id)?.full_name||'the patient'} in ${monthLabel(form.month)}. Existing visits and leave days were skipped.${result.skippedPastToday ? ` ${result.skippedPastToday} appointment(s) today were left unchanged because the new time had already passed.` : ''}${diagnosisProblem}`)
+      setNotice(`✓ Weekly visits of ${name} saved. ${scheduleText(result)}${diagnosisProblem}`)
     } catch(error) {setMonthlyError(error.message||'Could not save the monthly schedule.')}
     finally {setMonthlyBusy(false)}
+  }
+
+  async function stopMonthlySchedule(cancel=null) {
+    const id=monthlyForm.patient_id, name=patientById.get(id)?.full_name
+    setMonthlyError(''); setMonthlyBusy(true)
+    const {data,error}=await supabase.rpc('stop_visit_schedule',{p_patient_id:id,p_cancel:cancel})
+    setMonthlyBusy(false)
+    if(error) {setMonthlyError(ruleMessage(error));return}
+    if(data.ask) {setScheduleAsk({visits:data.ask,name,stop:true});return}
+    setScheduleAsk(null); setMonthlyForm(null)
+    await loadData()
+    setNotice(`✓ Weekly visits of ${name} stopped. ${countOf(data.cancelled,'coming visit')} cancelled.`)
   }
 
   async function savePatient(e) {
@@ -584,7 +491,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     patients.filter(x => !leads.has(x.id) && inR(x.created_at)).forEach(x => rg(src(x.id)).newP++)
     ss.forEach(x => rg(src(x.patient_id)).visits++); pays.forEach(x => { rg(src(x.patient_id)).collected += Number(x.amount) })
     const th = new Map(); ss.forEach(x => { const k = staffById.get(x.therapist_id)?.full_name || '—'; const r = th.get(k) || { k, visits: 0, charged: 0 }; r.visits++; if (isCharged(x.billing_status)) r.charged += Number(x.session_charge || 0); th.set(k, r) })
-    return { newPts: patients.filter(x => !leads.has(x.id) && inR(x.created_at)).length, seen: seen.size, visits: ss.length, collected, charged, avg: seen.size ? Math.round(collected / seen.size) : 0, missed: appts.filter(a => (a.status === 'cancelled' || a.status === 'no_show') && inR(a.scheduled_start)).length, ref: [...ref.values()].sort((a, b) => b.visits - a.visits), th: [...th.values()] }
+    return { newPts: patients.filter(x => !leads.has(x.id) && inR(x.created_at)).length, seen: seen.size, visits: ss.length, collected, charged, avg: seen.size ? Math.round(collected / seen.size) : 0, missed: appts.filter(a => isMissed(a) && inR(a.scheduled_start)).length, ref: [...ref.values()].sort((a, b) => b.visits - a.visits), th: [...th.values()] }
   }, [dashPeriod, sessions, payments, patients, leads, appts, patientById, staffById])
 
   const doctors = useMemo(() => [...new Set(patients.map(x => (x.referring_doctor || '').trim()).filter(Boolean))].sort(), [patients])
@@ -711,7 +618,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       const date = new Date(year, month, day), dateKey = toDateInput(date)
       const visitCount = visitsByDate.get(dateKey) || 0
       const dayAppts = apptsByDate.get(dateKey) || []
-      const open = dayAppts.find(a => isOpenStatus(a.status)), missed = dayAppts.find(a => a.status === 'cancelled' || a.status === 'no_show')
+      const open = dayAppts.find(a => isOpenStatus(a.status)), missed = dayAppts.find(isMissed)
       const onLeave = leaveDates.has(dateKey)
       // Green wins. A date is red when leave is marked, or by itself when its visit was cancelled or missed and no other visit is left on it.
       const status = visitCount ? 'visit' : onLeave || (missed && !open) ? 'leave' : open && new Date(open.scheduled_end) < new Date() ? 'unclosed' : 'empty'
@@ -921,7 +828,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     const charged = events.reduce((a, e) => a + e.charge, 0), paid = events.reduce((a, e) => a + e.paid, 0)
     const mySessions = sessionsByPatient.get(inProfile.id) || [], myPlans = plansByPatient.get(inProfile.id) || []
     const pipe = pipeline.find(x => x.id === inProfile.id)
-    prof = { mySessions, myPlans, progress: progressFor(inProfile.id), numbers: numberSessions(mySessions, myPlans), settled: settleSessions(mySessions, payments.filter(x => x.patient_id === inProfile.id)), pt: inProfile, stage: pipe?.stage || 'new', next: pipe?.next || null, coming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).reverse(), myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(a => a.status === 'cancelled' || a.status === 'no_show').length }
+    prof = { mySessions, myPlans, progress: progressFor(inProfile.id), numbers: numberSessions(mySessions, myPlans), settled: settleSessions(mySessions, payments.filter(x => x.patient_id === inProfile.id)), pt: inProfile, stage: pipe?.stage || 'new', next: pipe?.next || null, coming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).reverse(), myAppts, events: [...events].reverse(), charged, paid, due: charged - paid, done: events.filter(e => e.kind === 'visit').length, upcoming: myAppts.filter(a => isOpenStatus(a.status) && new Date(a.scheduled_end) >= new Date()).length, missed: myAppts.filter(isMissed).length }
   }
   const titles = { analytics: 'Analytics', team: 'Team and roles', activity: 'Attendance and check-ins', dashboard: 'Dashboard', requests: 'Bookings', patients: 'Patients', appointments: 'Appointments', payments: 'Payments', reports: 'Reports' }
   const matchingAppts = appts.filter(a => matchesSearch(search, patientById.get(a.patient_id)?.full_name, patientById.get(a.patient_id)?.phone, a.service_type, staffById.get(a.therapist_id)?.full_name))
@@ -1024,7 +931,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <button type="button" className="admin-primary admin-add" onClick={()=>openBooking()}><Plus size={16}/> New booking</button>
           <div className="toolbar-second"><button type="button" className="admin-mini" onClick={()=>openAppt('')}><CalendarDays size={15}/> Appointment for an old patient</button><button type="button" className="admin-mini" onClick={()=>openMonthlySchedule('')}><CalendarDays size={15}/> Set monthly schedule</button>
           <label className="monthly-toolbar-month">Month<input type="month" min={currentMonthValue()} value={scheduleMonth} onChange={e=>setScheduleMonth(e.target.value)}/></label>
-          <button type="button" className="admin-mini primary" disabled={monthlyBusy||!activeMonthlySchedules} onClick={generateForAllScheduledPatients}>{monthlyBusy?'Generating…':`Generate for all (${activeMonthlySchedules})`}</button></div>
+          <button type="button" className="admin-mini primary" disabled={monthlyBusy||!activeMonthlySchedules} onClick={()=>{setMonthlyError('');setFillingAll(true)}}>{`Generate for all (${activeMonthlySchedules})`}</button></div>
         </>}
       {activeTab==='payments'&&<><select className="appt-filter" value={payView} onChange={e=>setPayView(e.target.value)} aria-label="Payments view"><option value="balances">Patient balances</option><option value="payments">All payments</option><option value="daily">Daily collections</option><option value="monthly">By month</option></select>{payView==='daily'&&<><label className="daily-date-filter">Date<input type="date" value={dailyDate} onChange={e=>setDailyDate(e.target.value)}/></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print closing</button><button type="button" className="admin-mini" onClick={exportDailyCsv} disabled={!dailyPaymentRows.length}><Download size={14}/> CSV</button></>}<button type="button" className="admin-mini" onClick={()=>setBillingForm({kind:'settings'})}>{clinicFee(clinic)?`Usual fee ${money(clinicFee(clinic))}`:'Set usual fee'}</button><button type="button" className="admin-primary admin-add" onClick={openPay}><Plus size={16}/> Record payment</button></>}</div>}
 
@@ -1304,7 +1211,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       onClose={()=>setBooking(null)} onSaved={bookingSaved} onUsePatient={id=>{const {slot}=booking;setBooking(null);openAppt(id,null,slot)}} onOpenLead={row=>openBooking(row,booking.start,booking.slot)}/>}
     {dismissing&&<Sheet title="Dismiss this booking?" intro={`${dismissing.patient_name} · ${dismissing.phone}. The person moves to Dismissed and leaves the call list.`} onClose={()=>setDismissing(null)} onSubmit={dismissBooking} submitLabel="Dismiss"/>}
 
-    {monthlyForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!monthlyBusy)setMonthlyForm(null)}}><form className="pf-modal" onSubmit={submitMonthlySchedule}>
+    {monthlyForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!monthlyBusy)setMonthlyForm(null)}}><form className="pf-modal" onSubmit={e=>{e.preventDefault();submitMonthlySchedule()}}>
       <button type="button" className="pf-close" onClick={()=>!monthlyBusy&&setMonthlyForm(null)} aria-label="Close"><X size={18}/></button>
       <h2>Set monthly visit schedule</h2>
       <p className="pf-sub">Choose a patient’s regular weekly pattern. MoveUp will fill the selected month and save the pattern for future months.</p>
@@ -1320,7 +1227,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
             visit_type:saved?.visit_type||current.visit_type,
             visit_address:saved?.visit_address||addressFor(current.visit_type,pt?.id),
             ...treatmentStart(value),
-            starts_on:(saved?.starts_on && saved.starts_on>=todayStr()) ? saved.starts_on : todayStr()
+            starts_on:saved?.starts_on>todayStr()?saved.starts_on:todayStr()
           }))
         }}/></div>
         <StoppedNote stop={stops[monthlyForm.patient_id]}/>
@@ -1334,10 +1241,12 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <TreatmentPicker key={monthlyForm.patient_id} current={planFor(monthlyForm.patient_id)?.diagnosis} value={{...monthlyForm,treatment:monthlyForm.service_type}} onChange={({treatment,...v})=>setMonthlyForm(p=>({...p,...v,service_type:treatment??p.service_type}))}/>
         <label className="pf-wide">Visit address<input required value={monthlyForm.visit_address} onChange={e=>setMonthlyForm(current=>({...current,visit_address:e.target.value}))}/></label>
       </div>
-      <p className="monthly-setup-note">Changing the time updates every future appointment generated from this patient’s saved schedule. Completed, cancelled and no-show visits are left unchanged. New appointments are generated from the selected start date through month-end; existing visits and marked leave days are skipped.</p>
+      <p className="monthly-setup-note">When you save, the coming visits from the first appointment date follow this schedule. If you remove a day, MoveUp first asks which of its visits to cancel. Visits that you changed by hand and marked leave days stay as they are.</p>
       {monthlyError&&<div className="admin-error"><AlertCircle size={16}/>{monthlyError}</div>}
-      <div className="pf-actions"><button type="button" className="pf-cancel" disabled={monthlyBusy} onClick={()=>setMonthlyForm(null)}>Cancel</button><button className="admin-primary" disabled={monthlyBusy}>{monthlyBusy?'Creating appointments…':'Save schedule & update appointments'}</button></div>
+      <div className="pf-actions">{visitScheduleByPatient.has(monthlyForm.patient_id)&&<button type="button" className="pf-cancel" disabled={monthlyBusy} onClick={()=>stopMonthlySchedule()}>Stop weekly visits</button>}<button type="button" className="pf-cancel" disabled={monthlyBusy} onClick={()=>setMonthlyForm(null)}>Cancel</button><button className="admin-primary" disabled={monthlyBusy}>{monthlyBusy?'Saving…':'Save schedule'}</button></div>
     </form></div>}
+    {scheduleAsk&&<ScheduleVisits {...scheduleAsk} busy={monthlyBusy} error={monthlyError} onClose={()=>{setScheduleAsk(null);setMonthlyError('')}} onSubmit={ids=>scheduleAsk.stop?stopMonthlySchedule(ids):submitMonthlySchedule(ids)}/>}
+    {fillingAll&&<Sheet title={`Add the visits of ${monthLabel(scheduleMonth)}?`} intro={`MoveUp adds the missing visits for ${countOf(activeMonthlySchedules,'patient')} with weekly visits. Days that already have a visit and leave days are left out.`} busy={monthlyBusy} error={monthlyError} onClose={()=>setFillingAll(false)} onSubmit={generateForAllScheduledPatients} submitLabel="Add visits"/>}
 
     {aForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeAppt()}}><form className="pf-modal" onSubmit={saveAppt}>
       <button type="button" className="pf-close" onClick={closeAppt} aria-label="Close"><X size={18}/></button>
