@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, ChevronLeft, CalendarDays, ClipboardList, LogOut, RefreshCw, Search, Users, X, Menu, BarChart3, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Pencil, Printer, Download, UserCog, Repeat2, Clock } from 'lucide-react'
+import { Activity, ChevronLeft, CalendarDays, ClipboardList, LogOut, RefreshCw, Users, X, Menu, BarChart3, CheckCircle2, Clock3, AlertCircle, Plus, LayoutDashboard, Wallet, FileText, Pencil, Printer, Download, UserCog, Repeat2, Clock } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import moveupLogo from './moveup-logo.png'
 import TodayVisits from './TodayVisits'
@@ -11,11 +11,12 @@ import TreatmentPicker from './TreatmentPicker'
 import BookingForm from './BookingForm'
 import BookingList from './BookingList'
 import WeekdayPicker, { WeekdaySummary } from './WeekdayPicker'
-import { isDue, leadIds, openBookings, problemText, whatsappAgreed } from './lib/bookings'
+import { callText, isDue, leadIds, openBookings, problemText, whatsappAgreed } from './lib/bookings'
 import TreatmentSheet from './TreatmentSheet'
 import { AssessmentCard, AssessmentSheet, mustAssess } from './Assessment'
 import ReasonDialog, { ruleMessage } from './ReasonDialog'
 import { useTableCards } from './lib/useTableCards'
+import PersonSearch from './PersonSearch'
 import PatientSearchSelect from './PatientSearchSelect'
 import StopTreatment, { StoppedNote, stoppedText } from './StopTreatment'
 import TeamSettings from './TeamSettings'
@@ -928,7 +929,14 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const showVisit = id => { setPickedVisit(id); setTimeout(() => document.getElementById(`visit-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })) }
   const shownAppts = apptView === 'list' ? filteredAppts : apptView === 'week' ? matchingAppts.filter(a => +weekStart(startOfDay(a.scheduled_start)) === +weekStart(apptDay)) : matchingAppts.filter(a => sameDay(a.scheduled_start, apptDay)).sort((a, b) => new Date(a.scheduled_start) - new Date(b.scheduled_start))
   const recordCount = activeTab === 'appointments' ? shownAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'monthly' ? monthRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
-  const placeholders = { requests: 'Search name, phone or problem', patients: 'Search patient name, phone or address', appointments: 'Search patient name, phone, treatment or therapist', payments: 'Search patient name or phone' }
+  // Search in the page head. It opens the person where the work on them is done.
+  const findBooking = x => { goTab('requests'); setSearch(`${x.patient_name} ${x.phone}`); window.scrollTo(0, 0) }
+  const waiting = new Set(openRequests.map(x => x.patient_id))
+  const people = [
+    ...pipeline.filter(x => !waiting.has(x.id)).map(x => ({ key: x.id, name: x.full_name, phone: x.phone, find: [patientNo(x), x.address, x.referring_doctor], detail: patientNo(x), where: stageLabels[x.stage], tone: `s-${x.stage}`, onOpen: () => openProfile(x.id) })),
+    ...[...openRequests, ...dismissedRequests.filter(x => !x.patient_id)].map(x => ({ key: x.id, name: x.patient_name, phone: x.phone, find: [x.area, x.service, x.notes], detail: problemText(x.service, x.body_side),
+      ...x.status === 'cancelled' ? { where: 'Dismissed', tone: 'cancelled' } : { where: `Call: ${callText(x)}`, tone: isDue(x) ? 'requested' : 's-scheduled' }, onOpen: () => findBooking(x) }))
+  ]
   const noticeOk = notice.startsWith('✓')
 
   const actionsOf = (a, pt, sr) => isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className={notStarted(a)?'admin-mini':'admin-mini primary'} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<RowMenu label={pt?.full_name||'this visit'} items={[{label:'Cancel visit',danger:true,onClick:()=>setReasonFor({kind:'cancelled',visit:a})},{label:'Mark no-show',danger:true,onClick:()=>askNoShow(a)}]}/></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openReport(a.patient_id,sr.session_date)}>Report</button></div>:null
@@ -981,6 +989,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
             <p>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</p>
           </div>
         </div>
+        <PersonSearch people={people} value={search} onChange={setSearch} busy={dataBusy} onNew={()=>openBooking()}/>
         <div className="admin-top-actions">
           <NotificationBell userId={session.user.id} onOpen={item=>{if(item.notification_type==='visit_check_in'){setActivityView('home');setActivityDate(new Date(item.created_at));setActivityReload(n=>n+1);goTab('activity')}}}/>
           <button className="admin-refresh" aria-label="Refresh" onClick={()=>{loadData();setActivityReload(n=>n+1)}} disabled={dataBusy}><RefreshCw size={16} className={dataBusy?'spin':''}/> <span>Refresh</span></button>
@@ -1008,7 +1017,6 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <div><small>Charged this month</small><strong>{money(thisMonth?.charged||0)}</strong><span>{thisMonth?.sessions||0} {thisMonth?.sessions===1?'session':'sessions'}</span></div>
       </section>}
       {['requests','appointments','patients','payments'].includes(activeTab)&&!prof&&<div className="admin-toolbar">
-        {!(activeTab==='payments'&&['daily','monthly'].includes(payView))&&<div className="admin-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={placeholders[activeTab]}/></div>}
         {activeTab==='appointments'&&apptView==='list'&&<select className="appt-filter" value={apptFilter} onChange={e=>setApptFilter(e.target.value)} aria-label="Filter visits"><option value="open">Upcoming / open</option><option value="completed">Completed</option><option value="closed">Cancelled / no-show</option><option value="all">All visits</option></select>}
         {activeTab==='appointments'&&<ViewSwitch view={apptView} onView={setApptView}/>}
         {activeTab!=='requests'&&<span>{recordCount} {recordCount===1?'record':'records'}</span>}

@@ -65,7 +65,9 @@ html[data-look=blue]{
   .admin-app .admin-search{padding:0 14px;border-color:var(--line);border-radius:10px;background:#fff}
   .admin-app .admin-search input{padding:9px 0;font-size:15px}
   .admin-app .admin-search input::placeholder,.admin-app .patient-picker-control input::placeholder,.admin-app .pf-grid :is(input,textarea)::placeholder{color:var(--soft)}
-  .admin-app .admin-search:focus-within,.admin-app .patient-picker-control:focus-within{box-shadow:0 0 0 3px var(--act-tint)}
+  .admin-app .admin-search:focus-within,.admin-app .patient-picker-control:focus-within{border-color:var(--act);box-shadow:0 0 0 3px var(--act-tint)}
+  .admin-app .admin-search input:focus-visible{outline:0} /* the box around it shows the focus */
+  .person-results{border-radius:14px}
   .admin-app select:is(.appt-filter,.pf-grid select,.rep-filters select,.analytics-filters select,.monthly-setup-fields select){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%235e6883' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5 6 6.5l5-5'/%3E%3C/svg%3E");background-position:right 14px center}
   .admin-app .admin-toolbar{margin-bottom:14px;font-size:14px}
   .admin-app :is(.monthly-toolbar-month,.daily-date-filter,.rep-filters label,.report-patient-filter,.analytics-filters label){font-size:14px}
