@@ -6,7 +6,7 @@ import SidePanel from './SidePanel'
 import DeskShell, { Sheet } from './DeskShell'
 import PersonSearch from './PersonSearch'
 import PatientSearchSelect from './PatientSearchSelect'
-import StopTreatment, { StoppedNote } from './StopTreatment'
+import StopTreatment, { EndMark, StoppedNote, endActions, endLabels, endStage } from './StopTreatment'
 import BookingForm from './BookingForm'
 import BookingList from './BookingList'
 import { callText, isDue, problemText } from './lib/bookings'
@@ -146,7 +146,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     const waiting = new Set(data.bookings.map(x => x.patient_id))
     return [
       ...data.patients.filter(x => !waiting.has(x.id)).map(x => ({ key: x.id, name: x.full_name, phone: x.phone, find: [patientNo(x), x.address], detail: x.is_lead ? x.address : patientNo(x),
-        ...stops[x.id] ? { where: 'Stopped treatment', tone: 's-stopped' } : x.is_lead ? { where: 'First visit booked', tone: 's-scheduled' } : { where: 'Patient', tone: 'completed' },
+        ...stops[x.id] ? { where: endLabels[endStage(stops[x.id])], tone: `s-${endStage(stops[x.id])}` } : x.is_lead ? { where: 'First visit booked', tone: 's-scheduled' } : { where: 'Patient', tone: 'completed' },
         onOpen: () => x.is_lead ? openFirstVisit(x) : findIn('patients', x.full_name, x.phone) })),
       ...data.bookings.map(x => ({ key: x.id, name: x.patient_name, phone: x.phone, find: [x.area, x.treatment, x.notes], detail: problemText(x.treatment, x.body_side), where: `Call: ${callText(x)}`, tone: isDue(x) ? 'requested' : 's-scheduled', onOpen: () => findIn('bookings', x.patient_name, x.phone) }))
     ]
@@ -204,7 +204,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     {active === 'patients' && <div className="admin-table-wrap"><table className="admin-table">
       <thead><tr><th>Patient</th><th>Address</th><th>Found through</th><th>Therapist</th><th>Sessions and fee</th>{can('balances.view') && <th>Balance due</th>}<th>Actions</th></tr></thead>
       <tbody>{patients.map(x => <tr key={x.id}>
-        <td><strong>{x.full_name}</strong><small>{patientNo(x)} · <a href={`tel:${x.phone}`}>{x.phone}</a></small>{stops[x.id] && <><span className="admin-status s-stopped">Stopped treatment</span><small>{fmtDay(`${stops[x.id].stopped_on}T00:00`)}: {stops[x.id].reason}</small></>}</td><td>{x.address || '—'}</td>
+        <td><strong>{x.full_name}</strong><small>{patientNo(x)} · <a href={`tel:${x.phone}`}>{x.phone}</a></small>{stops[x.id] && <EndMark stop={stops[x.id]}/>}</td><td>{x.address || '—'}</td>
         <td>{referralText(x) || '—'}{x.referring_doctor && <small>{x.referring_doctor}</small>}</td>
         <td>{data.therapists.find(t => t.id === x.assigned_therapist)?.full_name || '—'}</td>
         <td>{x.sessions_planned ? `${x.sessions_done} of ${x.sessions_planned} done` : `${x.sessions_done} done`}<small>{x.default_session_fee != null ? `${money(x.default_session_fee)} each` : data.clinic_session_fee ? `${money(data.clinic_session_fee)} each, usual fee` : 'Fee not set'}</small></td>
@@ -213,7 +213,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
           {can('appointments.create') && <button type="button" className="admin-mini" onClick={() => visitFor(x.id)}>Add appointment</button>}
           {can('patients.manage') && <button type="button" className="admin-mini" onClick={() => openPatient(x)}>Edit</button>}
           {can('payments.record') && <button type="button" className="admin-mini" onClick={() => open({ kind: 'payment', patient: x, amount: '', method: 'upi', reference: '' })}>Record payment</button>}
-          <RowMenu label={x.full_name} items={[can('patients.manage') && (stops[x.id] ? { label: 'Restart treatment', onClick: () => setStopping({ patient: x, stop: stops[x.id] }) } : can('appointments.cancel') && { label: 'Stop treatment', danger: true, onClick: () => setStopping({ patient: x }) })]}/>
+          <RowMenu label={x.full_name} items={can('patients.manage') && (stops[x.id] || can('appointments.cancel')) ? endActions(x, stops[x.id], setStopping) : []}/>
         </div> : '—'}</td>
       </tr>)}{!patients.length && <tr><td colSpan="7" className="admin-empty">{busy ? 'Loading patients…' : search ? 'No matching patient. New people are in Bookings or Appointments until their first visit is completed.' : 'No patients yet. People appear here after their first completed visit.'}</td></tr>}</tbody>
     </table></div>}
