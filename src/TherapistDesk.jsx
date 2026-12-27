@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalendarDays, Camera, CheckCircle2, ClipboardCheck, Clock, History, LogOut, MapPin, MessageCircle, Pencil, Phone, Sun, Users } from 'lucide-react'
 import DeskShell, { Sheet } from './DeskShell'
 import MyAttendance from './MyAttendance'
+import PersonSearch from './PersonSearch'
 import ProofSheet from './ProofSheet'
 import { AssessmentSheet, mustAssess } from './Assessment'
 import { stoppedText } from './StopTreatment'
@@ -13,6 +14,7 @@ import { supabase } from './lib/supabase'
 import { agreementText, langLabels, savedWaLang, saveWaLang, waLink, waText } from './lib/whatsapp'
 import { loadVisits, minutesBetween } from './lib/attendance'
 import { problemText } from './lib/bookings'
+import { matchesSearch } from './lib/search'
 import { calendarPeriods, calendarRange, dayStart, fmtClock, fmtDay } from './lib/dates'
 
 // The two therapist roles share this frame, but each one gets only its own kind of visit from the database.
@@ -58,12 +60,23 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const [arriving, setArriving] = useState(null)
   const [leaving, setLeaving] = useState(null)
   const [clockReload, setClockReload] = useState(0)
+  const [search, setSearch] = useState('')
+  const [mine, setMine] = useState(null) // my patients, for the search in the page head
+
+  const seesPatients = permissions.has('patients.view')
+  const loadMine = useCallback(async () => {
+    const [{ data, error: failed }, stopped] = await Promise.all([supabase.rpc('therapist_patients', { p_role: role }), supabase.rpc('stopped_patients', { p_role: role })])
+    if (data) setMine(data)
+    else { setMine(old => old || []); setNotice(`Could not load your patients: ${failed.message}`) }
+    if (stopped.data) setStops(stopped.data)
+  }, [role])
 
   const lastLoad = useRef(0)
   const load = useCallback(async () => {
     const mine = ++lastLoad.current
     if (tab === 'attendance') { setBusy(false); return }
     setBusy(true)
+    if (seesPatients && tab !== 'patients') loadMine() // every reload, so that the search shows the right next visit
     const [{ data, error: failed }, assessed, stopped] = await Promise.all([tab === 'patients'
       ? supabase.rpc('therapist_patients', { p_role: role })
       : loadVisits(role, (([from, to]) => ({ p_from: from.toISOString(), p_to: to.toISOString() }))(datesOf(tab, period))),
@@ -72,8 +85,9 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     setBusy(false)
     if (assessed.data) setStates(assessed.data)
     if (stopped?.data) { setStops(stopped.data); data?.sort((a, b) => !!stopped.data[a.id] - !!stopped.data[b.id]) }
+    if (tab === 'patients' && data) setMine(data)
     if (failed) { setRows([]); setNotice(`Could not load: ${failed.message}`) } else setRows(tab === 'history' ? data.reverse() : data)
-  }, [tab, role, period])
+  }, [tab, role, period, seesPatients, loadMine])
   useEffect(() => { load() }, [load])
 
   async function complete() {
@@ -120,7 +134,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
 
   const tabs = [
     { key: 'today', label: 'Today', Icon: Sun }, { key: 'upcoming', label: 'Upcoming', Icon: CalendarDays },
-    ...(permissions.has('patients.view') ? [{ key: 'patients', label: 'Patients', Icon: Users }] : []),
+    ...(seesPatients ? [{ key: 'patients', label: 'Patients', Icon: Users }] : []),
     ...(home || canClock ? [{ key: 'attendance', label: 'Attendance', Icon: Clock }] : []),
     { key: 'history', label: 'History', Icon: History }
   ]
@@ -131,17 +145,22 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   // Blue design: the next visit, and every visit that still needs something, stands open. The others are one line until pressed.
   const needsMe = x => tab === 'today' && ((isOpen(x) && new Date(x.scheduled_start) <= now) || canLeave(x))
   const folds = x => look === 'blue' && x !== next && !needsMe(x)
-  const openTab = key => { if (key === tab) return; setRows([]); setNotice(''); setTab(key) }
+  const shown = rows.filter(x => matchesSearch(search, x.full_name || x.patient_name, x.phone, x.diagnosis, x.problem, x.treatment))
+  const people = (mine || []).map(x => ({ key: x.id, name: x.full_name, phone: x.phone, find: [x.diagnosis, x.problem, x.complaint], detail: x.diagnosis || problemText(x.problem, x.body_side),
+    ...stops[x.id] ? { where: 'Stopped treatment', tone: 's-stopped' } : x.next_visit ? { where: `Next: ${fmtDay(x.next_visit)}`, tone: 's-scheduled' } : { where: 'No visit booked', tone: 's-inactive' },
+    onOpen: () => { openTab('patients'); setSearch([x.full_name, x.phone].filter(Boolean).join(' ')); window.scrollTo(0, 0) } }))
+  const openTab = key => { if (key === tab) return; setRows([]); setNotice(''); setSearch(''); setTab(key) }
 
   return <DeskShell access={access} role={role} tabs={tabs} tab={tab} onTab={openTab} title={titles[tab]} notice={notice} busy={busy}
-    onRefresh={() => { setNotice(''); reloadAccess(); load(); setClockReload(n => n + 1) }} onSignOut={onSignOut} onSwitchRole={onSwitchRole}>
+    onRefresh={() => { setNotice(''); reloadAccess(); load(); setClockReload(n => n + 1) }} onSignOut={onSignOut} onSwitchRole={onSwitchRole}
+    search={seesPatients && <PersonSearch people={people} value={search} onChange={setSearch} busy={!mine} label="Search my patients" nobody="None of your patients has this name or number."/>}>
 
     {tab === 'today' && canClock && <TimeClock userId={access.user_id} role={role} reloadKey={clockReload}/>}
     {tab === 'upcoming' && <div className="period-bar"><div className="activity-views" role="group" aria-label="Period">{['week', 'month', 'nextMonth'].map(key => <button key={key} type="button" aria-pressed={period === key} onClick={() => { if (key !== period) { setRows([]); setPeriod(key) } }}>{calendarPeriods[key]}</button>)}</div>
       <p><strong>{dateText(datesOf(tab, period))}</strong>{!busy && ` · ${rows.length} ${rows.length === 1 ? word.one : word.many}`}</p></div>}
     {tab === 'today' && rows.length > 0 && <p className="desk-count"><strong>{done} of {rows.length}</strong> completed</p>}
 
-    {tab === 'attendance' ? <MyAttendance userId={access.user_id} role={role} canClock={canClock} reloadKey={clockReload}/> : tab === 'patients' ? <ul className="visit-list">{rows.map(x => <li key={x.id} className="visit-card">
+    {tab === 'attendance' ? <MyAttendance userId={access.user_id} role={role} canClock={canClock} reloadKey={clockReload}/> : tab === 'patients' ? <ul className="visit-list">{shown.map(x => <li key={x.id} className="visit-card">
       <div className="visit-card-main"><h2>{x.full_name}</h2>
         <p>{[x.age != null && `${x.age} years`, x.diagnosis].filter(Boolean).join(' · ')}</p>
         <Complaint of={x}/>
@@ -152,8 +171,8 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
         {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call {x.phone}</a>}
         {assessButton(x.id, x.full_name, true)}{treatmentButton(x.id, x.full_name)}</div>}
     </li>)}</ul>
-    : <ul className="visit-list">{rows.map((x, index) => <li key={x.id} className={`visit-card ${x === next ? 'is-next' : ''} ${folds(x) && opened !== x.id ? 'is-brief' : ''}`}>
-      {tab !== 'today' && (index === 0 || fmtDay(rows[index - 1].scheduled_start) !== fmtDay(x.scheduled_start)) && <h3 className="visit-day">{fmtDay(x.scheduled_start)}</h3>}
+    : <ul className="visit-list">{shown.map((x, index) => <li key={x.id} className={`visit-card ${x === next ? 'is-next' : ''} ${folds(x) && opened !== x.id ? 'is-brief' : ''}`}>
+      {tab !== 'today' && (index === 0 || fmtDay(shown[index - 1].scheduled_start) !== fmtDay(x.scheduled_start)) && <h3 className="visit-day">{fmtDay(x.scheduled_start)}</h3>}
       <div className="visit-card-time"><time dateTime={x.scheduled_start}>{fmtClock(x.scheduled_start)}</time>{x === next ? <em>Next</em> : <span className={`admin-status ${x.status}`}>{statusLabels[x.status]}</span>}</div>
       <div className="visit-card-main"><h2>{x.patient_name}</h2>
         <p>{x.treatment}</p>
@@ -177,7 +196,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       {folds(x) && <button type="button" className="visit-fold" aria-expanded={opened === x.id} aria-label={`Details of ${x.patient_name}, ${fmtClock(x.scheduled_start)}`} onClick={() => setOpened(opened === x.id ? null : x.id)}><ChevronDown size={20}/></button>}
     </li>)}</ul>}
 
-    {tab !== 'attendance' && !rows.length && <div className="desk-empty">{busy ? 'Loading…' : tab === 'patients' ? 'No patients are assigned to you yet.' : tab === 'history' ? `No ${word.many} in the last 90 days.` : `No ${word.many} ${tab === 'today' ? 'for you today' : 'planned in these dates'}.`}</div>}
+    {tab !== 'attendance' && !shown.length && <div className="desk-empty">{busy ? 'Loading…' : rows.length ? 'Nobody in this list matches the search.' : tab === 'patients' ? 'No patients are assigned to you yet.' : tab === 'history' ? `No ${word.many} in the last 90 days.` : `No ${word.many} ${tab === 'today' ? 'for you today' : 'planned in these dates'}.`}</div>}
 
     {assessing && <AssessmentSheet role={role} patientId={assessing.id} patientName={assessing.name} onClose={() => setAssessing(null)} onChanged={load}
       onTreat={permissions.has('treatments.edit') ? () => { setTreating(assessing); setAssessing(null) } : undefined}/>}
