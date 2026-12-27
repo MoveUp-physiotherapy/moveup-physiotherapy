@@ -54,7 +54,7 @@ begin
       and d::date >= greatest(p_schedule.starts_on, app_private.clinic_today(p_schedule.workspace_id))
       and not exists (select 1 from public.patient_leave_days l where l.patient_id = p_schedule.patient_id and l.leave_date = d::date)
       and not exists (select 1 from public.appointments a where a.patient_id = p_schedule.patient_id
-        and (a.scheduled_start at time zone v_zone)::date = d::date and a.treatment_stop_id is null and not a.cancelled_by_schedule)
+        and (a.scheduled_start at time zone v_zone)::date = d::date and a.treatment_stop_id is null and not (a.cancelled_by_schedule and a.status = 'cancelled'))
   loop
     v_start := (v_day + p_schedule.visit_time) at time zone v_zone;
     continue when v_start <= now();
