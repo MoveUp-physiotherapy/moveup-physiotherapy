@@ -1,3 +1,4 @@
+import Pager from './Pager'
 import { useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, Eye, Search } from 'lucide-react'
 import { Sheet } from './DeskShell'
@@ -63,7 +64,7 @@ function PatientTable({ call, contactOnly, reloadKey }) {
         {found.slice(0, limit).map(row => <tr key={row.id}><td><strong>{row.full_name}</strong><small>{row.phone}</small></td><td>{row.diagnoses.join(', ') || 'Not recorded'}{row.goals && <small>Goal: {row.goals}</small>}</td><td>{row.treatments.join(', ') || '—'}</td>
           <td>{row.sessions}<small>{row.first_day === row.last_day ? fmtDate(row.first_day) : `${fmtDate(row.first_day)} to ${fmtDate(row.last_day)}`}</small></td><td>{row.therapists.join(', ')}</td>
           <td><span className={`admin-status ${answerClass(row.consent)}`}>{answerText(row.consent)}</span></td><td><button type="button" className="admin-mini" onClick={() => openForm(row)}>{row.consent ? 'Change answer' : 'Record answer'}</button></td></tr>)}
-        {!found.length && <tr><td colSpan="7" className="admin-empty">Nobody matches this search.</td></tr>}</tbody></table></div>
+        {!found.length && <tr><td colSpan="7" className="admin-empty">Nobody matches this search.</td></tr>}</tbody></table></div><Pager count={found.length}/>
       {found.length > limit && <button type="button" className="admin-mini" onClick={() => setLimit(limit + PAGE)}>Show more</button>}
     </>}
     {form && <Sheet title="Research consent" intro={form.row.full_name} onClose={() => setForm(null)} onSubmit={save} busy={busy} error={error} submitLabel="Save answer"><div className="pf-grid consent-form">

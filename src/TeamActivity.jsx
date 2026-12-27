@@ -1,3 +1,4 @@
+import Pager from './Pager'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, ExternalLink, House, Plus } from 'lucide-react'
 import { Sheet } from './DeskShell'
@@ -78,7 +79,7 @@ export default function TeamActivity({ view, onView, date, onDate, reloadKey }) 
           <td>{x.check_in ? <>{fmtClock(x.check_in.checked_in_at)}<small className={x.check_in.gps_captured && !x.check_in.far_from_home ? '' : 'due'}>{x.check_in.far_from_home ? `${distance(x.check_in.metres_from_home)} from the saved home` : x.check_in.gps_captured ? 'Location saved' : 'No location'}</small></> : x.status === 'completed' ? <span className="admin-status s-new">No check-in</span> : '—'}</td>
           <td>{x.check_in?.check_out ? <>{fmtClock(x.check_in.check_out.marked_at)}<small>{minutesBetween(x.check_in.checked_in_at, x.check_in.check_out.marked_at)} min there</small></> : '—'}</td>
           <td>{x.completed_at && x.status === 'completed' ? <>{fmtClock(x.completed_at)}<small>{fmtDay(x.completed_at)}</small></> : <span className={`admin-status ${x.status}`}>{statusText[x.status]}</span>}</td>
-          <td>{x.check_in && <button type="button" className="admin-mini" onClick={() => setShown(x)}>View check-in</button>}</td></tr>)}</tbody></table></div>
+          <td>{x.check_in && <button type="button" className="admin-mini" onClick={() => setShown(x)}>View check-in</button>}</td></tr>)}</tbody></table></div><Pager count={visits.length} reset={String(+date)}/>
     </> : <div className="desk-empty">No home visits in this period.</div>}
 
     {form && <Sheet title={form.id ? 'Correct hours' : 'Add hours'} intro={`${form.name}. The old times and your reason are kept in the record.`} onClose={() => setForm(null)} onSubmit={save} busy={busy} error={error} submitLabel="Save hours"><div className="pf-grid">

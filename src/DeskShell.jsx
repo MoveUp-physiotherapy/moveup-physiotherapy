@@ -26,8 +26,7 @@ export default function DeskShell({ access, role, tabs, tab, onTab, title, notic
       {tabs.map(({ key, label, Icon, count }) => <button key={key} type="button" className={tab === key ? 'selected' : ''} onClick={() => go(key)}><Icon size={18}/> {label}{count > 0 && <b className="is-waiting">{count}</b>}</button>)}
       {onSwitchRole && <button type="button" onClick={onSwitchRole}><Repeat2 size={18}/> Switch role</button>}
       <LookSwitch/>
-      <div className="nav-person"><strong>{access.name}</strong><small>{roleLabels[role]}</small></div>
-      <button type="button" className="admin-logout" onClick={onSignOut}><LogOut size={17}/> Sign out</button>
+      <div className="nav-foot"><div className="nav-person"><strong>{access.name}</strong><small>{roleLabels[role]}</small></div><button type="button" className="admin-logout" onClick={onSignOut}><LogOut size={17}/> <span>Sign out</span></button></div>
     </aside>
     <main className="admin-main">
       <header className="admin-top">

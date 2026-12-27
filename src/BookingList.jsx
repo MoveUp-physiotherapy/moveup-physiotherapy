@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import RowMenu from './RowMenu'
 import SidePanel from './SidePanel'
+import Pager from './Pager'
 import { useLook } from './lib/look'
 import { callText, isDue, problemText } from './lib/bookings'
 import { fmtDay } from './lib/dates'
@@ -30,7 +31,7 @@ export default function BookingList({ open, dismissed, search, busy, onAppointme
   return <>
     {!search && <div className="stage-bar" role="group" aria-label="Which bookings">{Object.keys(groups).map(key =>
       <button key={key} type="button" aria-pressed={view === key} className={view === key ? 'stage-chip on' : 'stage-chip'} onClick={() => setView(key)}>{labels[key]} <b>{groups[key].length}</b></button>)}</div>}
-    <div className="beside"><div className="admin-table-wrap"><table className="admin-table booking-list">
+    <div className="beside"><div><div className="admin-table-wrap"><table className="admin-table booking-list">
       <thead><tr><th>Name</th><th>Problem</th><th>Area</th><th>Call</th><th>Came from</th><th>Action</th></tr></thead>
       <tbody>{rows.map(x => <tr key={x.id} className={shown === x ? 'is-shown' : ''} onClick={blue ? () => setPicked(x.id) : undefined}>
         <td>{blue ? <button type="button" className="linklike" aria-pressed={shown === x}>{x.patient_name}</button> : <strong>{x.patient_name}</strong>}<small><a href={`tel:${x.phone}`}>{x.phone}</a></small></td>
@@ -41,7 +42,7 @@ export default function BookingList({ open, dismissed, search, busy, onAppointme
         <td>{x.source === 'clinic' ? 'Added by the clinic' : 'Website'}<small>{fmtDay(x.created_at)}</small></td>
         <td>{actionsOf(x) || '—'}</td>
       </tr>)}{!rows.length && <tr><td colSpan="6" className="admin-empty">{busy ? 'Loading bookings…' : search ? 'Nobody matches this search.' : view === 'due' ? 'Nobody to call today. Press New booking when somebody calls.' : view === 'later' ? 'No calls planned for later.' : 'Nobody was dismissed.'}</td></tr>}</tbody>
-    </table></div>
+    </table></div><Pager count={rows.length} reset={`${view} ${search}`}/></div>
     {shown && <SidePanel label="Booking details" name={shown.patient_name} phone={shown.phone} chips={statusOf(shown)}
       facts={[['Problem', problemText(shown.service, shown.body_side)], ['In the patient’s words', shown.notes], ['Area', shown.area], ['Asked for', shown.preferred_date && fmtDay(`${shown.preferred_date}T00:00`)],
         ['Came from', shown.source === 'clinic' ? 'Added by the clinic' : 'Website', fmtDay(shown.created_at)], ['First visit', isOpen(shown) && shown.patient_id && 'Did not happen']]}>{actionsOf(shown)}</SidePanel>}</div>

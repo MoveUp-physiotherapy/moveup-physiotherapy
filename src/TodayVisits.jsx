@@ -1,4 +1,5 @@
 import SessionDial from './SessionDial'
+import Pager from './Pager'
 import { AlertCircle, CheckCircle2, MapPin, Phone } from 'lucide-react'
 
 const isOpen = visit => visit.status === 'requested' || visit.status === 'confirmed'
@@ -24,7 +25,7 @@ export default function TodayVisits({ appts, patientById, busy, onOpenProfile, o
       </div>
       {visits.length > 0 && <div className="today-card-dial"><SessionDial done={done} total={visits.length} label={`${done} of ${visits.length} visits done`}/><span>visits done</span></div>}
     </header>
-    {visits.length > 0 ? <ol>{visits.map(visit => {
+    {visits.length > 0 ? <><ol>{visits.map(visit => {
       const patient = patientById.get(visit.patient_id)
       const phone = String(patient?.phone || '').replace(/[^\d+]/g, '')
       const completed = visit.status === 'completed'
@@ -43,7 +44,7 @@ export default function TodayVisits({ appts, patientById, busy, onOpenProfile, o
           </>}
         </div>
       </li>
-    })}</ol> : <div className="today-card-empty">
+    })}</ol><Pager count={visits.length}/></> : <div className="today-card-empty">
       <p>{busy ? 'Loading today’s visits…' : 'No visits are planned for today.'}</p>
       {!busy && <button type="button" className="admin-mini" onClick={onSchedule}>Add appointment</button>}
     </div>}
