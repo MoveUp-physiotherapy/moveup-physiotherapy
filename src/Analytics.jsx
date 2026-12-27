@@ -86,7 +86,10 @@ export default function Analytics({ reloadKey }) {
 const patientsAndSessions = [['patients', 'Patients'], ['sessions', 'Sessions']]
 const withNew = [['patients', 'Patients'], ['new_patients', 'New'], ['sessions', 'Sessions']]
 
+const counts = { diagnoses: 'Diagnoses', treatments: 'Treatments', referrals: 'Referral sources', therapists: 'Therapists' }
+
 function Overview({ data, busy, about, from, to, filtered, onDiagnosis, onDownload }) {
+  const [count, setCount] = useState('diagnoses')
   return <div className={busy ? 'is-loading' : ''} aria-busy={busy}>
     <div className="analytics-answer">
       <p><strong>{plural(data.patients, 'patient')}</strong> completed at least one session from {fmtDate(from)} to {fmtDate(to)}.{about && <> Filter: <b>{about}</b>.</>}</p>
@@ -94,17 +97,16 @@ function Overview({ data, busy, about, from, to, filtered, onDiagnosis, onDownlo
     </div>
     {!data.patients ? <div className="desk-empty">No completed sessions match. Try longer dates or fewer filters.</div> : <>
       <div className="kpi-grid">{[['New patients', data.new_patients], ['Returning patients', data.patients - data.new_patients], ['Sessions completed', data.sessions], ['Patients without a diagnosis', data.without_diagnosis]].map(([label, value]) => <article key={label} className="kpi"><small>{label}</small><strong>{value}</strong></article>)}</div>
+      <div className="activity-views" role="group" aria-label="Count by">{Object.entries(counts).map(([key, label]) => <button key={key} type="button" aria-pressed={count === key} onClick={() => setCount(key)}>{label}</button>)}</div>
       <div className="analytics-grid">
         <div>
-          <BarTable title="Diagnoses" first="Diagnosis" rows={data.diagnoses} columns={withNew} empty="No diagnosis is recorded for these patients." onPick={filtered ? null : onDiagnosis}
-            note="A patient whose diagnosis changed counts once under each diagnosis."/>
-          <BarTable title="Treatments given" first="Treatment" rows={data.treatments} columns={patientsAndSessions} note="One session can hold several treatments."/>
+          {count === 'diagnoses' && <BarTable title="Diagnoses" first="Diagnosis" rows={data.diagnoses} columns={withNew} empty="No diagnosis is recorded for these patients." onPick={filtered ? null : onDiagnosis}
+            note="A patient whose diagnosis changed counts once under each diagnosis."/>}
+          {count === 'treatments' && <BarTable title="Treatments given" first="Treatment" rows={data.treatments} columns={patientsAndSessions} note="One session can hold several treatments."/>}
+          {count === 'referrals' && <BarTable title="Referral sources" first="Source" rows={data.referrals} columns={withNew}/>}
+          {count === 'therapists' && <BarTable title="Therapists" first="Therapist" rows={data.therapists} columns={patientsAndSessions} note="A patient treated by two therapists counts under both."/>}
         </div>
-        <div>
-          <MonthChart months={data.months}/>
-          <BarTable title="Referral sources" first="Source" rows={data.referrals} columns={withNew}/>
-          <BarTable title="Therapists" first="Therapist" rows={data.therapists} columns={patientsAndSessions} note="A patient treated by two therapists counts under both."/>
-        </div>
+        <div><MonthChart months={data.months}/></div>
       </div>
       <p className="analytics-note">New means that the first session at the clinic was in this period.</p>
     </>}

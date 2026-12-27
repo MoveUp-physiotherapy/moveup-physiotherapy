@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, ClipboardList, Plus, Users } from 'lucide-react'
 import DayBoard, { ViewSwitch, WeekBoard, addDays, sameDay, shownVisit, startOfDay, weekStart } from './DayBoard'
 import RowMenu from './RowMenu'
+import Pager from './Pager'
 import SidePanel from './SidePanel'
 import DeskShell, { Sheet } from './DeskShell'
 import PersonSearch from './PersonSearch'
@@ -186,7 +187,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     {active === 'appointments' && view === 'week' && <WeekBoard visits={boardVisits} day={day} onDay={setDay} onOpenDay={next => { setDay(next); setPicked(null); setView('day') }}
       onPick={visit => { setDay(startOfDay(visit.start)); setView('day'); showVisit(visit.id) }}/>}
 
-    {active === 'appointments' && view !== 'week' && <div className={beside ? 'admin-table-wrap has-panel' : 'admin-table-wrap'}><table className="admin-table">
+    {active === 'appointments' && view !== 'week' && <><div className={beside ? 'admin-table-wrap has-panel' : 'admin-table-wrap'}><table className="admin-table">
       <thead><tr><th>When</th><th>Patient</th><th>Treatment</th><th>Therapist</th><th>Place</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody>{visits.map(x => <tr key={x.id} id={`visit-${x.id}`} className={picked === x.id ? 'is-picked' : ''}>
         <td>{view === 'day' ? <><strong>{fmtClock(x.scheduled_start)}</strong><small>to {fmtClock(x.scheduled_end)}</small></> : <><strong>{fmtDay(x.scheduled_start)}</strong><small>{fmtClock(x.scheduled_start)} – {fmtClock(x.scheduled_end)}</small></>}</td>
@@ -196,12 +197,12 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
         <td><span className={`admin-status ${x.status}`}>{statusLabels[x.status]}</span>{x.reason && <small>{x.reason}</small>}</td>
         <td>{actionsOf(x) || '—'}</td>
       </tr>)}{!visits.length && <tr><td colSpan="7" className="admin-empty">{busy ? 'Loading appointments…' : 'No appointments for these dates.'}</td></tr>}</tbody>
-    </table></div>}
+    </table></div><Pager count={visits.length} reset={`${view} ${range} ${therapist} ${+day} ${search}`}/></>}
 
     {active === 'bookings' && <BookingList open={bookings} search={search} busy={busy} canLead={canLead} canBook={canBook}
       onAppointment={x => x.patient_id ? visitFor(x.patient_id) : openBooking(x, 'appointment')} onCallLater={x => openBooking(x, 'later')} onDismiss={x => open({ kind: 'dismiss', booking: x })}/>}
 
-    {active === 'patients' && <div className="admin-table-wrap"><table className="admin-table">
+    {active === 'patients' && <><div className="admin-table-wrap"><table className="admin-table">
       <thead><tr><th>Patient</th><th>Address</th><th>Found through</th><th>Therapist</th><th>Sessions and fee</th>{can('balances.view') && <th>Balance due</th>}<th>Actions</th></tr></thead>
       <tbody>{patients.map(x => <tr key={x.id}>
         <td><strong>{x.full_name}</strong><small>{patientNo(x)} · <a href={`tel:${x.phone}`}>{x.phone}</a></small>{stops[x.id] && <EndMark stop={stops[x.id]}/>}</td><td>{x.address || '—'}</td>
@@ -216,7 +217,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
           <RowMenu label={x.full_name} items={can('patients.manage') && (stops[x.id] || can('appointments.cancel')) ? endActions(x, stops[x.id], setStopping) : []}/>
         </div> : '—'}</td>
       </tr>)}{!patients.length && <tr><td colSpan="7" className="admin-empty">{busy ? 'Loading patients…' : search ? 'No matching patient. New people are in Bookings or Appointments until their first visit is completed.' : 'No patients yet. People appear here after their first completed visit.'}</td></tr>}</tbody>
-    </table></div>}
+    </table></div><Pager count={patients.length} reset={search}/></>}
 
     {form?.kind === 'visit' && <Sheet title={form.id ? 'Reschedule or edit appointment' : 'Add appointment'} onClose={() => setForm(null)} onSubmit={saveVisit} busy={saving} error={error} submitLabel="Save appointment"><div className="pf-grid">
       <div className="pf-wide pf-search-field"><span>Patient</span><PatientSearchSelect patients={data.patients} value={form.patient_id} onChange={choosePatient} disabled={!!form.id}/>

@@ -108,16 +108,16 @@ export default function BookingForm({ role, booking, start = '', slot, clinicFee
       <label>Start time<input required type="time" value={f.time} onChange={set('time')}/></label>
       <label>Length<select value={f.duration} onChange={set('duration')}>{durationOptions.map(m => <option key={m} value={m}>{m} minutes</option>)}</select></label>
       <label>Visit at<select value={f.visit_type} onChange={event => change({ visit_type: event.target.value, therapist_id: therapistsFor(event.target.value).some(x => x.id === f.therapist_id) ? f.therapist_id : '' })}>{Object.entries(visitTypeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      <label className="pf-wide">Therapist<select required value={f.therapist_id} onChange={set('therapist_id')}><option value="">Choose a therapist</option>{therapists.map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+      <label className="pf-wide pf-one">Therapist<select required value={f.therapist_id} onChange={set('therapist_id')}><option value="">Choose a therapist</option>{therapists.map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
       {clash && <label className="pf-wide">Reason for booking at the same time<input required minLength={5} value={f.overlap_reason} onChange={event => { setError(''); setF(old => ({ ...old, overlap_reason: event.target.value })) }} placeholder="e.g. both patients are in the same home"/></label>}
       <label className="pf-wide">Home address<input required minLength={3} maxLength={500} value={f.address} onChange={set('address')} placeholder="Full address"/></label>
       <label>How did they find the clinic?<select required value={f.referral_source} onChange={set('referral_source')}><option value="">Choose one</option>{referralChoices(f.referral_source).map(x => <option key={x}>{x}</option>)}</select></label>
       {['Doctor referral', 'Hospital referral'].includes(f.referral_source) && <label>{f.referral_source === 'Hospital referral' ? 'Hospital or doctor name' : 'Doctor’s name'}<input required={f.referral_source === 'Doctor referral'} value={f.referring_doctor} onChange={set('referring_doctor')}/></label>}
       {f.referral_source === 'Other' && <label>Describe the source<input required value={f.referral_source_other} onChange={set('referral_source_other')}/></label>}
-      <label>Fee for one session (₹)<input required={!clinicFee} type="number" min="0" inputMode="numeric" value={f.default_session_fee} onChange={set('default_session_fee')} placeholder={clinicFee ? String(clinicFee) : ''}/>{clinicFee && <small>Leave empty for the usual fee of {money(clinicFee)}.</small>}</label>
+      <label>Fee for one session (₹)<input required={!clinicFee} type="number" min="0" inputMode="numeric" value={f.default_session_fee} onChange={set('default_session_fee')} placeholder={clinicFee ? `Usual fee ${money(clinicFee)}` : ''}/></label>
       <label>Date of birth (optional)<input type="date" max={toDateInput(new Date())} value={f.date_of_birth} onChange={set('date_of_birth')}/></label>
       {owner && <>
-        <label>Total sessions planned (optional)<input type="number" min="1" max="500" inputMode="numeric" value={f.planned_sessions} onChange={set('planned_sessions')}/></label>
+        <label>Sessions planned (optional)<input type="number" min="1" max="500" inputMode="numeric" value={f.planned_sessions} onChange={set('planned_sessions')}/></label>
         <TreatmentPicker label="Provisional diagnosis (optional)" value={{ diagnosis: f.diagnosis, treatment: f.treatment }} onChange={({ diagnosis = f.diagnosis, treatment = f.treatment }) => change({ diagnosis, treatment })}/>
         <section className="monthly-setup-panel">
           <label className="monthly-setup-toggle"><input type="checkbox" checked={f.repeat} onChange={event => change({ repeat: event.target.checked })}/>

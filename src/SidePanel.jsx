@@ -8,9 +8,8 @@ export default function SidePanel({ label, chips, name, onName, phone, address, 
   return <aside className="side-panel no-print" aria-label={label}>{empty ? <p className="side-empty">{empty}</p> : <>
     <div className="side-chips">{chips}</div>
     <h2>{onName ? <button type="button" className="linklike" onClick={onName}>{name}</button> : name}</h2>
-    {phone && <p className="side-phone">{phone}</p>}
-    {(phone || address) && <div className="side-reach">
-      {phone && <a className="admin-mini" href={`tel:${String(phone).replace(/[^\d+]/g, '')}`}><Phone size={16}/> Call</a>}
+        {(phone || address) && <div className="side-reach">
+      {phone && <a className="admin-mini" aria-label={`Call ${phone}`} href={`tel:${String(phone).replace(/[^\d+]/g, '')}`}><Phone size={16}/> {phone}</a>}
       {address && <a className="admin-mini" href={mapLink(address)} target="_blank" rel="noreferrer"><MapPin size={16}/> Map</a>}</div>}
     <dl>{facts.filter(x => x[1]).map(([title, text, more]) => <div key={title}><dt>{title}</dt><dd>{text}{more && <small>{more}</small>}</dd></div>)}</dl>
     <div className="side-actions">{children}</div>

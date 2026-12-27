@@ -1,0 +1,280 @@
+/* Fits every screen into the window, so there is very little to scroll. Loaded last, for both designs, on the screen only.
+   Rule for new screens: nothing inside a page gets its own scroll bar. Long lists get <Pager/>, boards use useRoom(). */
+@media screen{
+html[data-look]{
+  [data-off]{display:none!important}
+  .pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:10px 0 0;color:var(--soft);font-size:14.5px}
+  .pager[hidden]{display:none}
+  .pager span{margin-right:auto;font-variant-numeric:tabular-nums}
+  .admin-app .pager .admin-mini{display:inline-flex;align-items:center;gap:5px;min-width:88px;justify-content:center;background:var(--card)}
+  .pager .admin-mini:disabled{opacity:.45;cursor:default}
+  .admin-app .today-card .pager{margin:4px 0 8px}
+
+  .nav-foot{display:flex;align-items:center;gap:6px;margin-top:6px;padding-top:8px;border-top:1px solid var(--rail-line)}
+  .nav-foot .nav-person{flex:1;min-width:0;margin:0;padding:0 0 0 12px;border:0}
+  .admin-app .admin-sidebar .nav-foot .admin-logout{flex:none;width:auto;margin:0;padding-inline:12px;font-size:14px}
+
+  .toolbar-counts{display:flex;flex-wrap:wrap;gap:2px 16px;margin:0 0 0 auto;color:var(--soft)}
+  .toolbar-counts b{color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums}
+  .week-more{min-height:32px;border:0;border-radius:9px;background:none;color:var(--act);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+  .week-more:hover{background:var(--act-tint)}
+  .team-note{margin:0 0 12px;color:var(--soft);font-size:14.5px}
+  .team .team-head .activity-views{margin:0}
+
+  .dash-money{display:grid;gap:8px;width:100%;color:var(--soft);font:inherit;font-size:14.5px;text-align:left;cursor:pointer}
+  .dash-money:hover{border-color:var(--act)}
+  .dash-money>span{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .dash-money b{color:var(--ink);font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
+  .dash-money .is-due b{color:var(--stop)}
+  .dash-money .dash-money-head{color:var(--ink);font-size:17px;font-weight:650}
+  .dash-money-head span{display:inline-flex;align-items:center;color:var(--act);font-size:14.5px;font-weight:600}
+  .admin-app .dash-side .stage-list{grid-template-columns:1fr 1fr}
+  .money-page{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));align-items:start;gap:0 16px}
+  .admin-app .money-page .rep-h{margin-top:4px}
+  .admin-app .money-page .admin-table{min-width:0}
+  .profile-id .crumbs{margin:0 8px 0 -6px}
+  .pf-modal,.bell-list,.person-results,.patient-picker-results{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .admin-app .schedule-visits{max-height:none;overflow:visible}
+  .admin-app .month-chart{overflow:visible}
+  .admin-app .month-chart li{flex:1 1 0;min-width:0;max-width:none}
+  .admin-app .month-chart i{width:min(60%,34px)}
+}
+}
+
+/* ---------- Computer ---------- */
+@media screen and (min-width:961px){
+html[data-look]{
+  /* The menu shares out the height of the window. Each line shrinks a little before anything would need a scroll bar. */
+  .admin-app .admin-sidebar{padding-block:14px 10px;gap:0;scrollbar-width:none}
+  .admin-app .admin-sidebar>img{flex:none;width:92px;margin-bottom:6px}
+  .admin-app .admin-sidebar>button{flex:0 1 42px;min-height:28px;padding-block:2px}
+  .nav-group{flex:0 1 auto;margin-block:clamp(2px,1.2vh,14px) 2px;line-height:1.3}
+  .admin-app .admin-sidebar .look-switch{margin-top:auto}
+  .nav-foot{flex:none}
+  .nav-foot .nav-person :is(strong,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .admin-app .admin-sidebar .nav-foot .admin-logout{gap:6px;padding-inline:8px;white-space:nowrap}
+  .admin-app .admin-main{padding-bottom:16px}
+  .admin-app .board{margin-bottom:0}
+  .board-scroll:not(:has(.cols)){margin-bottom:16px}
+  .admin-app .admin-footnote{display:none}
+
+  .side-panel{max-height:none;overflow:visible;padding:14px 18px}
+  .admin-app .side-panel h2{margin-top:8px}
+  .side-reach{grid-auto-columns:auto;margin-top:10px}
+  .side-reach .admin-mini{padding-inline:8px;white-space:nowrap}
+  .side-panel dl{gap:7px;margin-top:12px;padding-top:12px}
+  .side-panel dl>div{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;align-items:baseline}
+  .side-panel dd{margin:0;line-height:1.35}
+  .side-panel dt{line-height:1.3}
+  .side-panel dd small{line-height:1.35}
+  .side-actions{margin-top:12px}
+  .admin-app .side-actions .appt-actions{flex-wrap:nowrap}
+  .admin-app .side-actions .admin-mini{padding-inline:10px;white-space:nowrap}
+  .side-actions .admin-mini.primary{flex-basis:auto}
+  .admin-app .side-panel:has(.appt-actions>:nth-child(4)) .appt-actions{flex-wrap:wrap}
+
+  /* Wide forms, so that all questions are seen at once. The save button stays in view. */
+  .admin-app .pf-backdrop{padding:12px;align-items:center}
+  .admin-app .pf-modal{max-height:calc(100vh - 24px);padding:20px 24px 0}
+  .admin-app .pf-modal>:last-child:not(.pf-actions){margin-bottom:20px}
+  .admin-app .pf-modal .pf-actions{position:sticky;z-index:2;bottom:0;margin:14px -24px 0;padding:10px 24px 14px;background:var(--card)}
+  .admin-app .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)){max-width:1000px}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .pf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .pf-grid>.pf-wide{grid-column:span 2}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .pf-grid>.pf-one{grid-column:span 1}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .pf-grid>.known-person{grid-column:1/-1}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .whatsapp-tick{align-self:end}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .treatment-picker:has(>label){grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .treatment-picker>:is(label,fieldset){grid-column:span 2;align-content:start}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .treatment-picker:has(>label)>.treatment-list{display:contents}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .treatment-picker:has(>label) :is(.treatment-head,.treatment-write){grid-column:3/5;grid-row:1;margin:0}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .treatment-picker:has(>label) .treatment-write{align-self:end}
+  .pf-modal:is(:has(.pf-grid>:nth-child(7)),:has(.next-step)) .treatment-picker:has(>label) .treatment-list>:not(.treatment-head,.treatment-write){grid-column:1/-1;margin:0}
+}
+}
+@media screen and (min-width:1240px){html[data-look=blue] .has-panel+.pager{display:none}}
+@media screen and (min-width:961px) and (max-height:820px){
+html[data-look]{
+  .admin-app .admin-top{min-height:60px;margin-bottom:12px;padding-block:7px}
+  .admin-app .admin-toolbar{margin-bottom:10px}
+  .admin-app .admin-toolbar :is(.appt-filter,.admin-add,.admin-mini){min-height:38px;padding-block:6px}
+  .admin-app .stage-bar{margin-bottom:10px}
+  .admin-app .board-head{margin:10px 0 8px}
+  .admin-app .board-hint{display:none} /* the empty time under the pointer says the same */
+  .cols-head strong{padding-block:4px}
+  .cols-head i{width:28px;height:28px}
+  .cols-body{margin-block:9px 2px}
+  .admin-app .board-head{flex-wrap:nowrap;min-height:26px;gap:12px}
+  .admin-app .board-head :is(h2,p){white-space:nowrap}
+  .admin-app .board-head:not(.week-head) .admin-mini{min-height:26px;margin-left:auto;padding:1px 12px}
+  .admin-app .board-day{min-height:44px;padding:2px 0;line-height:1.35}
+  .admin-app .board-day :is(span,strong){display:inline}
+  .admin-app .monthly-setup-note{font-size:13px;line-height:1.4}
+  .admin-app .monthly-setup-panel{margin:0;padding:8px 12px}
+  .admin-app .treatment-list .weekday-chip{min-height:32px!important;padding:4px 11px}
+  .admin-app .treatment-write .admin-mini{min-height:38px}
+  .treatment-list summary{min-height:0}
+  .admin-app .admin-table th{padding-block:8px}
+  .admin-app .admin-table td{padding-block:7px}
+  .admin-app .admin-table .admin-mini{min-height:34px;padding-block:4px}
+  .side-panel dl>div:first-child dd small{display:none} /* the day stands above the board */
+  .side-panel dd small{display:inline;margin-left:6px}
+  .admin-app .pf-modal h2:has(+.pf-grid){margin-bottom:8px}
+  .admin-app .pf-grid :is(label,.pf-search-field){gap:4px}
+  .admin-app .pf-grid :is(input,select,textarea):not([type=checkbox],[type=radio],[role=switch]){min-height:38px;padding-block:6px}
+  .admin-app .pf-grid :is(.weekday-chip,.side-pick .weekday-chip){min-height:36px!important;padding-block:5px}
+  .admin-app .next-step{margin-block:10px}
+  .admin-app .pf-modal:has(.monthly-field) .pf-sub{display:none}
+  .admin-app .pf-modal:has(.monthly-field) h2{margin-bottom:8px}
+  .monthly-setup-note{margin-top:8px}
+  .admin-app .next-step button{min-height:42px}
+}
+}
+@media screen and (min-width:1101px){
+html[data-look]{
+  .admin-app .board-grid{min-width:0}
+  .cols-head strong>span,.cols-head small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .admin-app .admin-table :is(th,td){padding-inline:12px}
+  .admin-app .admin-table .appt-actions{gap:6px}
+  .admin-app .admin-table .admin-mini{padding-inline:10px;white-space:nowrap}
+  .admin-app .admin-table td:is(:nth-child(2),:nth-child(3),:nth-child(4)){max-width:210px}
+
+  .admin-app .cols-track .board-visit.is-short{padding-inline:7px;line-height:1.15}
+  .admin-app .cols-track .board-visit.is-short.is-shared small{display:none}
+  .week-day .board-visit{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:0 6px;min-height:46px;padding:4px 7px}
+  .week-day .board-visit b{grid-column:1/-1;grid-row:2}
+  .week-day .board-visit em{grid-column:2;grid-row:1}
+  .admin-app .toolbar-second{flex:0 1 auto;gap:8px}
+  .admin-app .toolbar-second .admin-mini{padding-inline:10px}
+  .toolbar-second input[type=month]{width:158px;padding-inline:8px}
+  .admin-app .admin-table td small{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  .admin-app .admin-table td:nth-child(3):not(:last-child){min-width:120px}
+
+  .dash{grid-template-columns:minmax(0,1fr) 320px}
+  .dash-side{grid-template-columns:minmax(0,1fr)}
+  .admin-app .today-card{padding:12px 18px 4px}
+  .admin-app .today-card li{grid-template-columns:126px minmax(0,1fr) auto;gap:10px;padding:5px 0}
+  .admin-app .today-card li.is-next{margin-inline:-10px;padding-inline:10px}
+  .admin-app .today-card li:first-child{margin-top:4px}
+  .today-card time{white-space:nowrap}
+  .admin-app .today-card time em{display:inline-block;margin:0 0 0 6px}
+  .today-card-who{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;column-gap:10px}
+  .admin-app .today-card-who small{grid-column:1/-1;overflow:hidden;margin:0;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
+  .admin-app .today-card-who small:first-of-type{grid-column:2}
+  .admin-app .today-card-actions .admin-mini{min-height:36px;padding-block:5px}
+  .admin-app .today-card-alert{min-height:40px;margin:4px 0 8px;padding-block:7px}
+  .dash-card{padding:14px 18px}
+  .admin-app .stage-list .stage-chip{padding:8px 12px}
+  .money-page{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.3fr)}
+  .money-page .dash-big{margin:4px 0 8px}
+  .money-page .dash-card dl div{padding:6px 0}
+
+  .pay-sum div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;padding:9px 16px}
+  .pay-sum small{flex:1 0 100%}
+  .admin-app .pay-sum strong{font-size:20px}
+  .pay-sum{margin-bottom:10px}
+  .pay-months{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start;gap:16px}
+  .pay-months>:only-child{grid-column:1/-1}
+  .admin-app .pay-months .month-chart span{font-size:10.5px;letter-spacing:-.03em}
+  .admin-app .pay-months .month-chart small{overflow:hidden;font-size:11px;letter-spacing:-.03em}
+  .pay-months .month-chart ol{gap:4px}
+  .admin-app .pay-months .admin-table :is(th,td){padding-inline:6px;font-size:13.5px}
+  .admin-app .daily-kpi-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:0}
+  .admin-app .daily-transactions .admin-empty{padding-block:14px}
+  .admin-app .daily-kpi{min-height:0;padding:9px 12px}
+  .admin-app .daily-kpi span{display:none}
+  .admin-app .daily-close-sheet{padding:14px 18px}
+  .admin-app .daily-close-heading{display:none} /* the date is in the bar above, and the printed sheet keeps its heading */
+  .admin-app :is(.daily-method-section,.daily-transactions){margin-top:12px}
+  .admin-app .daily-section-title{margin-bottom:6px}
+  .admin-app .daily-kpi small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .admin-app .daily-kpi strong{font-size:19px}
+  .admin-app .daily-method-card{padding:7px 12px}
+  .admin-app .daily-method-card strong{margin:0}
+
+  /* The names of the filters are for screen readers here: each box already says "All diagnoses", "All therapists". */
+  .admin-app .analytics-filters label:not(:has(input)){font-size:0}
+  .admin-app .analytics-filters{align-items:end;gap:10px;margin-block:10px}
+  .admin-app .analytics-answer{margin-bottom:10px;padding:8px 18px}
+  .analytics .kpi-grid{gap:10px;margin-bottom:10px}
+  .analytics .kpi{display:flex;flex-direction:row-reverse;align-items:baseline;justify-content:flex-end;gap:10px;min-height:0;padding:9px 16px}
+  .admin-app .analytics .activity-views{margin-bottom:10px}
+  .admin-app .month-chart ol{min-height:170px}
+  .analytics .kpi small{white-space:nowrap;letter-spacing:-.01em}
+  .analytics .analytics-card{padding:12px 18px}
+  .admin-app .bar-table :is(tbody th,td){padding-block:3px}
+  .admin-app .bar-table i{height:5px;margin-top:1px}
+  .admin-app .bar-table button{margin:0;padding:0;min-height:22px}
+
+  /* Patient page: the head is two lines, and the calendar stands beside everything else. */
+  .admin-app .profile-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;margin-bottom:12px;padding:12px 18px}
+  .admin-app .profile-card>*{grid-column:1/-1}
+  .admin-app .profile-card>.profile-id{grid-column:1;margin:0;flex-wrap:nowrap}
+  .admin-app .profile-card>.appt-actions{grid-column:2;order:0;justify-content:flex-end;margin:0}
+  .admin-app .profile-card>.end-note{order:1}
+  .admin-app .profile-card>.profile-tabs{margin:8px -18px 0;padding:0 12px}
+  .admin-app .profile-tabs button{min-height:38px;padding-block:5px}
+  .admin-app .facts{margin-top:10px}
+  .admin-app .profile>.rep-h{margin:0 0 8px}
+  .admin-app .profile .facts dd .linklike{display:inline;min-height:0;margin-left:4px;padding:0;line-height:inherit}
+  .admin-app .profile>:is(.progress-card,.patient-calendar-card,.coming-card){margin-bottom:12px;padding:12px 18px}
+  .admin-app .profile>.progress-card{grid-column:2;grid-row:3;gap:8px}
+  .admin-app .profile>.patient-calendar-card{grid-column:1;grid-row:3/7}
+  .admin-app .profile>.coming-card{grid-column:2;grid-row:4}
+  .admin-app .profile[data-part=overview]>.kpi-grid{grid-column:2;grid-row:5}
+  .admin-app .profile:has(>.as-card.is-first)>.progress-card{grid-row:4}
+  .admin-app .profile:has(>.as-card.is-first)>.patient-calendar-card{grid-row:4/8}
+  .admin-app .profile:has(>.as-card.is-first)>.coming-card{grid-row:5}
+  .admin-app .profile[data-part=overview]:has(>.as-card.is-first)>.kpi-grid{grid-row:6}
+  .admin-app .profile .kpi-grid{gap:8px}
+  .admin-app .profile .kpi{display:flex;flex-flow:row wrap;align-items:baseline;justify-content:space-between;gap:0 6px;min-height:0;padding:6px 12px}
+  .admin-app .profile[data-part=overview]>.kpi-grid{grid-template-columns:1fr 1fr}
+  .admin-app .profile .kpi small{overflow:hidden;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+  .admin-app .profile .kpi strong{margin:0;font-size:17px}
+  .admin-app .coming-card li{padding-block:5px}
+  .patient-calendar-heading{margin-bottom:6px}
+  .patient-calendar-heading p{display:none}
+  .admin-app .patient-calendar-stats{display:flex;flex-wrap:wrap;gap:2px 14px;margin-bottom:6px}
+  .admin-app .patient-calendar-stats>div{gap:5px;padding:0;border:0;background:none}
+  .patient-calendar-stats strong{font-size:15px}
+  .admin-app .patient-calendar-stats span{font-size:13px}
+  .admin-app .patient-calendar-legend{margin-bottom:4px}
+  .patient-calendar-weekdays{margin-bottom:0}
+  .patient-calendar-days{grid-auto-rows:32px;row-gap:3px}
+  .admin-app :is(.patient-calendar-day,.patient-calendar-blank){width:32px!important;min-width:32px!important;height:32px!important;min-height:32px!important}
+  .admin-app .patient-calendar-nav button{width:34px;height:34px}
+  .patient-calendar-help{margin-top:6px}
+}
+}
+
+/* ---------- Phone and tablet ---------- */
+@media screen and (max-width:1100px){
+html[data-look]{
+  .admin-app .admin-table:not(.is-compact) td{line-height:1.35}
+  .admin-app .admin-table:not(.is-compact) td:is([data-label=When],[data-label=Patient],[data-label=Name],[data-label=Stage],[data-label=Status])::before{display:none}
+  .pager{margin:14px 0 4px}
+}
+}
+@media screen and (max-width:760px){
+html[data-look]{
+  .toolbar-counts{width:100%;margin:0}
+  .admin-app .pf-grid .monthly-setup-toggle input{flex:none;width:22px;height:22px}
+  .monthly-setup-toggle span{min-width:0}
+  .admin-app .stage-bar{gap:6px}
+  .admin-app .stage-chip{min-height:40px;padding:5px 11px;font-size:14px}
+  .admin-app .toolbar-second :is(.monthly-toolbar-month,.monthly-toolbar-month+.admin-mini){flex:1 1 0}
+  .admin-app .toolbar-second input[type=month]{width:100%;min-height:44px}
+  .admin-app .pager .admin-mini{min-height:44px}
+  .admin-app .stage-bar{flex-wrap:wrap;overflow:visible}
+  .admin-app .profile-tabs{overflow:visible}
+  .admin-app .profile-tabs button{flex:1 1 auto;padding-inline:4px;font-size:14px}
+  .admin-app .month-chart ol{gap:4px}
+  .admin-app .admin-table.is-compact :is(th,td){padding-inline:5px;font-size:13.5px;overflow-wrap:anywhere}
+  .admin-app .admin-table.is-compact .admin-status{padding-inline:7px;font-size:12.5px;white-space:normal}
+  .admin-app .admin-sidebar>button{flex:0 1 48px;min-height:36px;padding-block:2px}
+  .admin-app .admin-sidebar>img{flex:none;margin-bottom:4px}
+  .admin-app .admin-sidebar{gap:0;padding-block:14px 10px}
+  .nav-group{margin-block:6px 2px}
+  .admin-app .month-chart :is(span,small){font-size:10px;letter-spacing:-.04em}
+}
+}

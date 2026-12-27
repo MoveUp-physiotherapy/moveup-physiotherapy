@@ -4,6 +4,7 @@ import PeriodPicker from './PeriodPicker'
 import TimeClock from './TimeClock'
 import { supabase } from './lib/supabase'
 import { fmtClock, fmtDay } from './lib/dates'
+import Pager from './Pager'
 import { useTableCards } from './lib/useTableCards'
 import { daysPresent, hoursText, loadVisits, minutesBetween, periodRange, shiftMinutes, totalMinutes } from './lib/attendance'
 
@@ -43,10 +44,10 @@ export default function MyAttendance({ userId, role, canClock, reloadKey }) {
         {shifts.length ? <ShiftTable shifts={shifts}/> : <div className="desk-empty">No working hours in this period.</div>}</>}
       {home && <><h2 className="rep-h">Home check-ins</h2>
         <p className="desk-count"><strong>{visits.filter(x => x.checked_in_at).length} of {visits.length}</strong> home visits checked in</p>
-        {visits.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Visit</th><th>Patient</th><th>Checked in</th><th>Checked out</th></tr></thead><tbody>
+        {visits.length ? <><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Visit</th><th>Patient</th><th>Checked in</th><th>Checked out</th></tr></thead><tbody>
           {visits.map(x => <tr key={x.id}><td><strong>{fmtDay(x.scheduled_start)}</strong><small>Planned {fmtClock(x.scheduled_start)}</small></td><td>{x.patient_name}</td>
             <td>{x.checked_in_at ? <>{fmtClock(x.checked_in_at)}{gpsText(x.gps_captured)}</> : <span className="admin-status s-new">Not checked in</span>}</td>
-            <td>{x.checked_in_at && x.checked_out_at ? <>{fmtClock(x.checked_out_at)}<small>{minutesBetween(x.checked_in_at, x.checked_out_at)} min there</small></> : '—'}</td></tr>)}</tbody></table></div> : <div className="desk-empty">No home visits in this period.</div>}</>}
+            <td>{x.checked_in_at && x.checked_out_at ? <>{fmtClock(x.checked_out_at)}<small>{minutesBetween(x.checked_in_at, x.checked_out_at)} min there</small></> : '—'}</td></tr>)}</tbody></table></div><Pager count={visits.length} reset={`${kind} ${+date}`}/></> : <div className="desk-empty">No home visits in this period.</div>}</>}
     </>}
   </>
 }

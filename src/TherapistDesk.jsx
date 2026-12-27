@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalendarDays, Camera, CheckCircle2, ClipboardCheck, Clock, History, LogOut, MapPin, MessageCircle, Pencil, Phone, Sun, Users } from 'lucide-react'
+import Pager from './Pager'
 import DeskShell, { Sheet } from './DeskShell'
 import MyAttendance from './MyAttendance'
 import PersonSearch from './PersonSearch'
@@ -195,6 +196,8 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       </div>}
       {folds(x) && <button type="button" className="visit-fold" aria-expanded={opened === x.id} aria-label={`Details of ${x.patient_name}, ${fmtClock(x.scheduled_start)}`} onClick={() => setOpened(opened === x.id ? null : x.id)}><ChevronDown size={20}/></button>}
     </li>)}</ul>}
+
+    {tab !== 'attendance' && tab !== 'today' && shown.length > 0 && <Pager count={shown.length} reset={`${tab} ${period} ${search}`}/>}
 
     {tab !== 'attendance' && !shown.length && <div className="desk-empty">{busy ? 'Loading…' : rows.length ? 'Nobody in this list matches the search.' : tab === 'patients' ? 'No patients are assigned to you yet.' : tab === 'history' ? `No ${word.many} in the last 90 days.` : `No ${word.many} ${tab === 'today' ? 'for you today' : 'planned in these dates'}.`}</div>}
 
