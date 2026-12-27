@@ -3,7 +3,7 @@ import { AlertCircle, X } from 'lucide-react'
 
 // `min` matches the shortest reason the database accepts for each action.
 const kinds = {
-  cancelled: { title: 'Cancel visit', label: 'Reason for cancelling', button: 'Cancel this visit', min: 3, reasons: ['Patient asked to cancel', 'Patient is unwell', 'Therapist not available'] },
+  cancelled: { title: 'Cancel visit', label: 'Reason for cancelling', button: 'Cancel this visit', min: 3, reasons: ['Patient asked to cancel', 'Patient is unwell', 'Patient is on leave', 'Therapist not available'] },
   no_show: { title: 'Mark as no-show', label: 'What happened?', button: 'Mark no-show', min: 3, reasons: ['Patient was not at home', 'Patient did not answer the call', 'Patient refused the visit'] },
   refunded: { title: 'Refund payment', label: 'Reason for the refund', note: 'This only records the refund. Return the money to the patient yourself.', button: 'Mark refunded', min: 5, reasons: ['Visit was cancelled', 'Patient paid extra', 'Treatment stopped early'] },
   void: { title: 'Void payment', label: 'Reason for the void', note: 'Use this only when the payment was entered by mistake.', button: 'Mark void', min: 5, reasons: ['Entered twice', 'Wrong amount entered', 'Wrong patient chosen'] },
