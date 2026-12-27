@@ -223,6 +223,36 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check) }
   }, [loadData])
 
+  // While a patient page is open, look every 5 seconds for visits that reception or a therapist cancelled or completed.
+  const latest = useRef({})
+  latest.current = { appts, sessions }
+  useEffect(() => {
+    if (!profileId) return
+    let stopped = false, waiting = false
+    const check = async () => {
+      if (waiting || document.visibilityState !== 'visible') return
+      waiting = true
+      const before = latest.current
+      try {
+        const [ap, se] = await Promise.all([
+          fetchAll(() => supabase.from('appointments').select('*').eq('patient_id', profileId).order('scheduled_start', { ascending: true }).order('id')),
+          fetchAll(() => supabase.from('session_records').select('id, appointment_id, patient_id, therapist_id, session_date, session_charge, billing_status').eq('patient_id', profileId).order('id'))
+        ])
+        if (stopped || ap.error || se.error) return
+        // Rows changed on this screen while the answer was on its way are newer, so they stay until the next look.
+        const merge = (old, rows) => current => {
+          if (current !== old) return current
+          const byId = list => JSON.stringify([...list].sort((a, b) => a.id < b.id ? -1 : 1))
+          return byId(current.filter(x => x.patient_id === profileId)) === byId(rows) ? current : [...current.filter(x => x.patient_id !== profileId), ...rows]
+        }
+        setAppts(merge(before.appts, ap.data)); setSessions(merge(before.sessions, se.data))
+      } catch { /* No connection for a moment. The next look tries again. */ } finally { waiting = false }
+    }
+    check()
+    const timer = setInterval(check, 5000)
+    return () => { stopped = true; clearInterval(timer) }
+  }, [profileId])
+
   // A new person always starts here. slot keeps the time that was pressed on the day board.
   function openBooking(row = null, start = '', slot) { setAForm(null); goTab('requests'); setBooking({ row, start, slot }) }
   async function dismissBooking() {
@@ -678,7 +708,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       const onLeave = leaveDates.has(dateKey)
       // Green wins. A date is red when leave is marked, or by itself when its visit was cancelled or missed and no other visit is left on it.
       const status = visitCount ? 'visit' : onLeave || (missed && !open) ? 'leave' : open && new Date(open.scheduled_end) < new Date() ? 'unclosed' : 'empty'
-      const text = { visit: 'visited', leave: onLeave ? 'leave' : missed?.status === 'no_show' ? 'no-show' : 'visit cancelled', unclosed: 'visit not closed yet', empty: open ? 'visit booked' : 'not recorded' }[status]
+      const text = { visit: 'visited', leave: onLeave ? 'leave' : missed?.status === 'no_show' ? 'no-show' : 'visit cancelled', unclosed: 'visit not closed yet', empty: open ? 'visit booked' : 'no visit' }[status]
       return { key: dateKey, day, dateKey, status, text, open, missed, onLeave, visitCount, isToday: dateKey === todayStr() }
     })
     return {
@@ -1074,7 +1104,6 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
             <span><i className="visit-dot"/> Visited</span>
             <span><i className="leave-dot"/> Leave, cancelled or no-show</span>
             <span><i className="unclosed-dot"/> Visit not closed yet</span>
-            <span><i className="empty-dot"/> No visit recorded</span>
           </div>
           <div className="patient-calendar-grid patient-calendar-weekdays" aria-hidden="true">
             {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=><span key={day}>{day}</span>)}
