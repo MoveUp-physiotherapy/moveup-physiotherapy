@@ -7,7 +7,7 @@ import moveupLogo from './moveup-logo.png'
 import './admin-patients.css'
 
 // Frame around the reception and therapist screens. Same look as the owner's dashboard.
-export default function DeskShell({ access, role, tabs, tab, onTab, title, notice, busy, onRefresh, onSignOut, onSwitchRole, children }) {
+export default function DeskShell({ access, role, tabs, tab, onTab, title, notice, busy, onRefresh, onSignOut, onSwitchRole, search, children }) {
   useTableCards()
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -35,6 +35,7 @@ export default function DeskShell({ access, role, tabs, tab, onTab, title, notic
           <button type="button" className="admin-menu-toggle" aria-label="Open menu" aria-expanded={open} aria-controls="desk-menu" onClick={() => setOpen(v => !v)}>{open ? <X size={21}/> : <Menu size={21}/>}</button>
           <div><h1>{title}</h1><p>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · {access.clinic_name}</p></div>
         </div>
+        {search}
         <button type="button" className="admin-refresh" aria-label="Refresh" onClick={onRefresh} disabled={busy}><RefreshCw size={16} className={busy ? 'spin' : ''}/> <span>Refresh</span></button>
       </header>
       {notice && <div className={good ? 'admin-notice ok' : 'admin-notice'} role="status">{good ? <CheckCircle2 size={16}/> : <AlertCircle size={16}/>}{notice.replace(/^✓ /, '')}</div>}
