@@ -1,4 +1,4 @@
--- Checks what happens when a patient stops treatment and comes back. Uses made-up people and rolls everything back.
+-- Checks what happens when a patient stops or completes treatment and comes back. Uses made-up people and rolls everything back.
 -- Run on a scratch copy of the database, never on the live one:
 --   psql -v ON_ERROR_STOP=1 -d <scratch database> -f supabase/tests/stopped_treatment_test.sql
 begin;
@@ -130,8 +130,31 @@ insert into public.appointments (patient_id, therapist_id, scheduled_start, sche
   on conflict (visit_schedule_id, scheduled_start) do nothing;
 select pg_temp.ok('the schedule can use the same time again', exists (select 1 from public.appointments where visit_schedule_id = pg_temp.id('201') and status = 'confirmed' and scheduled_start = (pg_temp.visit('304')).scheduled_start));
 
+-- 7. Completed
+select pg_temp.act_as('004');
+select pg_temp.denied('a therapist cannot complete a treatment', $q$select public.complete_treatment('visiting_therapist', pg_temp.id('101'))$q$, 'access');
+select pg_temp.act_as('009');
+select pg_temp.denied('another clinic cannot complete it', $q$select public.complete_treatment('owner', pg_temp.id('101'))$q$, 'Choose a patient');
+select pg_temp.switch('appointments.cancel', false);
+select pg_temp.denied('the switch counts for completing too', $q$select public.complete_treatment('receptionist', pg_temp.id('101'))$q$, 'switched this off');
+select pg_temp.switch('appointments.cancel', true);
+select pg_temp.denied('a person before the first visit cannot be completed', $q$select public.complete_treatment('receptionist', pg_temp.id('103'))$q$, 'not completed a visit');
+select pg_temp.ok('completing cancels the coming visits', public.complete_treatment('receptionist', pg_temp.id('101')) = 1 and not pg_temp.schedule_on());
+select pg_temp.ok('the visit says why', exists (select 1 from public.reception_data(now(), now() + interval '30 day') d, jsonb_array_elements(d->'appointments') x where x->>'reason' = 'Treatment completed'));
+select pg_temp.ok('the list says completed', public.stopped_patients('receptionist')->pg_temp.id('101')::text->>'kind' = 'completed');
+select pg_temp.denied('a completed treatment cannot be stopped', $q$select public.stop_treatment('receptionist', pg_temp.id('101'), 'Too costly')$q$, 'already marked');
+select pg_temp.ok('a wrong press can be put right', public.restart_treatment('receptionist', pg_temp.id('101'), true) = '{"back": 1, "taken": 0}');
+select pg_temp.ok('then the patient is in treatment again', pg_temp.schedule_on() and public.stopped_patients('receptionist') = '{}');
+select public.complete_treatment('receptionist', pg_temp.id('101'));
+select public.reception_save_appointment(null, pg_temp.id('101'), pg_temp.id('004'), now() + interval '12 day', now() + interval '12 day 1 hour', 'home', 'Home', 'Taping');
+select pg_temp.ok('a new appointment starts it again', not pg_temp.stopped('101'));
+select public.stop_treatment('receptionist', pg_temp.id('101'), 'Moved away');
+select pg_temp.ok('a stop is still a stop', x->>'kind' = 'stopped' and x->>'reason' = 'Moved away') from (select public.stopped_patients('receptionist')->pg_temp.id('101')::text x) y;
+select pg_temp.act_as('001');
+select pg_temp.ok('both are in the log', (select count(distinct action) from public.workspace_audit_log where action in ('treatment_stopped', 'treatment_completed') and entity_id = pg_temp.id('101')) = 2);
+
 reset role;
-select pg_temp.ok('visitors cannot call the functions', not has_function_privilege('anon', f, 'execute')) from unnest(array['public.stop_treatment(text,uuid,text)', 'public.restart_treatment(text,uuid,boolean)', 'public.stopped_patients(text)']) f;
-select pg_temp.ok('the inner functions are closed', not has_function_privilege('authenticated', f, 'execute')) from unnest(array['app_private.close_treatment_stop(uuid)', 'app_private.unlink_stopped_visits(uuid)', 'app_private.restart_on_new_visit()', 'app_private.restart_on_schedule()']) f;
+select pg_temp.ok('visitors cannot call the functions', not has_function_privilege('anon', f, 'execute')) from unnest(array['public.complete_treatment(text,uuid)', 'public.stop_treatment(text,uuid,text)', 'public.restart_treatment(text,uuid,boolean)', 'public.stopped_patients(text)']) f;
+select pg_temp.ok('the inner functions are closed', not has_function_privilege('authenticated', f, 'execute')) from unnest(array['app_private.end_treatment(text,uuid,text,text)', 'app_private.close_treatment_stop(uuid)', 'app_private.unlink_stopped_visits(uuid)', 'app_private.restart_on_new_visit()', 'app_private.restart_on_schedule()']) f;
 select count(*) || ' checks passed' as result from results;
 rollback;

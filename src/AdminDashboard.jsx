@@ -18,7 +18,7 @@ import ReasonDialog, { ruleMessage } from './ReasonDialog'
 import { useTableCards } from './lib/useTableCards'
 import PersonSearch from './PersonSearch'
 import PatientSearchSelect from './PatientSearchSelect'
-import StopTreatment, { StoppedNote, stoppedText } from './StopTreatment'
+import StopTreatment, { EndMark, EndNote, StoppedNote, endActions, endLabels, endStage } from './StopTreatment'
 import TeamSettings from './TeamSettings'
 import TeamActivity from './TeamActivity'
 import NotificationBell from './NotificationBell'
@@ -91,8 +91,8 @@ const fmtDay = v => new Date(v).toLocaleDateString('en-IN', { weekday: 'short', 
 const fmtClock = v => new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 const isOpenStatus = st => st === 'requested' || st === 'confirmed'
 const STAGE_DAYS = 21
-const stageLabels = { new: 'Awaiting first visit', scheduled: 'First visit scheduled', active: 'In treatment', inactive: 'No visit in 3 weeks', stopped: 'Stopped treatment' }
-const stageOrder = ['new', 'scheduled', 'active', 'inactive', 'stopped']
+const stageLabels = { new: 'Awaiting first visit', scheduled: 'First visit scheduled', active: 'In treatment', inactive: 'No visit in 3 weeks', ...endLabels }
+const stageOrder = ['new', 'scheduled', 'active', 'inactive', 'finished', 'stopped']
 
 const dateLabel = value => value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 
@@ -659,7 +659,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       const done = sessions.filter(x => x.patient_id === pt.id)
       const last = done.reduce((m, x) => (!m || new Date(x.session_date) > new Date(m)) ? x.session_date : m, null)
       let stage
-      if (stops[pt.id]) stage = 'stopped'
+      if (stops[pt.id]) stage = endStage(stops[pt.id])
       else if (!done.length) stage = open.length ? 'scheduled' : 'new'
       else stage = (upcoming.length || (now - new Date(last)) / 864e5 <= STAGE_DAYS) ? 'active' : 'inactive'
       const l = ledger.get(pt.id) || { charged: 0, paid: 0 }
@@ -670,7 +670,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const firstBooked = pipeline.filter(x => x.stage === 'scheduled').length
   const stageCounts = useMemo(() => { const c = { all: registered.length }; stageOrder.forEach(k => { c[k] = registered.filter(x => x.stage === k).length }); return c }, [registered])
   // Only patients saved before the booking flow can still wait for a first visit here.
-  const stages = stageOrder.filter(k => stageCounts[k] || k === 'active' || k === 'inactive' || k === 'stopped')
+  const stages = stageOrder.filter(k => stageCounts[k] || k === 'active' || k === 'inactive' || k in endLabels)
   const stageRows = useMemo(() => {
     const q = search.toLowerCase()
     return registered.filter(x => (stageFilter === 'all' || x.stage === stageFilter) && matchesSearch(q, x.full_name, patientNo(x), x.phone, x.address, x.referring_doctor))
@@ -1062,8 +1062,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <nav className="crumbs no-print" aria-label="Where you are"><button type="button" onClick={()=>setProfileId(null)}><ChevronLeft size={18}/> All patients</button></nav>
         <p className="print-only">MoveUp Physiotherapy — patient statement · printed {new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</p>
         <div className="profile-card">
-          <div className="profile-id"><h2 className="print-only">{prof.pt.full_name}</h2><strong className="no-print">{patientNo(prof.pt)}</strong><span className={prof.stage==='stopped'?'admin-status s-stopped no-print':`admin-status s-${prof.stage}`}>{stageLabels[prof.stage]}</span></div>
-          {stops[prof.pt.id]&&<div className="stopped-note no-print"><AlertCircle size={16}/><span>{stoppedText(stops[prof.pt.id])}.</span><button type="button" className="admin-mini" onClick={()=>setStopping({patient:prof.pt,stop:stops[prof.pt.id]})}>Restart treatment</button></div>}
+          <div className="profile-id"><h2 className="print-only">{prof.pt.full_name}</h2><strong className="no-print">{patientNo(prof.pt)}</strong><span className={`admin-status s-${prof.stage}${stops[prof.pt.id]?' no-print':''}`}>{stageLabels[prof.stage]}</span></div>
+          {stops[prof.pt.id]&&<EndNote stop={stops[prof.pt.id]} className="no-print"><button type="button" className="admin-mini" onClick={()=>setStopping({patient:prof.pt,stop:stops[prof.pt.id]})}>Restart treatment</button></EndNote>}
           {look==='blue'&&<div className="profile-tabs no-print" role="group" aria-label="Part of the patient record">{[['overview','Overview'],['assessment','Assessment'],['visits','Visits'],['payments','Payments'],['details','Details']].map(([key,label])=><button key={key} type="button" aria-pressed={profilePart===key} onClick={()=>setProfilePart(key)}>{label}</button>)}</div>}
           <dl className="facts no-print">
             {cardByPatient.has(prof.pt.id)&&<div><dt>Problem</dt><dd>{(card=>problemText(card.service,card.body_side)+(card.notes?`: ${card.notes}`:''))(cardByPatient.get(prof.pt.id))}</dd></div>}
@@ -1079,7 +1079,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <p className="profile-meta print-only">Patient ID {patientNo(prof.pt)} · {prof.pt.phone}{prof.pt.address?` · ${prof.pt.address}`:''}</p>
           <p className="profile-meta print-only">Referral: {referralText(prof.pt)||'not recorded'}{prof.pt.referring_doctor?` (${prof.pt.referring_doctor})`:''} · Fee {feeFor(prof.pt,clinic)==null?'not set':`${money(feeFor(prof.pt,clinic))} per session${prof.pt.default_session_fee==null?' (usual fee)':''}`} · Patient since {fmtDay(prof.pt.created_at)}{prof.pt.date_of_birth?` · Born ${new Date(prof.pt.date_of_birth).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`:''}</p>
           {visitScheduleByPatient.get(prof.pt.id)&&<p className="profile-meta monthly-profile-meta">Monthly visits: {WeekdaySummary({weekdays:visitScheduleByPatient.get(prof.pt.id).weekdays})} · {String(visitScheduleByPatient.get(prof.pt.id).visit_time).slice(0,5)} · {visitScheduleByPatient.get(prof.pt.id).duration_minutes} min</p>}
-          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openReport(prof.pt.id)}><FileText size={14}/> Session report</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button>{!stops[prof.pt.id]&&!leads.has(prof.pt.id)&&<button type="button" className="admin-mini" onClick={()=>setStopping({patient:prof.pt})}>Stop treatment</button>}</div>
+          <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openReport(prof.pt.id)}><FileText size={14}/> Session report</button><button type="button" className="admin-mini" onClick={()=>window.print()}><Printer size={14}/> Print statement</button>{!stops[prof.pt.id]&&!leads.has(prof.pt.id)&&endActions(prof.pt,null,setStopping).map(x=><button key={x.label} type="button" className="admin-mini" onClick={x.onClick}>{x.label}</button>)}</div>
         </div>
         <AssessmentCard key={prof.pt.id} role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} reloadKey={assessed} onChanged={loadData} onTreat={()=>setTreating(true)}/>
         <section className="progress-card" aria-label="Sessions of this course">
@@ -1175,12 +1175,12 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <thead><tr><th>Patient</th><th>Stage</th><th>Next visit</th><th>Last visit</th><th>Sessions</th><th>Balance</th><th>Action</th></tr></thead>
           <tbody>{stageRows.map(x=><tr key={x.id}>
             <td><button type="button" className="linklike" onClick={()=>openProfile(x.id)}>{x.full_name||'—'}</button><small>{patientNo(x)} · {x.phone}</small>{x.overdue>0&&<small className="due">{x.overdue} past visit not closed. Mark completed or no-show.</small>}</td>
-            <td><span className={`admin-status s-${x.stage}`}>{stageLabels[x.stage]}</span>{stops[x.id]&&<small>{fmtDay(`${stops[x.id].stopped_on}T00:00`)}: {stops[x.id].reason}</small>}</td>
+            <td>{stops[x.id]?<EndMark stop={stops[x.id]}/>:<span className={`admin-status s-${x.stage}`}>{stageLabels[x.stage]}</span>}</td>
             <td>{x.next?<>{fmtDay(x.next.scheduled_start)}<small>{fmtClock(x.next.scheduled_start)}</small></>:'—'}</td>
             <td>{x.last?fmtDay(x.last):'—'}</td>
             <td>{(g=>g.planned?<>{g.done} of {g.planned}<i className="course-bar" aria-hidden="true"><b style={{width:`${Math.min(100,g.done/g.planned*100)}%`}}/></i></>:`${x.done} done`)(progressFor(x.id))}</td>
             <td>{x.due>0?<strong className="due">{money(x.due)}</strong>:x.due<0?`${money(-x.due)} advance`:'—'}</td>
-            <td><div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openEdit(x)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openMsg(x,x.stage==='scheduled'&&x.next?'firstVisit':x.stage==='inactive'?'followup':'thanks',x.next)}>WhatsApp</button><RowMenu label={x.full_name} items={[stops[x.id]?{label:'Restart treatment',onClick:()=>setStopping({patient:x,stop:stops[x.id]})}:{label:'Stop treatment',danger:true,onClick:()=>setStopping({patient:x})}]}/></div></td>
+            <td><div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openEdit(x)}>Edit</button><button type="button" className="admin-mini" onClick={()=>openMsg(x,x.stage==='scheduled'&&x.next?'firstVisit':x.stage==='inactive'?'followup':'thanks',x.next)}>WhatsApp</button><RowMenu label={x.full_name} items={endActions(x,stops[x.id],setStopping)}/></div></td>
           </tr>)}{!stageRows.length&&<tr><td colSpan="7" className="admin-empty">{dataBusy?'Loading patients…':search?'No matching patient. New people are in Bookings or Appointments until their first visit is completed.':'No patients in this stage. People appear here after their first completed visit.'}</td></tr>}</tbody>
         </table></div>
       </>}

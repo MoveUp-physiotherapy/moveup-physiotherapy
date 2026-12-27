@@ -5,7 +5,7 @@ import MyAttendance from './MyAttendance'
 import PersonSearch from './PersonSearch'
 import ProofSheet from './ProofSheet'
 import { AssessmentSheet, mustAssess } from './Assessment'
-import { stoppedText } from './StopTreatment'
+import { EndNote, endLabels, endStage } from './StopTreatment'
 import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
 import { ChevronDown } from 'lucide-react'
@@ -147,7 +147,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const folds = x => look === 'blue' && x !== next && !needsMe(x)
   const shown = rows.filter(x => matchesSearch(search, x.full_name || x.patient_name, x.phone, x.diagnosis, x.problem, x.treatment))
   const people = (mine || []).map(x => ({ key: x.id, name: x.full_name, phone: x.phone, find: [x.diagnosis, x.problem, x.complaint], detail: x.diagnosis || problemText(x.problem, x.body_side),
-    ...stops[x.id] ? { where: 'Stopped treatment', tone: 's-stopped' } : x.next_visit ? { where: `Next: ${fmtDay(x.next_visit)}`, tone: 's-scheduled' } : { where: 'No visit booked', tone: 's-inactive' },
+    ...stops[x.id] ? { where: endLabels[endStage(stops[x.id])], tone: `s-${endStage(stops[x.id])}` } : x.next_visit ? { where: `Next: ${fmtDay(x.next_visit)}`, tone: 's-scheduled' } : { where: 'No visit booked', tone: 's-inactive' },
     onOpen: () => { openTab('patients'); setSearch([x.full_name, x.phone].filter(Boolean).join(' ')); window.scrollTo(0, 0) } }))
   const openTab = key => { if (key === tab) return; setRows([]); setNotice(''); setSearch(''); setTab(key) }
 
@@ -164,7 +164,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       <div className="visit-card-main"><h2>{x.full_name}</h2>
         <p>{[x.age != null && `${x.age} years`, x.diagnosis].filter(Boolean).join(' · ')}</p>
         <Complaint of={x}/>
-        {stops[x.id] ? <p className="stopped-note">{stoppedText(stops[x.id])}.</p> : assessNote(x.id)}
+        {stops[x.id] ? <EndNote stop={stops[x.id]}/> : assessNote(x.id)}
         {x.course_planned && <p><strong>{x.course_done} of {x.course_planned}</strong> planned sessions done</p>}
         <p>{x.sessions_done} {x.sessions_done === 1 ? 'session' : 'sessions'} with you{x.next_visit ? ` · Next: ${fmtDay(x.next_visit)}, ${fmtClock(x.next_visit)}` : ''}</p></div>
       {(x.phone || canAssess || permissions.has('treatments.edit')) && <div className="visit-card-actions">
