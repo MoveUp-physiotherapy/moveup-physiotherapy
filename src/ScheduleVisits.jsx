@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Sheet } from './DeskShell'
 import { fmtClock, fmtDay } from './lib/dates'
 
-// The rules for a changed weekly schedule are in supabase/migrations/20261227080000_change_visit_schedule.sql.
+// The rules for a changed weekly schedule are in supabase/migrations/20261227090000_change_visit_schedule.sql.
 export const countOf = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 // A visit that was cancelled because the weekly days changed is not a missed visit.
 export const isMissed = visit => visit.status === 'no_show' || (visit.status === 'cancelled' && !visit.cancelled_by_schedule)
