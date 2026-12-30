@@ -1,0 +1,41 @@
+name: Checks
+
+# Runs on every pull request, and again before each deployment (deploy-cloudflare.yml).
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the exact versions from package-lock.json
+        run: npm ci
+      - name: Build the app
+        run: npm run build
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      # An empty server for made-up people. It has no connection to the live database.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: scratch
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the migrations and run the database tests
+        run: supabase/tests/scratch/run.sh
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: scratch
