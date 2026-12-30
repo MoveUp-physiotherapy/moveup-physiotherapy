@@ -7,6 +7,7 @@ import PersonSearch from './PersonSearch'
 import ProofSheet from './ProofSheet'
 import { AssessmentSheet, mustAssess } from './Assessment'
 import { EndNote, endLabels, endStage } from './StopTreatment'
+import { NoteIcon, NoteSheet, NotesToFinish, PatientNotesSheet, noteLabel, useNoteStates } from './VisitNote'
 import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
 import { ChevronDown } from 'lucide-react'
@@ -60,11 +61,16 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const [stops, setStops] = useState({}) // my patients who stopped treatment
   const [arriving, setArriving] = useState(null)
   const [leaving, setLeaving] = useState(null)
+  const [noting, setNoting] = useState(null) // the id of the visit whose note is open
+  const [reading, setReading] = useState(null) // the patient whose notes are open
+  const [finishing, setFinishing] = useState(false)
   const [clockReload, setClockReload] = useState(0)
   const [search, setSearch] = useState('')
   const [mine, setMine] = useState(null) // my patients, for the search in the page head
 
   const seesPatients = permissions.has('patients.view')
+  const canNote = permissions.has('notes.write')
+  const notes = useNoteStates(role, canNote), reloadNotes = notes.reload
   const loadMine = useCallback(async () => {
     const [{ data, error: failed }, stopped] = await Promise.all([supabase.rpc('therapist_patients', { p_role: role }), supabase.rpc('stopped_patients', { p_role: role })])
     if (data) setMine(data)
@@ -76,7 +82,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const load = useCallback(async () => {
     const mine = ++lastLoad.current
     if (tab === 'attendance') { setBusy(false); return }
-    setBusy(true)
+    setBusy(true); reloadNotes()
     if (seesPatients && tab !== 'patients') loadMine() // every reload, so that the search shows the right next visit
     const [{ data, error: failed }, assessed, stopped] = await Promise.all([tab === 'patients'
       ? supabase.rpc('therapist_patients', { p_role: role })
@@ -88,7 +94,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     if (stopped?.data) { setStops(stopped.data); data?.sort((a, b) => !!stopped.data[a.id] - !!stopped.data[b.id]) }
     if (tab === 'patients' && data) setMine(data)
     if (failed) { setRows([]); setNotice(`Could not load: ${failed.message}`) } else setRows(tab === 'history' ? data.reverse() : data)
-  }, [tab, role, period, seesPatients, loadMine])
+  }, [tab, role, period, seesPatients, loadMine, reloadNotes])
   useEffect(() => { load() }, [load])
 
   async function complete() {
@@ -101,7 +107,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     if (visit.phone) {
       const lang = savedWaLang(visit.patient_id)
       setMessage({ visit, number: data.session_number, lang, text: waText('sessionDone', lang, visit.patient_name, visit, access.name, data.session_number) })
-    }
+    } else if (canNote) setNoting(visit.id)
   }
   async function checkIn(photo, place) {
     const visit = arriving
@@ -119,6 +125,10 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     // Leaving usually means that the session is over, so the next step opens by itself.
     if (isOpen(visit) && !mustAssess(states[visit.patient_id]) && permissions.has('visits.complete') && new Date(visit.scheduled_start) <= new Date()) { setError(''); setClosing(visit) }
   }
+  // The note comes after the message to the patient.
+  const messageDone = () => { if (canNote) setNoting(message.visit.id); setMessage(null) }
+  const noteButton = x => canNote && ['requested', 'confirmed', 'completed'].includes(x.status) && new Date(x.scheduled_start) <= new Date() && !mustAssess(states[x.patient_id]) &&
+    <button type="button" className="admin-mini" onClick={() => { setNotice(''); setNoting(x.id) }}><NoteIcon size={16}/> {noteLabel(notes.stateOf(x.id))}</button>
   const canLeave = x => home && x.checked_in_at && !x.checked_out_at && ['requested', 'confirmed', 'completed'].includes(x.status) && fmtDay(x.scheduled_start) === fmtDay(new Date())
   const leaveButton = x => canLeave(x) && <button type="button" className="admin-mini primary" onClick={() => { setNotice(''); setLeaving(x) }}><LogOut size={16}/> Check out</button>
   const canClock = permissions.has('attendance.record')
@@ -159,6 +169,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     {tab === 'today' && canClock && <TimeClock userId={access.user_id} role={role} reloadKey={clockReload}/>}
     {tab === 'upcoming' && <div className="period-bar"><div className="activity-views" role="group" aria-label="Period">{['week', 'month', 'nextMonth'].map(key => <button key={key} type="button" aria-pressed={period === key} onClick={() => { if (key !== period) { setRows([]); setPeriod(key) } }}>{calendarPeriods[key]}</button>)}</div>
       <p><strong>{dateText(datesOf(tab, period))}</strong>{!busy && ` · ${rows.length} ${rows.length === 1 ? word.one : word.many}`}</p></div>}
+    {tab === 'today' && notes.todo.length > 0 && <button type="button" className="vn-todo" onClick={() => setFinishing(true)}><NoteIcon size={19}/> <strong>{notes.todo.length}</strong> {notes.todo.length === 1 ? 'visit note' : 'visit notes'} to finish <span>Open</span></button>}
     {tab === 'today' && rows.length > 0 && <p className="desk-count"><strong>{done} of {rows.length}</strong> completed</p>}
 
     {tab === 'attendance' ? <MyAttendance userId={access.user_id} role={role} canClock={canClock} reloadKey={clockReload}/> : tab === 'patients' ? <ul className="visit-list">{shown.map(x => <li key={x.id} className="visit-card">
@@ -168,9 +179,9 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
         {stops[x.id] ? <EndNote stop={stops[x.id]}/> : assessNote(x.id)}
         {x.course_planned && <p><strong>{x.course_done} of {x.course_planned}</strong> planned sessions done</p>}
         <p>{x.sessions_done} {x.sessions_done === 1 ? 'session' : 'sessions'} with you{x.next_visit ? ` · Next: ${fmtDay(x.next_visit)}, ${fmtClock(x.next_visit)}` : ''}</p></div>
-      {(x.phone || canAssess || permissions.has('treatments.edit')) && <div className="visit-card-actions">
+      {(x.phone || canAssess || canNote || permissions.has('treatments.edit')) && <div className="visit-card-actions">
         {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call {x.phone}</a>}
-        {assessButton(x.id, x.full_name, true)}{treatmentButton(x.id, x.full_name)}</div>}
+        {assessButton(x.id, x.full_name, true)}{canNote && <button type="button" className="admin-mini" onClick={() => setReading({ id: x.id, name: x.full_name })}><NoteIcon size={16}/> Visit notes</button>}{treatmentButton(x.id, x.full_name)}</div>}
     </li>)}</ul>
     : <ul className="visit-list">{shown.map((x, index) => <li key={x.id} className={`visit-card ${x === next ? 'is-next' : ''} ${folds(x) && opened !== x.id ? 'is-brief' : ''}`}>
       {tab !== 'today' && (index === 0 || fmtDay(shown[index - 1].scheduled_start) !== fmtDay(x.scheduled_start)) && <h3 className="visit-day">{fmtDay(x.scheduled_start)}</h3>}
@@ -184,7 +195,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
         {x.checked_in_at && <p className={x.gps_captured ? 'visit-arrived' : 'visit-arrived no-gps'}><CheckCircle2 size={16}/> Checked in at {fmtClock(x.checked_in_at)}{!x.gps_captured && ', no location'}</p>}
         {x.checked_in_at && x.checked_out_at && <p className="visit-arrived"><LogOut size={16}/> Left at {fmtClock(x.checked_out_at)}, after {minutesBetween(x.checked_in_at, x.checked_out_at)} min</p>}
         {home && x.visit_address && isOpen(x) && <p className="visit-address"><MapPin size={16}/> {x.visit_address}</p>}</div>
-      {!isOpen(x) && canLeave(x) && <div className="visit-card-actions">{leaveButton(x)}</div>}
+      {!isOpen(x) && (canLeave(x) || noteButton(x)) && <div className="visit-card-actions">{leaveButton(x)}{noteButton(x)}</div>}
       {isOpen(x) && <div className="visit-card-actions">
         {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call</a>}
         {home && x.visit_address && <a className="admin-mini" href={mapLink(x.visit_address)} target="_blank" rel="noreferrer"><MapPin size={16}/> Map</a>}
@@ -192,6 +203,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
         {assessButton(x.patient_id, x.patient_name, !mustCheckIn || x.checked_in_at)}
         {home && !x.checked_in_at && fmtDay(x.scheduled_start) === fmtDay(now) && <button type="button" className="admin-mini primary" onClick={() => { setNotice(''); setArriving(x) }}><Camera size={16}/> Check in</button>}
         {leaveButton(x)}
+        {noteButton(x)}
         {permissions.has('visits.complete') && !mustAssess(states[x.patient_id]) && new Date(x.scheduled_start) <= now && (!mustCheckIn || x.checked_in_at) && <button type="button" className="admin-mini primary" onClick={() => { setError(''); setClosing(x) }}><CheckCircle2 size={16}/> {word.done}</button>}
       </div>}
       {folds(x) && <button type="button" className="visit-fold" aria-expanded={opened === x.id} aria-label={`Details of ${x.patient_name}, ${fmtClock(x.scheduled_start)}`} onClick={() => setOpened(opened === x.id ? null : x.id)}><ChevronDown size={20}/></button>}
@@ -208,13 +220,16 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     {arriving && <ProofSheet title={`Check in: ${arriving.patient_name}`} intro={`${fmtClock(arriving.scheduled_start)} visit. Photograph the entrance or yourself, not the patient.`}
       camera="environment" cameraAdvice="If it still does not open, call the clinic. The owner can complete this visit." folder={arriving.id} sendLabel="Send check-in" onSend={checkIn} onClose={() => setArriving(null)}/>}
     {leaving && <ProofSheet title={`Check out: ${leaving.patient_name}`} intro="Press it when you leave the home. No photo is needed. Only the time and location are saved." sendLabel="Send check-out" onSend={checkOut} onClose={() => setLeaving(null)}/>}
+    {finishing && <NotesToFinish todo={notes.todo} onOpen={setNoting} onClose={() => setFinishing(false)}/>}
+    {reading && <PatientNotesSheet role={role} patientId={reading.id} patientName={reading.name} reloadKey={notes.todo} onOpen={setNoting} onClose={() => setReading(null)}/>}
+    {noting && <NoteSheet key={noting} role={role} id={noting} onClose={() => setNoting(null)} onChanged={reloadNotes}/>}
     {closing && <Sheet title={`${word.done}?`} intro={`${closing.patient_name} · ${fmtDay(closing.scheduled_start)}, ${fmtClock(closing.scheduled_start)}. The session is added to the patient’s record.`} onClose={() => setClosing(null)} onSubmit={complete} busy={saving} error={error} submitLabel="Yes, completed"/>}
 
     {message && <div className="pf-backdrop"><div className="pf-modal" role="dialog" aria-label="WhatsApp message">
       <h2>Tell {message.visit.patient_name} on WhatsApp</h2><p className="pf-sub">WhatsApp opens with this message. You press Send there. {agreementText(message.visit.whatsapp_agreed)}</p>
       <div className="pf-grid"><label className="pf-wide">Language<select value={message.lang} onChange={e => setLang(e.target.value)}>{Object.entries(langLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label className="pf-wide">Message<textarea rows={8} value={message.text} onChange={e => setMessage(m => ({ ...m, text: e.target.value }))}/></label></div>
-      <div className="pf-actions"><button type="button" className="pf-cancel" onClick={() => setMessage(null)}>Skip</button><a className="admin-primary pf-link" href={waLink(message.visit.phone, message.text)} target="_blank" rel="noreferrer" onClick={() => setMessage(null)}><MessageCircle size={17}/>&nbsp;Open WhatsApp</a></div>
+      <div className="pf-actions"><button type="button" className="pf-cancel" onClick={messageDone}>Skip</button><a className="admin-primary pf-link" href={waLink(message.visit.phone, message.text)} target="_blank" rel="noreferrer" onClick={messageDone}><MessageCircle size={17}/>&nbsp;Open WhatsApp</a></div>
     </div></div>}
   </DeskShell>
 }

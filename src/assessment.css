@@ -109,3 +109,37 @@
   .as-card{padding:18px 16px}
   .as-parts section{padding-inline:16px}
 }
+
+/* The note of a visit */
+.admin-app .vn-modal{max-width:1000px}
+.as-fill{justify-self:start;max-width:100%;min-height:44px;padding:8px 14px;border:1px dashed var(--edge);border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:15.5px;text-align:left;cursor:pointer}
+.as-fill strong{color:var(--act)}
+.vn-saved{display:flex;align-items:center;gap:7px;margin:0;color:var(--soft);font-size:15px;line-height:1.3}
+.vn-saved svg{flex:none}
+.vn-saved:is(.is-offline,.is-lost){color:var(--wait);font-weight:560}
+.vn-last{margin:0 0 16px;border-radius:14px;background:var(--well)}
+.vn-last summary{padding:11px 16px;font-size:15.5px;cursor:pointer}
+.vn-last .as-parts{padding:0 6px 8px}
+.vn-last dl,.vn-parts dl{display:grid;gap:8px;margin:0}
+.vn-parts dt{color:var(--soft);font-size:14.5px}
+.vn-parts dd{margin:0;font-size:16px;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere}
+.vn-parts{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.vn-parts header{min-height:38px}
+.vn-signed{display:flex;align-items:center;gap:7px}
+.vn-history{display:grid;gap:12px;margin:4px 0 12px}
+.vn-history h4{margin:0;font-size:17px}
+.vn-history p{margin:0 0 4px;font-size:15.5px}
+.vn-list{display:grid;gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.vn-list button{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:60px;padding:9px 16px;border:0;border-radius:14px;background:var(--well);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.vn-list small{display:block;color:var(--soft);font-size:15px}
+.vn-list em{color:var(--act);font-style:normal;font-weight:600}
+.vn-todo{display:flex;flex-wrap:wrap;align-items:center;gap:7px;width:100%;min-height:50px;margin:0 0 14px;padding:10px 16px;border:0;border-radius:14px;background:var(--wait-bg);color:var(--wait);font:inherit;font-size:16px;text-align:left;cursor:pointer}
+.vn-todo span{margin-left:auto;font-weight:600}
+.vn-item{border-top:1px solid var(--line)}
+.vn-item summary{padding:12px 0;font-size:16px;cursor:pointer}
+.vn-item summary span{color:var(--soft)}
+.vn-item summary em{margin-left:8px;color:var(--wait);font-style:normal;font-weight:560}
+.vn-item>.admin-mini{margin:0 0 14px}
+:is(.vn-list button,.vn-todo,.as-fill,.vn-item summary):focus-visible{outline:3px solid #1c7ed6;outline-offset:2px}
+@media(max-width:760px){.admin-app .vn-actions>.vn-saved{grid-column:1/-1;flex:1 0 100%;min-height:0;padding:0}}
+@media(min-width:761px){.vn-actions .vn-saved{margin-right:auto}.admin-app .vn-form>.pf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}.admin-app .vn-form>.pf-grid>.pf-wide{grid-column:span 1}.vn-form .as-fill{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vn-form .as-more{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}.vn-form .as-more>p{grid-column:1/-1}.vn-form .as-more details[open]{grid-column:1/-1}.vn-form .as-more .pf-grid{grid-template-columns:1fr}.vn-form .as-more .pf-grid>*{grid-column:1/-1}}

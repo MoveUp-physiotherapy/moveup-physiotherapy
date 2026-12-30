@@ -1,14 +1,15 @@
 import { answerText, fieldsOf, kindTitle, partsOf } from './assessment'
 import { patientNo } from './billing'
+import { noteText } from './visitNote'
 import { roleLabels } from './roles'
 
 // Turns the answer of clinic_backup into sheets. Names stand beside the ids, for people.
 // Every stored column of the table is there too, so that the records can be put back from the file.
 
 const names = {
-  patients: 'Patients', appointments: 'Visits', payments: 'Payments', session_records: 'Sessions', clinical_assessments: 'Assessments', treatment_plans: 'Diagnosis and treatment',
+  patients: 'Patients', appointments: 'Visits', payments: 'Payments', session_records: 'Sessions', clinical_assessments: 'Assessments', visit_notes: 'Visit notes', treatment_plans: 'Diagnosis and treatment',
   booking_requests: 'Bookings', session_plans: 'Planned sessions', patient_visit_schedules: 'Weekly visits', patient_leave_days: 'Patient leave', treatment_stops: 'Stopped treatment',
-  staff_attendance: 'Staff attendance', attendance_marks: 'Time in and out', visit_check_ins: 'Home check-ins', clinic_settings: 'Clinic details', clinical_assessment_versions: 'Earlier assessments',
+  staff_attendance: 'Staff attendance', attendance_marks: 'Time in and out', visit_check_ins: 'Home check-ins', clinic_settings: 'Clinic details', clinical_assessment_versions: 'Earlier assessments', visit_note_corrections: 'Corrected notes',
   patient_home_points: 'Patient homes', patient_research_consents: 'Research consent', patient_consents: 'Consents', patient_packages: 'Packages', payment_allocations: 'Payment parts',
   clinical_outcome_measures: 'Measurements', workspace_role_permissions: 'Role switches', staff_role_assignments: 'Staff roles', workspace_audit_log: 'History of changes'
 }
@@ -57,6 +58,8 @@ export function backupSheets(data) {
       ['Total charged', x => sum((tables.session_records || []).filter(s => s.patient_id === x.id && s.billing_status === 'billed'), 'session_charge')],
       ['Total paid', x => sum((tables.payments || []).filter(p => p.patient_id === x.id && p.status === 'completed'), 'amount')]],
     clinical_assessments: [['Form', x => x.kind ? kindTitle(x.kind, x.answers || {}) : null], ['What the patient says', x => x.kind ? assessmentText('s', x) : null], ['Findings', x => x.kind ? assessmentText('o', x) : null], ['Assessment', x => x.kind ? assessmentText('a', x) : null], ['Plan', x => x.kind ? assessmentText('p', x) : null]],
+    visit_notes: [['Visit', x => visit.has(x.appointment_id) ? timeText(visit.get(x.appointment_id).scheduled_start) : null], ['Signed by name', x => person.get(x.signed_by)?.full_name], ['Note', x => noteText(x.answers || {})]],
+    visit_note_corrections: [['Patient', x => patient.get(tables.visit_notes?.find(n => n.id === x.note_id)?.patient_id)?.full_name], ['Corrected by name', x => person.get(x.corrected_by)?.full_name], ['Text before', x => noteText(x.answers || {})]],
     visit_check_ins: [['Patient', x => patient.get(visit.get(x.appointment_id)?.patient_id)?.full_name]]
   }
   const order = Object.keys(names), rest = Object.keys(tables).filter(key => key !== 'profiles').sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99))
