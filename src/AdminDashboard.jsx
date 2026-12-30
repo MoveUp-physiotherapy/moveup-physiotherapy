@@ -15,6 +15,7 @@ import WeekdayPicker, { WeekdaySummary } from './WeekdayPicker'
 import { callText, isDue, leadIds, openBookings, problemText, whatsappAgreed } from './lib/bookings'
 import TreatmentSheet from './TreatmentSheet'
 import { AssessmentCard, AssessmentSheet, mustAssess } from './Assessment'
+import { BackupWindow, useBackup } from './Backup'
 import ReasonDialog, { ruleMessage } from './ReasonDialog'
 import { useTableCards } from './lib/useTableCards'
 import PersonSearch from './PersonSearch'
@@ -132,6 +133,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const [rPatient, setRPatient] = useState('')
   const [rDoctor, setRDoctor] = useState('')
   const [clinic, setClinic] = useState(null)
+  const backup = useBackup()
   const [sessionPlans, setSessionPlans] = useState([])
   const [billingForm, setBillingForm] = useState(null) // { kind: 'settings' | 'plan' | 'charge', patient, plan, session }
   const [report, setReport] = useState(null) // { patientId, from, to }, or null for the visit list
@@ -1166,7 +1168,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <div className="daily-print-footer"><span>Generated {new Date().toLocaleString('en-IN')}</span><span>MoveUp Physiotherapy · Ahmedabad</span></div>
       </section>}
 
-      {activeTab==='reports'&&<div className="activity-views report-views no-print" role="group" aria-label="Kind of report"><button type="button" aria-pressed={!report} onClick={()=>setReport(null)}>All visits</button><button type="button" aria-pressed={!!report} onClick={()=>setReport(report||{patientId:rPatient,from:'',to:''})}>One patient</button></div>}
+      {activeTab==='reports'&&<div className="report-head no-print"><div className="activity-views report-views" role="group" aria-label="Kind of report"><button type="button" aria-pressed={!report} onClick={()=>setReport(null)}>All visits</button><button type="button" aria-pressed={!!report} onClick={()=>setReport(report||{patientId:rPatient,from:'',to:''})}>One patient</button></div><button type="button" className="admin-mini" onClick={backup.show}><Download size={16}/> Backup</button></div>}
       {activeTab==='reports'&&report&&<SessionReport key={`${report.patientId} ${report.from}`} start={report} clinicName={access.clinic_name} settings={clinic} patients={patients} sessions={sessions} plans={sessionPlans} payments={payments} appts={appts} staffById={staffById} diagnosisOf={id=>planFor(id)?.diagnosis}/>}
       {activeTab==='reports'&&!report&&<>
         <div className="admin-toolbar rep-filters no-print"><label>From<input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></label><label>To<input type="date" value={rTo} onChange={e=>setRTo(e.target.value)}/></label><div className="report-patient-filter"><span>Patient</span><PatientSearchSelect patients={patients} value={rPatient} onChange={setRPatient} placeholder="All patients · search name or phone"/></div><label>Referring doctor<select value={rDoctor} onChange={e=>setRDoctor(e.target.value)}><option value="">All</option>{doctors.map(d=><option key={d}>{d}</option>)}</select></label><button type="button" className="admin-mini primary" onClick={()=>window.print()}><Printer size={14}/> Print</button><button type="button" className="admin-mini" onClick={exportCsv} disabled={!reportRows.length}><Download size={14}/> CSV</button></div>
@@ -1267,6 +1269,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     {billingForm?.kind==='plan'&&<PlanForm {...billingForm} onClose={closeBilling} onSaved={savedBilling}/>}
     {billingForm?.kind==='charge'&&<ChargeForm {...billingForm} suggested={feeFor(billingForm.patient,clinic)} onClose={closeBilling} onSaved={savedBilling}/>}
     {stopping&&<StopTreatment role="owner" change={stopping} money={(l=>!l||l.charged===l.paid?'':l.charged>l.paid?`${money(l.charged-l.paid)} is still to be collected.`:`${money(l.paid-l.charged)} is paid in advance.`)(ledger.get(stopping.patient.id))} onClose={()=>setStopping(null)} onDone={async text=>{await loadData();setNotice(text)}}/>}
+    <BackupWindow backup={backup}/>
     {reasonFor&&<ReasonDialog kind={reasonFor.kind} subtitle={reasonSubtitle(reasonFor)} onClose={()=>setReasonFor(null)}
       onEdit={()=>{const visit=reasonFor.visit;setReasonFor(null);openAppt(null,visit)}}
       onSubmit={reason=>reasonFor.payment?markPayment(reasonFor.payment,reasonFor.kind,reason):reasonFor.kind==='undo_complete'?undoComplete(reasonFor.visit,reason):changeStatus(reasonFor.visit,reasonFor.kind,reason)}/>}
