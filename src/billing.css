@@ -12,6 +12,8 @@
 .pf-grid label>small{color:#56695f;font-size:13px;font-weight:400}
 .month-table tfoot :is(th,td){padding:14px 16px;border-top:2px solid #d5dfd8;background:#f6f9f5;font-size:15px;font-weight:700;text-align:left}
 .admin-app .report-views{display:flex;width:fit-content;max-width:100%;margin:0 0 16px}
+.report-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:0 12px}
+.report-head>.admin-mini{margin-bottom:16px}
 .report-views button{white-space:nowrap}
 
 .report-options{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;margin:0 0 16px;color:#18322e;font-size:15px}

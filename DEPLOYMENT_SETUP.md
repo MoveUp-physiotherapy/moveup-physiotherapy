@@ -55,3 +55,7 @@ The existing Worker secret `SUPABASE_SECRET_KEY` is not stored in GitHub. Wrangl
 `.github/workflows/checks.yml` builds the app and runs all database tests on an empty Postgres 17 server with made-up people. It runs on every pull request and again before each deployment. When a check fails, nothing is deployed.
 
 To run the database tests on your own scratch server, set `PGHOST`, `PGUSER` and `PGPASSWORD`, then run `supabase/tests/scratch/run.sh`. Never point it at the live database.
+
+## Backup
+
+The owner downloads one Excel file with every record of the clinic. The app asks for it from the last date of each month until it is downloaded, and it can be made on any day under Reports. To change how often the app asks, change `app_private.last_backup_day` in the database. The file has all stored columns, so records can be put back from it. It does not have photos, uploaded report files, check-in locations or passwords.
