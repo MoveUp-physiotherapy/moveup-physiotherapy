@@ -28,4 +28,7 @@ for file in tests/*_test.sql; do
     echo "FAILED     $name"; echo "$output" | tail -20; failed=1
   fi
 done
+
+if output=$(tests/scratch/same_time_bookings.sh "$db" 2>&1); then echo "ok         same_time_bookings: $output"
+else echo "FAILED     same_time_bookings"; echo "$output" | tail -20; failed=1; fi
 exit $failed

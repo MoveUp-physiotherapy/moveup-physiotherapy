@@ -400,6 +400,8 @@ do $$ declare t text; begin
     execute format($p$create policy u on %1$I for update to authenticated using (workspace_id = (select app_private.current_workspace_id()) and (app_private.current_profile_role() = 'admin' or therapist_id = auth.uid()))$p$, t);
   end loop;
 end $$;
+-- The public booking form of that time. 20261225050000_close_public_booking.sql removes it.
+create policy booking_requests_public_insert_moveup on booking_requests for insert to anon with check (workspace_id = 'b1e6cfc2-41d9-4e51-8aa0-6848c79f0001');
 alter table clinic_settings enable row level security;
 create policy r on clinic_settings for select to authenticated using (workspace_id = app_private.current_workspace_id());
 create policy a on clinic_settings for update to authenticated using (workspace_id = app_private.current_workspace_id() and app_private.current_profile_role() = 'admin');

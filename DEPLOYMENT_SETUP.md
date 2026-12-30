@@ -49,3 +49,9 @@ Every push or merge to `main` automatically runs the same build and deployment w
 If the API token is missing, the workflow stops with an error and nothing is deployed.
 
 The existing Worker secret `SUPABASE_SECRET_KEY` is not stored in GitHub. Wrangler deployments preserve existing Worker secrets unless they are explicitly deleted.
+
+## Checks before every deployment
+
+`.github/workflows/checks.yml` builds the app and runs all database tests on an empty Postgres 17 server with made-up people. It runs on every pull request and again before each deployment. When a check fails, nothing is deployed.
+
+To run the database tests on your own scratch server, set `PGHOST`, `PGUSER` and `PGPASSWORD`, then run `supabase/tests/scratch/run.sh`. Never point it at the live database.
