@@ -796,19 +796,21 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     if (fee === null && billing_status === 'billed') { setCError('Enter the charge, or choose “No charge”.'); return }
     setCBusy(true)
     try {
-      const { error } = await supabase.from('session_records').insert({
-        appointment_id: appt.id, patient_id: appt.patient_id, therapist_id: appt.therapist_id || session.user.id,
-        session_date: appt.scheduled_start, session_charge: fee, billing_status
-      })
-      if (error) throw new Error(error.code === '23505' ? 'This visit is already marked completed.' : ruleMessage(error))
-      const { error: upErr } = await supabase.from('appointments').update({ status: 'completed', updated_at: new Date().toISOString() }).eq('id', appt.id)
-      if (upErr) throw upErr
+      const { error } = await supabase.rpc('owner_complete_visit', { p_appointment_id: appt.id, p_charge: fee, p_billing_status: billing_status })
+      if (error) throw new Error(ruleMessage(error))
       setCForm(null)
       await loadData()
       setNotice('✓ Visit marked completed.')
       await openSessionMsg(appt)
     } catch (error) { setCError(error.message || 'Could not complete the visit.') }
     finally { setCBusy(false) }
+  }
+
+  async function undoComplete(a, reason) {
+    const { error } = await supabase.rpc('owner_undo_completion', { p_appointment_id: a.id, p_reason: reason })
+    if (error) throw error
+    await loadData()
+    setNotice('✓ Completion undone. The visit is open again.')
   }
 
   function openReport(patientId, date) {
@@ -848,7 +850,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   ]
   const noticeOk = notice.startsWith('✓')
 
-  const actionsOf = (a, pt, sr) => isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className={notStarted(a)?'admin-mini':'admin-mini primary'} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<RowMenu label={pt?.full_name||'this visit'} items={[{label:'Cancel visit',danger:true,onClick:()=>setReasonFor({kind:'cancelled',visit:a})},{label:'Mark no-show',danger:true,onClick:()=>askNoShow(a)}]}/></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openReport(a.patient_id,sr.session_date)}>Report</button></div>:null
+  const actionsOf = (a, pt, sr) => isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className={notStarted(a)?'admin-mini':'admin-mini primary'} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<RowMenu label={pt?.full_name||'this visit'} items={[{label:'Cancel visit',danger:true,onClick:()=>setReasonFor({kind:'cancelled',visit:a})},{label:'Mark no-show',danger:true,onClick:()=>askNoShow(a)}]}/></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openReport(a.patient_id,sr.session_date)}>Report</button><RowMenu label={pt?.full_name||'this visit'} items={[{label:'Undo completion',danger:true,onClick:()=>setReasonFor({kind:'undo_complete',visit:a})}]}/></div>:null
   const beside = look === 'blue' && activeTab === 'appointments' && apptView === 'day', shown = beside && shownVisit(shownAppts, pickedVisit)
   const shownPatient = shown && patientById.get(shown.patient_id), shownCard = shown && cardByPatient.get(shown.patient_id), shownSession = shown && sessionByAppt.get(shown.id)
 
@@ -1267,7 +1269,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     {stopping&&<StopTreatment role="owner" change={stopping} money={(l=>!l||l.charged===l.paid?'':l.charged>l.paid?`${money(l.charged-l.paid)} is still to be collected.`:`${money(l.paid-l.charged)} is paid in advance.`)(ledger.get(stopping.patient.id))} onClose={()=>setStopping(null)} onDone={async text=>{await loadData();setNotice(text)}}/>}
     {reasonFor&&<ReasonDialog kind={reasonFor.kind} subtitle={reasonSubtitle(reasonFor)} onClose={()=>setReasonFor(null)}
       onEdit={()=>{const visit=reasonFor.visit;setReasonFor(null);openAppt(null,visit)}}
-      onSubmit={reason=>reasonFor.payment?markPayment(reasonFor.payment,reasonFor.kind,reason):changeStatus(reasonFor.visit,reasonFor.kind,reason)}/>}
+      onSubmit={reason=>reasonFor.payment?markPayment(reasonFor.payment,reasonFor.kind,reason):reasonFor.kind==='undo_complete'?undoComplete(reasonFor.visit,reason):changeStatus(reasonFor.visit,reasonFor.kind,reason)}/>}
     {cForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!cBusy)setCForm(null)}}><form className="pf-modal" onSubmit={saveComplete}>
       <button type="button" className="pf-close" onClick={()=>!cBusy&&setCForm(null)} aria-label="Close"><X size={18}/></button>
       <h2>Mark visit completed</h2>

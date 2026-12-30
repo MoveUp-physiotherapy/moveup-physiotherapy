@@ -424,3 +424,19 @@ insert into storage.buckets(id,name,public) values ('clinical-files','clinical-f
 grant all on clinical_assessments to authenticated, service_role;
 create unique index appointments_visit_schedule_start_unique on appointments (visit_schedule_id, scheduled_start);
 
+-- Tables without a screen, and the wide rights that live had before 20261230100000_records_that_stay.sql.
+create table if not exists clinical_outcome_measures(id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces, patient_id uuid not null references patients on delete cascade, session_record_id uuid references session_records on delete set null);
+create table if not exists patient_consents(id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces, patient_id uuid not null references patients on delete cascade);
+create table if not exists payment_allocations(id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces, payment_id uuid not null references payments, session_record_id uuid not null references session_records);
+create table if not exists subscription_plans(id uuid primary key default gen_random_uuid(), name text);
+alter table clinical_outcome_measures enable row level security;
+alter table patient_consents enable row level security;
+alter table payment_allocations enable row level security;
+alter table subscription_plans enable row level security;
+grant all on clinical_outcome_measures, patient_consents, payment_allocations, subscription_plans to authenticated, service_role;
+grant select, insert, update, delete on clinic_settings, clinical_outcome_measures, patient_consents, patient_visit_schedules, workspace_audit_log, workspaces to anon;
+grant insert on booking_requests to anon;
+grant select on subscription_plans to anon;
+alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role;
+-- On live since before the roles and never called by the app. Only its rights matter here.
+create function public.undo_appointment_completion(p_appointment_id uuid, p_session_record_id uuid, p_previous_status text) returns appointments language sql as $$ select null::appointments $$;
