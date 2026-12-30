@@ -15,6 +15,7 @@ import WeekdayPicker, { WeekdaySummary } from './WeekdayPicker'
 import { callText, isDue, leadIds, openBookings, problemText, whatsappAgreed } from './lib/bookings'
 import TreatmentSheet from './TreatmentSheet'
 import { AssessmentCard, AssessmentSheet, mustAssess } from './Assessment'
+import { NoteSheet, NotesCard, NotesToFinish, noteLabel, useNoteStates } from './VisitNote'
 import { BackupWindow, useBackup } from './Backup'
 import ReasonDialog, { ruleMessage } from './ReasonDialog'
 import { useTableCards } from './lib/useTableCards'
@@ -134,6 +135,9 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const [rDoctor, setRDoctor] = useState('')
   const [clinic, setClinic] = useState(null)
   const backup = useBackup()
+  const notes = useNoteStates('owner', true), reloadNotes = notes.reload
+  const [noting, setNoting] = useState(null) // the id of the visit whose note is open
+  const [finishing, setFinishing] = useState(false)
   const [sessionPlans, setSessionPlans] = useState([])
   const [billingForm, setBillingForm] = useState(null) // { kind: 'settings' | 'plan' | 'charge', patient, plan, session }
   const [report, setReport] = useState(null) // { patientId, from, to }, or null for the visit list
@@ -159,6 +163,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const loadData = useCallback(async (quiet = false) => {
     loadedAt.current = Date.now()
     setDataBusy(true); if (!quiet) setNotice('')
+    reloadNotes()
     try {
       const [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx] = await Promise.all([
         fetchAll(() => supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).order('id')),
@@ -195,7 +200,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     } catch (error) {
       if (!quiet) setNotice(error.message || 'Could not load dashboard data.')
     } finally { setDataBusy(false) }
-  }, [])
+  }, [reloadNotes])
 
   useEffect(() => { loadData() }, [loadData])
   // Reception and therapists change visits too, so coming back to this page after a minute shows their changes.
@@ -852,7 +857,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   ]
   const noticeOk = notice.startsWith('✓')
 
-  const actionsOf = (a, pt, sr) => isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className={notStarted(a)?'admin-mini':'admin-mini primary'} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<RowMenu label={pt?.full_name||'this visit'} items={[{label:'Cancel visit',danger:true,onClick:()=>setReasonFor({kind:'cancelled',visit:a})},{label:'Mark no-show',danger:true,onClick:()=>askNoShow(a)}]}/></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openReport(a.patient_id,sr.session_date)}>Report</button><RowMenu label={pt?.full_name||'this visit'} items={[{label:'Undo completion',danger:true,onClick:()=>setReasonFor({kind:'undo_complete',visit:a})}]}/></div>:null
+  const noteItem = a => (isOpenStatus(a.status) ? !notStarted(a) : a.status === 'completed') && !mustAssess(assessed[a.patient_id]) && { label: noteLabel(notes.stateOf(a.id)), onClick: () => setNoting(a.id) }
+  const actionsOf = (a, pt, sr) => isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className={notStarted(a)?'admin-mini':'admin-mini primary'} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button>{a.status==='requested'&&<button type="button" className="admin-mini" onClick={()=>changeStatus(a,'confirmed')}>Confirm</button>}<RowMenu label={pt?.full_name||'this visit'} items={[noteItem(a),{label:'Cancel visit',danger:true,onClick:()=>setReasonFor({kind:'cancelled',visit:a})},{label:'Mark no-show',danger:true,onClick:()=>askNoShow(a)}]}/></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openReport(a.patient_id,sr.session_date)}>Report</button><RowMenu label={pt?.full_name||'this visit'} items={[noteItem(a),{label:'Undo completion',danger:true,onClick:()=>setReasonFor({kind:'undo_complete',visit:a})}]}/></div>:null
   const beside = look === 'blue' && activeTab === 'appointments' && apptView === 'day', shown = beside && shownVisit(shownAppts, pickedVisit)
   const shownPatient = shown && patientById.get(shown.patient_id), shownCard = shown && cardByPatient.get(shown.patient_id), shownSession = shown && sessionByAppt.get(shown.id)
 
@@ -961,7 +967,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <div className="profile-card">
           <div className="profile-id"><nav className="crumbs no-print" aria-label="Where you are"><button type="button" onClick={()=>setProfileId(null)}><ChevronLeft size={18}/> All patients</button></nav><h2 className="print-only">{prof.pt.full_name}</h2><strong className="no-print">{patientNo(prof.pt)}</strong><span className={`admin-status s-${prof.stage}${stops[prof.pt.id]?' no-print':''}`}>{stageLabels[prof.stage]}</span></div>
           {stops[prof.pt.id]&&<EndNote stop={stops[prof.pt.id]} className="no-print"><button type="button" className="admin-mini" onClick={()=>setStopping({patient:prof.pt,stop:stops[prof.pt.id]})}>Restart treatment</button></EndNote>}
-          {look==='blue'&&<div className="profile-tabs no-print" role="group" aria-label="Part of the patient record">{[['overview','Overview'],['assessment','Assessment'],['visits','Visits'],['payments','Payments'],['details','Details']].map(([key,label])=><button key={key} type="button" aria-pressed={profilePart===key} onClick={()=>setProfilePart(key)}>{label}</button>)}</div>}
+          {look==='blue'&&<div className="profile-tabs no-print" role="group" aria-label="Part of the patient record">{[['overview','Overview'],['assessment','Assessment'],['notes','Notes'],['visits','Visits'],['payments','Payments'],['details','Details']].map(([key,label])=><button key={key} type="button" aria-pressed={profilePart===key} onClick={()=>setProfilePart(key)}>{label}</button>)}</div>}
           <dl className="facts no-print">
             {cardByPatient.has(prof.pt.id)&&<div><dt>Problem</dt><dd>{(card=>problemText(card.service,card.body_side)+(card.notes?`: ${card.notes}`:''))(cardByPatient.get(prof.pt.id))}</dd></div>}
             <div><dt>Diagnosis</dt><dd>{planFor(prof.pt.id)?.diagnosis||'Not assessed yet'}</dd></div>
@@ -979,6 +985,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><RowMenu label={prof.pt.full_name} items={[{label:'Session report',onClick:()=>openReport(prof.pt.id)},{label:'Print statement',onClick:()=>setTimeout(()=>window.print())},...(!stops[prof.pt.id]&&!leads.has(prof.pt.id)?endActions(prof.pt,null,setStopping):[])]}/></div>
         </div>
         <AssessmentCard key={prof.pt.id} role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} reloadKey={assessed} onChanged={loadData} onTreat={()=>setTreating(true)}/>
+        <NotesCard key={`notes ${prof.pt.id}`} role="owner" patientId={prof.pt.id} reloadKey={notes.todo} onOpen={setNoting}/>
         <section className="progress-card" aria-label="Sessions of this course">
           {prof.progress.planned&&<SessionDial done={prof.progress.done} total={prof.progress.planned} label={`${prof.progress.done} of ${prof.progress.planned} sessions completed`}/>}
           {prof.progress.planned?<div><h3>{prof.progress.done} of {prof.progress.planned} sessions completed</h3>
@@ -1059,7 +1066,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <td><span className={`admin-status ${a.status}`}>{statusLabels[a.status]||a.status}</span>{sr&&<small>Session {numberText(prof.numbers.get(sr.id))}</small>}{(a.status==='cancelled'||a.status==='no_show')&&a.cancellation_reason&&<small className={a.treatment_stop_id?'no-print':undefined}>{a.cancellation_reason}</small>}</td>
           <td>{sr?chargeText(sr):'—'}</td>
           <td>{sr&&prof.settled.get(sr.id)?<span className={`admin-status ${payClass[prof.settled.get(sr.id)]}`}>{prof.settled.get(sr.id)}</span>:'—'}</td>
-          <td className="no-print">{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className={new Date(a.scheduled_start)<=new Date()?'admin-mini primary':'admin-mini'} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button>{sr.session_charge==null&&sr.billing_status!=='package_covered'&&<button type="button" className="admin-mini" onClick={()=>setBillingForm({kind:'charge',patient:prof.pt,session:sr})}>Set charge</button>}<RowMenu label={`the visit of ${fmtDay(a.scheduled_start)}`} items={[{label:'Session report',onClick:()=>openReport(prof.pt.id,sr.session_date)},sr.session_charge!=null&&sr.billing_status!=='package_covered'&&{label:'Change charge',onClick:()=>setBillingForm({kind:'charge',patient:prof.pt,session:sr})}]}/></div>:'—'}</td>
+          <td className="no-print">{isOpenStatus(a.status)?<div className="appt-actions"><button type="button" className={new Date(a.scheduled_start)<=new Date()?'admin-mini primary':'admin-mini'} onClick={()=>openComplete(a)}>Mark completed</button><button type="button" className="admin-mini" onClick={()=>openAppt(null,a)}>Edit</button></div>:a.status==='completed'&&sr?<div className="appt-actions"><button type="button" className="admin-mini" onClick={()=>openSessionMsg(a)}>WhatsApp</button>{sr.session_charge==null&&sr.billing_status!=='package_covered'&&<button type="button" className="admin-mini" onClick={()=>setBillingForm({kind:'charge',patient:prof.pt,session:sr})}>Set charge</button>}<RowMenu label={`the visit of ${fmtDay(a.scheduled_start)}`} items={[noteItem(a),{label:'Session report',onClick:()=>openReport(prof.pt.id,sr.session_date)},sr.session_charge!=null&&sr.billing_status!=='package_covered'&&{label:'Change charge',onClick:()=>setBillingForm({kind:'charge',patient:prof.pt,session:sr})}]}/></div>:'—'}</td>
         </tr>})}{!prof.myAppts.length&&<tr><td colSpan="7" className="admin-empty">No visits yet. Add the appointment from the Bookings tab.</td></tr>}</tbody></table></div><Pager count={prof.myAppts.length} reset={`${prof.pt.id} ${profilePart}`}/>
       </div>}
 
@@ -1097,7 +1104,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
                 </div>
         <aside className="dash-side">
           <section className="dash-card" aria-labelledby="dash-stages"><header><h2 id="dash-stages">Patients by stage</h2></header>
-            <div className="stage-list"><button type="button" className="stage-chip" onClick={()=>goTab('requests')}>To call today <b>{dueCount}</b></button><button type="button" className="stage-chip" onClick={()=>{setApptFilter('open');setApptView('list');goTab('appointments')}}>First visit scheduled <b>{firstBooked}</b></button>{stages.filter(k=>k!=='scheduled').map(k=><button key={k} type="button" className="stage-chip" onClick={()=>{setStageFilter(k);goTab('patients')}}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}</div></section>
+            <div className="stage-list"><button type="button" className="stage-chip" onClick={()=>goTab('requests')}>To call today <b>{dueCount}</b></button>{notes.todo.length>0&&<button type="button" className="stage-chip" onClick={()=>setFinishing(true)}>Visit notes to finish <b>{notes.todo.length}</b></button>}<button type="button" className="stage-chip" onClick={()=>{setApptFilter('open');setApptView('list');goTab('appointments')}}>First visit scheduled <b>{firstBooked}</b></button>{stages.filter(k=>k!=='scheduled').map(k=><button key={k} type="button" className="stage-chip" onClick={()=>{setStageFilter(k);goTab('patients')}}>{stageLabels[k]} <b>{stageCounts[k]}</b></button>)}</div></section>
           <button type="button" className="dash-card dash-money" onClick={()=>{setDashView('money');window.scrollTo(0,0)}}><span className="dash-money-head">Money <span>Open <ChevronRight size={17}/></span></span>
             <span>Collected this month<b>{money(thisMonth?.collected||0)}</b></span><span className={totalDue>0?'is-due':''}>Still to collect<b>{money(totalDue)}</b></span></button>
         </aside>
@@ -1269,6 +1276,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     {billingForm?.kind==='plan'&&<PlanForm {...billingForm} onClose={closeBilling} onSaved={savedBilling}/>}
     {billingForm?.kind==='charge'&&<ChargeForm {...billingForm} suggested={feeFor(billingForm.patient,clinic)} onClose={closeBilling} onSaved={savedBilling}/>}
     {stopping&&<StopTreatment role="owner" change={stopping} money={(l=>!l||l.charged===l.paid?'':l.charged>l.paid?`${money(l.charged-l.paid)} is still to be collected.`:`${money(l.paid-l.charged)} is paid in advance.`)(ledger.get(stopping.patient.id))} onClose={()=>setStopping(null)} onDone={async text=>{await loadData();setNotice(text)}}/>}
+    {finishing&&<NotesToFinish todo={notes.todo} showTherapist onOpen={setNoting} onClose={()=>setFinishing(false)}/>}
+    {noting&&<NoteSheet key={noting} role="owner" id={noting} onClose={()=>setNoting(null)} onChanged={reloadNotes}/>}
     <BackupWindow backup={backup}/>
     {reasonFor&&<ReasonDialog kind={reasonFor.kind} subtitle={reasonSubtitle(reasonFor)} onClose={()=>setReasonFor(null)}
       onEdit={()=>{const visit=reasonFor.visit;setReasonFor(null);openAppt(null,visit)}}

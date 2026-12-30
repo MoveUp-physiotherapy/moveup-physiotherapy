@@ -113,14 +113,16 @@ function Field({ field, answers, change, folder, onBusy }) {
     case 'diagnosis': return <label className="pf-wide" data-field={field.key}><span>{label}</span><Diagnosis value={value} onChange={set}/></label>
     case 'select': return <label className="pf-wide" data-field={field.key}><span>{label}</span><select value={value || ''} onChange={e => set(e.target.value)}><option value="">Choose one</option>{field.options.map(x => <option key={x}>{x}</option>)}</select></label>
     case 'date': return <label data-field={field.key}><span>{label}</span><input type="date" min={field.past ? undefined : toDateInput(new Date())} max={field.past ? toDateInput(new Date()) : undefined} value={value || ''} onChange={e => set(e.target.value)}/></label>
-    case 'long': return <label className="pf-wide" data-field={field.key}><span>{label}</span><textarea rows={2} maxLength={3000} placeholder={field.placeholder} value={value || ''} onChange={e => set(e.target.value)}/></label>
+    case 'long': if (field.fill) return group(<><textarea rows={2} maxLength={3000} aria-labelledby={id} placeholder={field.placeholder} value={value || ''} onChange={e => set(e.target.value)}/>
+      {isEmpty(value) && <button type="button" className="as-fill" onClick={() => set(field.fill.text)}><strong>{field.fill.label}</strong> {field.fill.text}</button>}</>)
+      return <label className="pf-wide" data-field={field.key}><span>{label}</span><textarea rows={2} maxLength={3000} placeholder={field.placeholder} value={value || ''} onChange={e => set(e.target.value)}/></label>
     default: return <label className={field.short ? '' : 'pf-wide'} data-field={field.key}><span>{label}</span><input maxLength={field.short ? 30 : 300} placeholder={field.placeholder} value={value || ''} onChange={e => set(e.target.value)}/>
       {alert && <span className="as-warning" role="status"><AlertTriangle size={19}/> {alert}</span>}</label>
   }
 }
 
 // The usual questions are open. The others wait in closed groups, so that the form stays short.
-function Fields({ fields, answers, ...rest }) {
+export function Fields({ fields, answers, ...rest }) {
   const groups = [...new Set(fields.map(field => field.more).filter(Boolean))]
   const draw = field => <Field key={field.key} field={field} answers={answers} {...rest}/>
   return <><div className="pf-grid">{fields.filter(field => !field.more).map(draw)}</div>

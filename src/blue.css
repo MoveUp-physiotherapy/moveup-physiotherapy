@@ -232,13 +232,13 @@ html[data-look=blue]{
   .facts dt{font-size:13.5px}.facts dd{font-size:15px}
   .admin-app .facts .linklike{font-size:14.5px}
   .admin-app .monthly-profile-meta{margin-top:12px;font-size:14.5px}
-  .profile[data-part=overview]>:is(.in-visits,.in-payments,.as-card:not(.is-first)),.profile[data-part=assessment]>:not(.crumbs,.profile-card,.as-card),.profile[data-part=overview] .facts .is-more,
+  .profile[data-part=overview]>:is(.in-visits,.in-payments,.vn-card,.as-card:not(.is-first)),.profile[data-part=assessment]>:not(.crumbs,.profile-card,.as-card),.profile[data-part=assessment]>.vn-card,.profile[data-part=notes]>:not(.crumbs,.profile-card,.vn-card),.profile[data-part=overview] .facts .is-more,
   .profile[data-part=visits]>:not(.crumbs,.profile-card,.in-visits),
   .profile[data-part=payments]>:not(.crumbs,.profile-card,.kpi-grid,.in-payments),
   .profile[data-part=details]>:not(.crumbs,.profile-card),
-  .profile:is([data-part=assessment],[data-part=visits],[data-part=payments]) :is(.facts,.monthly-profile-meta){display:none}
-  .profile:is([data-part=assessment],[data-part=visits],[data-part=payments]) .profile-card{padding-bottom:0}
-  .profile:is([data-part=assessment],[data-part=visits],[data-part=payments]) .profile-tabs{border-bottom:0}
+  .profile:is([data-part=assessment],[data-part=notes],[data-part=visits],[data-part=payments]) :is(.facts,.monthly-profile-meta){display:none}
+  .profile:is([data-part=assessment],[data-part=notes],[data-part=visits],[data-part=payments]) .profile-card{padding-bottom:0}
+  .profile:is([data-part=assessment],[data-part=notes],[data-part=visits],[data-part=payments]) .profile-tabs{border-bottom:0}
   .admin-app .profile>.rep-h{margin-top:4px}
   .admin-app .progress-card{flex-direction:column;align-items:stretch;gap:14px}
   .admin-app .progress-card>*{flex:none}
