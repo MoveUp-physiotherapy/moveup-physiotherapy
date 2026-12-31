@@ -425,7 +425,10 @@ grant all on clinical_assessments to authenticated, service_role;
 create unique index appointments_visit_schedule_start_unique on appointments (visit_schedule_id, scheduled_start);
 
 -- Tables without a screen, and the wide rights that live had before 20261230100000_records_that_stay.sql.
-create table if not exists clinical_outcome_measures(id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces, patient_id uuid not null references patients on delete cascade, session_record_id uuid references session_records on delete set null);
+create table if not exists clinical_outcome_measures(id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces, patient_id uuid not null references patients on delete cascade,
+  therapist_id uuid not null references profiles, assessment_id uuid references clinical_assessments on delete set null, session_record_id uuid references session_records on delete set null, measured_at timestamptz not null default now(),
+  measure_name text not null, body_region text, laterality text, unit text, value_numeric numeric, value_text text, reference_value numeric, notes text, created_at timestamptz not null default now(),
+  constraint outcome_measure_has_value check (value_numeric is not null or nullif(trim(value_text), '') is not null), constraint outcome_measure_name_nonempty check (length(trim(measure_name)) between 1 and 120));
 create table if not exists patient_consents(id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces, patient_id uuid not null references patients on delete cascade);
 create table if not exists payment_allocations(id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces, payment_id uuid not null references payments, session_record_id uuid not null references session_records);
 create table if not exists subscription_plans(id uuid primary key default gen_random_uuid(), name text);

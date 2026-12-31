@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, CloudOff, LoaderCircle, Lock, NotebookPen, X } from 'lucide-react'
 import { Fields } from './Assessment'
+import { MeasureIcon, MeasureSheet } from './Measures'
 import { supabase } from './lib/supabase'
 import { answerText, fieldsOf } from './lib/assessment'
 import { fmtClock, fmtDate, fmtDay } from './lib/dates'
@@ -48,7 +49,7 @@ const savedLines = {
   lost: () => <><CloudOff size={16}/> No internet. Do not close this page before it is saved.</>
 }
 
-function NoteForm({ role, id, data, onLeave, onSigned, onReload }) {
+function NoteForm({ role, id, data, canMeasure, onMeasure, onLeave, onSigned, onReload }) {
   const [kept] = useState(() => { const found = localNote(id, data.me); if (found && same(found.answers, data.note?.answers || {})) { dropLocal(id); return null } return found })
   const [clash, setClash] = useState(() => !!kept && (kept.version ?? null) !== (data.note?.version ?? null)) // the server has a newer text than this browser started from
   const [answers, setAnswers] = useState(() => kept?.answers || data.note?.answers || {})
@@ -135,6 +136,7 @@ function NoteForm({ role, id, data, onLeave, onSigned, onReload }) {
   return <form className="as-form vn-form" onSubmit={sign}>
     <Head data={data} onClose={leave} busy={signing}/>
     {last && <details className="vn-last"><summary>Last visit, {fmtDay(last.scheduled_start)}: {last.answers.given}</summary><Answers answers={last.answers}/></details>}
+    {canMeasure && <button type="button" className="admin-mini vn-measure" onClick={onMeasure}><MeasureIcon size={16}/> Measure</button>}
     <Fields fields={fieldsOf({ fields: noteFields(data.planned) }, answers)} answers={answers} change={change}/>
     <Problem>{error}</Problem>
     <div className="pf-actions vn-actions"><p className={`vn-saved is-${saved.state}`} role="status">{savedLines[saved.state]?.(saved.at) || 'The note saves by itself while you write.'}</p><button type="button" className="pf-cancel" onClick={leave} disabled={signing}>Finish later</button><button className="admin-primary" disabled={signing}>{signing ? 'Signing…' : 'Sign note'}</button></div>
@@ -167,11 +169,12 @@ function CorrectForm({ role, id, data, onBack, onDone }) {
 }
 
 // The note of one visit: the form while it is open, the locked text after it is signed.
-export function NoteSheet({ role, id, onClose, onChanged }) {
+export function NoteSheet({ role, id, canMeasure, onClose, onChanged }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [correcting, setCorrecting] = useState(false)
   const [round, setRound] = useState(0)
+  const [measuring, setMeasuring] = useState(false)
   const reload = useCallback(async () => {
     const { data: found, error: failed, offline } = await call('visit_note', { p_role: role, p_appointment_id: id })
     if (failed) setError(offline ? 'No internet. Open the note again when you are connected.' : failed); else {
@@ -185,12 +188,13 @@ export function NoteSheet({ role, id, onClose, onChanged }) {
   const signed = data?.note?.signed_at && !localNote(id, data.me)
   const box = useRef(null)
   useEffect(() => { box.current?.scrollTo(0, 0) }, [correcting, round])
-  return <div className="pf-backdrop no-print"><div ref={box} className="pf-modal as-modal vn-modal" role="dialog" aria-modal="true" aria-label="Visit note">
+  return <><div className="pf-backdrop no-print"><div ref={box} className="pf-modal as-modal vn-modal" role="dialog" aria-modal="true" aria-label="Visit note">
     {!data ? <><button type="button" className="pf-close" onClick={onClose} aria-label="Close"><X size={18}/></button><h2>Visit note</h2>{error ? <Problem>{error}</Problem> : <p className="pf-sub">Loading…</p>}</>
       : correcting ? <CorrectForm role={role} id={id} data={data} onBack={() => setCorrecting(false)} onDone={done}/>
       : signed ? <><Head data={data} onClose={leave}/><NoteView note={data.note}/><div className="pf-actions"><button type="button" className="pf-cancel" onClick={() => setCorrecting(true)}>Correct this note</button><button type="button" className="admin-primary" onClick={leave}>Close</button></div></>
-      : <NoteForm key={round} role={role} id={id} data={data} onLeave={leave} onSigned={done} onReload={reload}/>}
+      : <NoteForm key={round} role={role} id={id} data={data} canMeasure={canMeasure && data.patient_id} onMeasure={() => setMeasuring(true)} onLeave={leave} onSigned={done} onReload={reload}/>}
   </div></div>
+    {measuring && <MeasureSheet role={role} patientId={data.patient_id} patientName={data.patient_name} start="measure" onClose={() => setMeasuring(false)} onChanged={onChanged}/>}</>
 }
 
 export function NotesToFinish({ todo, showTherapist, onOpen, onClose }) {
