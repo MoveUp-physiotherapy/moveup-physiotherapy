@@ -16,6 +16,7 @@ import { callText, isDue, leadIds, openBookings, problemText, whatsappAgreed } f
 import TreatmentSheet from './TreatmentSheet'
 import { AssessmentCard, AssessmentSheet, mustAssess } from './Assessment'
 import { NoteSheet, NotesCard, NotesToFinish, noteLabel, useNoteStates } from './VisitNote'
+import { MeasuresCard } from './Measures'
 import { BackupWindow, useBackup } from './Backup'
 import ReasonDialog, { ruleMessage } from './ReasonDialog'
 import { useTableCards } from './lib/useTableCards'
@@ -985,6 +986,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><RowMenu label={prof.pt.full_name} items={[{label:'Session report',onClick:()=>openReport(prof.pt.id)},{label:'Print statement',onClick:()=>setTimeout(()=>window.print())},...(!stops[prof.pt.id]&&!leads.has(prof.pt.id)?endActions(prof.pt,null,setStopping):[])]}/></div>
         </div>
         <AssessmentCard key={prof.pt.id} role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} reloadKey={assessed} onChanged={loadData} onTreat={()=>setTreating(true)}/>
+        {assessed[prof.pt.id]&&!mustAssess(assessed[prof.pt.id])&&<MeasuresCard key={`measures ${prof.pt.id}`} role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} reloadKey={notes.todo}/>}
         <NotesCard key={`notes ${prof.pt.id}`} role="owner" patientId={prof.pt.id} reloadKey={notes.todo} onOpen={setNoting}/>
         <section className="progress-card" aria-label="Sessions of this course">
           {prof.progress.planned&&<SessionDial done={prof.progress.done} total={prof.progress.planned} label={`${prof.progress.done} of ${prof.progress.planned} sessions completed`}/>}
@@ -1277,7 +1279,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     {billingForm?.kind==='charge'&&<ChargeForm {...billingForm} suggested={feeFor(billingForm.patient,clinic)} onClose={closeBilling} onSaved={savedBilling}/>}
     {stopping&&<StopTreatment role="owner" change={stopping} money={(l=>!l||l.charged===l.paid?'':l.charged>l.paid?`${money(l.charged-l.paid)} is still to be collected.`:`${money(l.paid-l.charged)} is paid in advance.`)(ledger.get(stopping.patient.id))} onClose={()=>setStopping(null)} onDone={async text=>{await loadData();setNotice(text)}}/>}
     {finishing&&<NotesToFinish todo={notes.todo} showTherapist onOpen={setNoting} onClose={()=>setFinishing(false)}/>}
-    {noting&&<NoteSheet key={noting} role="owner" id={noting} onClose={()=>setNoting(null)} onChanged={reloadNotes}/>}
+    {noting&&<NoteSheet key={noting} role="owner" id={noting} canMeasure onClose={()=>setNoting(null)} onChanged={reloadNotes}/>}
     <BackupWindow backup={backup}/>
     {reasonFor&&<ReasonDialog kind={reasonFor.kind} subtitle={reasonSubtitle(reasonFor)} onClose={()=>setReasonFor(null)}
       onEdit={()=>{const visit=reasonFor.visit;setReasonFor(null);openAppt(null,visit)}}

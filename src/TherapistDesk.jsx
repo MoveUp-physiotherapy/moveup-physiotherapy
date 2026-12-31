@@ -8,6 +8,7 @@ import ProofSheet from './ProofSheet'
 import { AssessmentSheet, mustAssess } from './Assessment'
 import { EndNote, endLabels, endStage } from './StopTreatment'
 import { NoteIcon, NoteSheet, NotesToFinish, PatientNotesSheet, noteLabel, useNoteStates } from './VisitNote'
+import { MeasureIcon, MeasureSheet } from './Measures'
 import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
 import { ChevronDown } from 'lucide-react'
@@ -63,6 +64,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const [leaving, setLeaving] = useState(null)
   const [noting, setNoting] = useState(null) // the id of the visit whose note is open
   const [reading, setReading] = useState(null) // the patient whose notes are open
+  const [measuring, setMeasuring] = useState(null) // the patient whose measurements are open
   const [finishing, setFinishing] = useState(false)
   const [clockReload, setClockReload] = useState(0)
   const [search, setSearch] = useState('')
@@ -181,7 +183,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
         <p>{x.sessions_done} {x.sessions_done === 1 ? 'session' : 'sessions'} with you{x.next_visit ? ` · Next: ${fmtDay(x.next_visit)}, ${fmtClock(x.next_visit)}` : ''}</p></div>
       {(x.phone || canAssess || canNote || permissions.has('treatments.edit')) && <div className="visit-card-actions">
         {x.phone && <a className="admin-mini" href={`tel:${x.phone}`}><Phone size={16}/> Call {x.phone}</a>}
-        {assessButton(x.id, x.full_name, true)}{canNote && <button type="button" className="admin-mini" onClick={() => setReading({ id: x.id, name: x.full_name })}><NoteIcon size={16}/> Visit notes</button>}{treatmentButton(x.id, x.full_name)}</div>}
+        {assessButton(x.id, x.full_name, true)}{canAssess && !mustAssess(states[x.id]) && <button type="button" className="admin-mini" onClick={() => setMeasuring({ id: x.id, name: x.full_name })}><MeasureIcon size={16}/> Measurements</button>}{canNote && <button type="button" className="admin-mini" onClick={() => setReading({ id: x.id, name: x.full_name })}><NoteIcon size={16}/> Visit notes</button>}{treatmentButton(x.id, x.full_name)}</div>}
     </li>)}</ul>
     : <ul className="visit-list">{shown.map((x, index) => <li key={x.id} className={`visit-card ${x === next ? 'is-next' : ''} ${folds(x) && opened !== x.id ? 'is-brief' : ''}`}>
       {tab !== 'today' && (index === 0 || fmtDay(shown[index - 1].scheduled_start) !== fmtDay(x.scheduled_start)) && <h3 className="visit-day">{fmtDay(x.scheduled_start)}</h3>}
@@ -220,9 +222,10 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
     {arriving && <ProofSheet title={`Check in: ${arriving.patient_name}`} intro={`${fmtClock(arriving.scheduled_start)} visit. Photograph the entrance or yourself, not the patient.`}
       camera="environment" cameraAdvice="If it still does not open, call the clinic. The owner can complete this visit." folder={arriving.id} sendLabel="Send check-in" onSend={checkIn} onClose={() => setArriving(null)}/>}
     {leaving && <ProofSheet title={`Check out: ${leaving.patient_name}`} intro="Press it when you leave the home. No photo is needed. Only the time and location are saved." sendLabel="Send check-out" onSend={checkOut} onClose={() => setLeaving(null)}/>}
+    {measuring && <MeasureSheet role={role} patientId={measuring.id} patientName={measuring.name} onClose={() => setMeasuring(null)}/>}
     {finishing && <NotesToFinish todo={notes.todo} onOpen={setNoting} onClose={() => setFinishing(false)}/>}
     {reading && <PatientNotesSheet role={role} patientId={reading.id} patientName={reading.name} reloadKey={notes.todo} onOpen={setNoting} onClose={() => setReading(null)}/>}
-    {noting && <NoteSheet key={noting} role={role} id={noting} onClose={() => setNoting(null)} onChanged={reloadNotes}/>}
+    {noting && <NoteSheet key={noting} role={role} id={noting} canMeasure={canAssess} onClose={() => setNoting(null)} onChanged={reloadNotes}/>}
     {closing && <Sheet title={`${word.done}?`} intro={`${closing.patient_name} · ${fmtDay(closing.scheduled_start)}, ${fmtClock(closing.scheduled_start)}. The session is added to the patient’s record.`} onClose={() => setClosing(null)} onSubmit={complete} busy={saving} error={error} submitLabel="Yes, completed"/>}
 
     {message && <div className="pf-backdrop"><div className="pf-modal" role="dialog" aria-label="WhatsApp message">

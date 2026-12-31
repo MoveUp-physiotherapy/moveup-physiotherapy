@@ -41,6 +41,7 @@ const areas = {
   'Ankle or foot': { sides: true, moves: ['Dorsiflexion', 'Plantarflexion', 'Inversion', 'Eversion'], tests: ['Anterior drawer', 'Talar tilt', 'Posterior drawer', 'Thompson', 'Squeeze', 'External rotation stress'] }
 }
 const at = a => areas[a.area]
+export const bodyAreas = Object.entries(areas).map(([name, x]) => ({ name, sides: !!x.sides, moves: x.moves }))
 const power = ['0', '1', '2', '3', '4', '5']
 const found = ['Positive', 'Negative']
 
