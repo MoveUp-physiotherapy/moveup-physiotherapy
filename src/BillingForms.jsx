@@ -3,9 +3,10 @@ import { Sheet } from './DeskShell'
 import { supabase } from './lib/supabase'
 import { chargeText, money } from './lib/billing'
 import { phoneProblem, typePhone } from './lib/phone'
-import { fmtDay, toDateInput } from './lib/dates'
+import { fmtDay } from './lib/dates'
 
-function useSave(onSaved) {
+export { Sheet }
+export function useSave(onSaved) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function save(name, args, message) {
@@ -36,21 +37,6 @@ export function BillingSettings({ settings, onClose, onSaved }) {
     </div></Sheet>
 }
 
-// plan: the course being corrected, or null for a new one.
-export function PlanForm({ patient, plan, firstDay, onClose, onSaved }) {
-  const { busy, error, save } = useSave(onSaved)
-  const [total, setTotal] = useState(plan ? String(plan.total_sessions) : '')
-  const [from, setFrom] = useState(plan?.starts_on || firstDay)
-  return <Sheet title={plan ? 'Change planned sessions' : 'Plan sessions'} intro={`${patient.full_name}. Completed sessions from the first day onwards are counted in this course.`} onClose={onClose} busy={busy} error={error} submitLabel="Save"
-    onSubmit={() => save('save_session_plan', { p_id: plan?.id || null, p_patient_id: patient.id, p_total_sessions: Number(total), p_starts_on: from }, '✓ Planned sessions saved.')}>
-    <div className="pf-grid">
-      <label>Total sessions planned<input required autoFocus type="number" min="1" max="500" step="1" inputMode="numeric" value={total} onChange={e => setTotal(e.target.value)}/></label>
-      <label>First day of this course<input required type="date" value={from} onChange={e => setFrom(e.target.value)}/></label>
-    </div>
-    {plan && <button type="button" className="linklike plan-remove" disabled={busy} onClick={() => save('delete_session_plan', { p_id: plan.id }, '✓ Plan removed. The completed sessions stay.')}>Remove this plan</button>}
-  </Sheet>
-}
-
 export function ChargeForm({ patient, session, suggested, onClose, onSaved }) {
   const { busy, error, save } = useSave(onSaved)
   const [charge, setCharge] = useState(String(session.session_charge ?? suggested ?? ''))
@@ -64,9 +50,4 @@ export function ChargeForm({ patient, session, suggested, onClose, onSaved }) {
       {status === 'billed' && <label>Charge for this session (₹)<input required type="number" min="0" step="1" inputMode="numeric" value={charge} onChange={e => setCharge(e.target.value)}/></label>}
       {change && <label className="pf-wide">Reason<input required minLength={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} placeholder="For example: discount agreed with the patient"/></label>}
     </div></Sheet>
-}
-
-export const firstPlanDay = (sessions, plans) => {
-  if (plans.length || !sessions.length) return toDateInput(new Date())
-  return toDateInput(new Date(Math.min(...sessions.map(session => new Date(session.session_date)))))
 }

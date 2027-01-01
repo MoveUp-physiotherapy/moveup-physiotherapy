@@ -8,7 +8,7 @@ import { roleLabels } from './roles'
 
 const names = {
   patients: 'Patients', appointments: 'Visits', payments: 'Payments', session_records: 'Sessions', clinical_assessments: 'Assessments', visit_notes: 'Visit notes', treatment_plans: 'Diagnosis and treatment',
-  booking_requests: 'Bookings', session_plans: 'Planned sessions', patient_visit_schedules: 'Weekly visits', patient_leave_days: 'Patient leave', treatment_stops: 'Stopped treatment',
+  booking_requests: 'Bookings', session_plans: 'Courses of treatment', patient_visit_schedules: 'Weekly visits', patient_leave_days: 'Patient leave', treatment_stops: 'Ended treatment',
   staff_attendance: 'Staff attendance', attendance_marks: 'Time in and out', visit_check_ins: 'Home check-ins', clinic_settings: 'Clinic details', clinical_assessment_versions: 'Earlier assessments', visit_note_corrections: 'Corrected notes',
   patient_home_points: 'Patient homes', patient_research_consents: 'Research consent', patient_consents: 'Consents', patient_packages: 'Packages', payment_allocations: 'Payment parts',
   clinical_outcome_measures: 'Measurements', workspace_role_permissions: 'Role switches', staff_role_assignments: 'Staff roles', workspace_audit_log: 'History of changes'

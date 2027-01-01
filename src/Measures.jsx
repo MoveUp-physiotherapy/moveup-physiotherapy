@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, ChevronDown, Ruler, X } from 'lucide-react'
 import ReasonDialog from './ReasonDialog'
 import { supabase } from './lib/supabase'
@@ -13,14 +13,17 @@ async function call(name, args) {
   catch { return { error: 'No internet. Try again when you are connected.' } }
 }
 function useMeasures(role, patientId, reloadKey) {
-  const [lines, setLines] = useState(null)
+  const [data, setData] = useState(null)
+  const [all, setAll] = useState(false) // also the values of earlier problems
   const [error, setError] = useState('')
   const reload = useCallback(async () => {
-    const { data, error: failed } = await call('patient_measures', { p_role: role, p_patient_id: patientId })
-    setError(failed || ''); if (data) setLines(measureLines(data))
+    const { data: found, error: failed } = await call('patient_measures', { p_role: role, p_patient_id: patientId })
+    setError(failed || ''); if (found) setData(found)
   }, [role, patientId])
   useEffect(() => { reload() }, [reload, reloadKey])
-  return { lines, error, reload }
+  const lines = useMemo(() => data && measureLines(data, all ? null : data.since), [data, all])
+  const earlier = useMemo(() => !!data?.since && measureLines(data).some(x => new Date(x.values[0].at) < new Date(data.since)), [data])
+  return { lines, error, reload, more: earlier && <button type="button" className="linklike ms-more" onClick={() => setAll(!all)}>{all ? 'Show only this problem' : 'Show the earlier problem too'}</button> }
 }
 const Problem = ({ children }) => children ? <div className="admin-error" role="alert"><AlertCircle size={16}/>{children}</div> : null
 
@@ -132,7 +135,7 @@ function MeasureForm({ role, patientId, patientName, lines, onBack, onSaved }) {
 
 // The window. start 'measure' opens the form at once.
 export function MeasureSheet({ role, patientId, patientName, start = '', onClose, onChanged }) {
-  const { lines, error, reload } = useMeasures(role, patientId)
+  const { lines, error, reload, more } = useMeasures(role, patientId)
   const [form, setForm] = useState(start === 'measure')
   const box = useRef(null)
   useEffect(() => { box.current?.scrollTo(0, 0) }, [form])
@@ -140,18 +143,18 @@ export function MeasureSheet({ role, patientId, patientName, start = '', onClose
   return <div className="pf-backdrop no-print"><div ref={box} className="pf-modal as-modal ms-modal" role="dialog" aria-modal="true" aria-label={`Measurements of ${patientName}`}>
     {lines && form ? <MeasureForm role={role} patientId={patientId} patientName={patientName} lines={lines} onBack={() => start === 'measure' ? onClose() : setForm(false)} onSaved={() => { changed(); setForm(false) }}/>
       : <><button type="button" className="pf-close" onClick={onClose} aria-label="Close"><X size={18}/></button><h2>{patientName}</h2><p className="pf-sub">{lines || error ? 'Measurements' : 'Loading…'}</p><Problem>{error}</Problem>
-        {lines && (lines.length ? <MeasureList role={role} lines={lines} onChanged={changed}/> : <p className="as-by">Nothing is measured yet.</p>)}
+        {lines && (lines.length ? <MeasureList role={role} lines={lines} onChanged={changed}/> : <p className="as-by">Nothing is measured yet.</p>)}{more}
         <div className="pf-actions"><button type="button" className="pf-cancel" onClick={onClose}>Close</button>{lines && <button type="button" className="admin-primary" onClick={() => setForm(true)}>{lines.length ? 'Measure again' : 'Measure'}</button>}</div></>}
   </div></div>
 }
 
 // The section in the owner's patient page.
 export function MeasuresCard({ role, patientId, patientName, reloadKey }) {
-  const { lines, error, reload } = useMeasures(role, patientId, reloadKey)
+  const { lines, error, reload, more } = useMeasures(role, patientId, reloadKey)
   const [open, setOpen] = useState(false)
   return <section className="as-card ms-card no-print" aria-label="Measurements"><header><h3>Measurements</h3>
     {lines && <button type="button" className="admin-mini" onClick={() => setOpen(true)}>{lines.length ? 'Measure again' : 'Measure'}</button>}</header>
-    <Problem>{error}</Problem>{lines && (lines.length ? <MeasureList role={role} lines={lines} onChanged={reload}/> : <p className="as-by">Nothing is measured yet.</p>)}
+    <Problem>{error}</Problem>{lines && (lines.length ? <MeasureList role={role} lines={lines} onChanged={reload}/> : <p className="as-by">Nothing is measured yet.</p>)}{more}
     {open && <MeasureSheet role={role} patientId={patientId} patientName={patientName} start="measure" onClose={() => setOpen(false)} onChanged={reload}/>}
   </section>
 }

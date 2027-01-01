@@ -143,3 +143,13 @@
 :is(.vn-list button,.vn-todo,.as-fill,.vn-item summary):focus-visible{outline:3px solid #1c7ed6;outline-offset:2px}
 @media(max-width:760px){.admin-app .vn-actions>.vn-saved{grid-column:1/-1;flex:1 0 100%;min-height:0;padding:0}}
 @media(min-width:761px){.vn-actions .vn-saved{margin-right:auto}.admin-app .vn-form>.pf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}.admin-app .vn-form>.pf-grid>.pf-wide{grid-column:span 1}.vn-form .as-fill{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vn-form .as-more{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}.vn-form .as-more>p{grid-column:1/-1}.vn-form .as-more details[open]{grid-column:1/-1}.vn-form .as-more .pf-grid{grid-template-columns:1fr}.vn-form .as-more .pf-grid>*{grid-column:1/-1}}
+
+/* Courses of treatment */
+.cs-card .assess-first{margin:6px 0 0}
+.cs-body p,.cs-list p{margin:6px 0 0;font-size:16px}
+.cs-list{margin:0;padding:0;list-style:none}
+.cs-list li{padding:12px 0;border-top:1px solid var(--line);font-size:16px}
+.cs-list strong{font-weight:600}
+.cs-list li>p:nth-child(2){color:var(--soft)}
+.as-modal .cs-card{margin:10px 0 16px;padding:16px 18px;border:1px solid var(--line);border-radius:14px}
+.ms-more{min-height:44px;font-size:16px}

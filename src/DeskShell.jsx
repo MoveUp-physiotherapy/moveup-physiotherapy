@@ -47,7 +47,7 @@ export default function DeskShell({ access, role, tabs, tab, onTab, title, notic
 }
 
 export function Sheet({ title, intro, onClose, onSubmit, busy, error, submitLabel, children }) {
-  return <div className="pf-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose() }}><form className="pf-modal" onSubmit={e => { e.preventDefault(); onSubmit() }} aria-label={title}>
+  return <div className="pf-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose() }}><form className="pf-modal" onSubmit={e => { e.preventDefault(); onSubmit() }} role="dialog" aria-modal="true" aria-label={title}>
     <button type="button" className="pf-close" onClick={onClose} disabled={busy} aria-label="Close"><X size={18}/></button>
     <h2>{title}</h2>{intro && <p className="pf-sub">{intro}</p>}
     {children}

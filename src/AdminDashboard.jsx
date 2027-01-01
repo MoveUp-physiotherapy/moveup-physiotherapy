@@ -37,7 +37,8 @@ import { agreementText, langLabels, savedWaLang, saveWaLang, waLink, waTemplates
 import { canTreat, visitTypeLabels, CLINIC_ADDRESS } from './lib/roles'
 import { joinTreatments, splitTreatments, suitsDiagnosis } from './lib/treatments'
 import SessionReport from './SessionReport'
-import { BillingSettings, ChargeForm, PlanForm, firstPlanDay } from './BillingForms'
+import { BillingSettings, ChargeForm } from './BillingForms'
+import { CourseForm, CoursePart } from './Courses'
 import { durationOptions, fmtDate } from './lib/dates'
 import { fetchAll } from './lib/fetchAll'
 import { accountStatus, billingLabels, chargeText, clinicFee, feeFor, isCharged, methodLabels, money, numberSessions, numberText, patientNo, payClass, progressOn, referralChoices, referralName, referralText, settleSessions } from './lib/billing'
@@ -140,7 +141,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const [noting, setNoting] = useState(null) // the id of the visit whose note is open
   const [finishing, setFinishing] = useState(false)
   const [sessionPlans, setSessionPlans] = useState([])
-  const [billingForm, setBillingForm] = useState(null) // { kind: 'settings' | 'plan' | 'charge', patient, plan, session }
+  const [billingForm, setBillingForm] = useState(null) // { kind: 'settings' | 'course' | 'charge', patient, course, session }
   const [report, setReport] = useState(null) // { patientId, from, to }, or null for the visit list
 
   useEffect(() => {
@@ -157,6 +158,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
 
   const [assessed, setAssessed] = useState({}) // the state of each patient's assessment
   const [assessing, setAssessing] = useState(null) // { id, name } when a visit cannot be completed before the assessment
+  const [reviews, setReviews] = useState({}) // the patients who should be assessed again, with the planned date
   const [stops, setStops] = useState({}) // the patients who stopped treatment, by id
   const [stopping, setStopping] = useState(null) // { patient, stop } while the stop or restart window is open
   const loadedAt = useRef(0)
@@ -166,7 +168,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     setDataBusy(true); if (!quiet) setNotice('')
     reloadNotes()
     try {
-      const [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx] = await Promise.all([
+      const [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx, rv] = await Promise.all([
         fetchAll(() => supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).order('id')),
         fetchAll(() => supabase.from('patients').select('*').order('created_at', { ascending: false }).order('id')),
         fetchAll(() => supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).order('id')),
@@ -177,11 +179,12 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000),
         supabase.from('treatment_plans').select('id, patient_id, diagnosis, interventions, created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(2000),
         supabase.from('clinic_settings').select('clinic_name, address, phone, registration_number, default_session_fee').maybeSingle(),
-        fetchAll(() => supabase.from('session_plans').select('id, patient_id, total_sessions, starts_on').order('id')),
+        fetchAll(() => supabase.from('session_plans').select('id, patient_id, total_sessions, starts_on, problem, new_problem, review_on').order('id')),
         supabase.rpc('assessment_states', { p_role: 'owner' }),
-        supabase.rpc('stopped_patients', { p_role: 'owner' })
+        supabase.rpc('stopped_patients', { p_role: 'owner' }),
+        supabase.rpc('due_reviews', { p_role: 'owner' })
       ])
-      if (quiet && [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx].some(x => x.error)) return
+      if (quiet && [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx, rv].some(x => x.error)) return
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
       const problems = []
@@ -197,6 +200,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       if (sp.error) { setSessionPlans([]); problems.push(`planned sessions (${sp.error.message})`) } else setSessionPlans(sp.data || [])
       if (as.error) problems.push(`assessments (${as.error.message})`); else setAssessed(as.data || {})
       if (sx.error) problems.push(`stopped treatments (${sx.error.message})`); else setStops(sx.data || {})
+      if (rv.error) problems.push(`dates to assess again (${rv.error.message})`); else setReviews(rv.data || {})
       if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
     } catch (error) {
       if (!quiet) setNotice(error.message || 'Could not load dashboard data.')
@@ -985,6 +989,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           {visitScheduleByPatient.get(prof.pt.id)&&<p className="profile-meta monthly-profile-meta">Monthly visits: {WeekdaySummary({weekdays:visitScheduleByPatient.get(prof.pt.id).weekdays})} · {String(visitScheduleByPatient.get(prof.pt.id).visit_time).slice(0,5)} · {visitScheduleByPatient.get(prof.pt.id).duration_minutes} min</p>}
           <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><RowMenu label={prof.pt.full_name} items={[{label:'Session report',onClick:()=>openReport(prof.pt.id)},{label:'Print statement',onClick:()=>setTimeout(()=>window.print())},...(!stops[prof.pt.id]&&!leads.has(prof.pt.id)?endActions(prof.pt,null,setStopping):[])]}/></div>
         </div>
+        <CoursePart key={`course ${prof.pt.id}`} role="owner" patient={prof.pt} reloadKey={assessed} due={reviews[prof.pt.id]} onChanged={async text=>{await loadData();setNotice(text)}}/>
         <AssessmentCard key={prof.pt.id} role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} reloadKey={assessed} onChanged={loadData} onTreat={()=>setTreating(true)}/>
         {assessed[prof.pt.id]&&!mustAssess(assessed[prof.pt.id])&&<MeasuresCard key={`measures ${prof.pt.id}`} role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} reloadKey={notes.todo}/>}
         <NotesCard key={`notes ${prof.pt.id}`} role="owner" patientId={prof.pt.id} reloadKey={notes.todo} onOpen={setNoting}/>
@@ -993,9 +998,9 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           {prof.progress.planned?<div><h3>{prof.progress.done} of {prof.progress.planned} sessions completed</h3>
             <progress className="print-only" max={prof.progress.planned} value={Math.min(prof.progress.done,prof.progress.planned)} aria-label="Sessions completed"/>
             <p>{prof.progress.done>prof.progress.planned?`${prof.progress.done-prof.progress.planned} more than planned`:prof.progress.left?`${prof.progress.left} remaining`:'All planned sessions are done'} · course from {fmtDay(`${prof.progress.from}T00:00`)}</p></div>
-          :<div><h3>{prof.done} {prof.done===1?'session':'sessions'} completed</h3><p>Enter how many sessions are planned to see how many remain.</p></div>}
-          <div className="appt-actions no-print">{prof.progress.planned&&<button type="button" className="admin-mini" onClick={()=>setBillingForm({kind:'plan',patient:prof.pt,plan:prof.progress.plan})}>Change</button>}
-            <button type="button" className={prof.progress.planned?'admin-mini':'admin-mini primary'} onClick={()=>setBillingForm({kind:'plan',patient:prof.pt,plan:null,firstDay:firstPlanDay(prof.mySessions,prof.myPlans)})}>{prof.progress.planned?'Start new course':'Plan sessions'}</button></div>
+          :<div><h3>{prof.progress.done} {prof.progress.done===1?'session':'sessions'} completed</h3><p>Enter how many sessions are planned to see how many remain.</p></div>}
+          <div className="appt-actions no-print"><button type="button" className={prof.progress.planned?'admin-mini':'admin-mini primary'} onClick={()=>setBillingForm({kind:'course',patient:prof.pt,course:prof.progress.plan?{...prof.progress.plan,planned:prof.progress.planned}:{starts_on:toDateInput(prof.mySessions.length?new Date(Math.min(...prof.mySessions.map(x=>new Date(x.session_date)))):new Date())}})}>{prof.progress.planned?'Change':'Plan sessions'}</button>
+            {(prof.progress.plan||prof.mySessions.length>0)&&<button type="button" className="admin-mini" onClick={()=>setBillingForm({kind:'course',patient:prof.pt})}>New course</button>}</div>
         </section>
         {prof.coming.length>0&&<section className="coming-card no-print" aria-label="Next visits"><h3>Next visits</h3>
           <ul>{prof.coming.slice(0,3).map(a=><li key={a.id}><time><b>{new Date(a.scheduled_start).getDate()}</b>{new Date(a.scheduled_start).toLocaleDateString('en-IN',{month:'short'})}</time>
@@ -1275,7 +1280,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     </form></div>}
 
     {billingForm?.kind==='settings'&&<BillingSettings settings={clinic} onClose={closeBilling} onSaved={savedBilling}/>}
-    {billingForm?.kind==='plan'&&<PlanForm {...billingForm} onClose={closeBilling} onSaved={savedBilling}/>}
+    {billingForm?.kind==='course'&&<CourseForm role="owner" {...billingForm} onClose={closeBilling} onSaved={savedBilling}/>}
     {billingForm?.kind==='charge'&&<ChargeForm {...billingForm} suggested={feeFor(billingForm.patient,clinic)} onClose={closeBilling} onSaved={savedBilling}/>}
     {stopping&&<StopTreatment role="owner" change={stopping} money={(l=>!l||l.charged===l.paid?'':l.charged>l.paid?`${money(l.charged-l.paid)} is still to be collected.`:`${money(l.paid-l.charged)} is paid in advance.`)(ledger.get(stopping.patient.id))} onClose={()=>setStopping(null)} onDone={async text=>{await loadData();setNotice(text)}}/>}
     {finishing&&<NotesToFinish todo={notes.todo} showTherapist onOpen={setNoting} onClose={()=>setFinishing(false)}/>}
