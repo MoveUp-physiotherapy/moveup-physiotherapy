@@ -10,6 +10,9 @@ import PatientSearchSelect from './PatientSearchSelect'
 import StopTreatment, { EndMark, StoppedNote, endActions, endLabels, endStage } from './StopTreatment'
 import BookingForm from './BookingForm'
 import BookingList from './BookingList'
+import FreeTimes from './FreeTimes'
+import WaitingList, { WaitingForm, useWaiting } from './WaitingList'
+import { useTeamHours, waitingHint } from './lib/hours'
 import { callText, isDue, problemText } from './lib/bookings'
 import { methodLabels, money, patientNo, referralChoices, referralName, referralText } from './lib/billing'
 import { treatmentsFor } from './lib/treatments'
@@ -60,6 +63,9 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
   }, [range, monday])
   useEffect(() => { load() }, [load])
 
+  const [team] = useTeamHours('receptionist', monday ? new Date(monday) : day, addDays(monday ? new Date(monday) : day, 6), data)
+  const [waiting] = useWaiting('receptionist', can('appointments.create'), data)
+
   async function run(name, args, done) {
     setSaving(true); setError(''); setNotice('')
     const { error: failed } = await supabase.rpc(name, args)
@@ -79,8 +85,8 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
   // slot: { therapist_id, date, time } from an empty time on the day board
   const openVisit = (visit, slot) => {
     if (!visit) {
-      const type = !slot || pickTherapist('home', slot.therapist_id) ? 'home' : 'clinic'
-      open({ kind: 'visit', id: null, patient_id: '', date: toDateInput(new Date()), time: '', duration: '60', visit_type: type, therapist_id: '', treatment: '', address: addressFor(type, ''), fromSlot: !!slot, ...slot })
+      const type = slot?.visit_type || (!slot || pickTherapist('home', slot.therapist_id) ? 'home' : 'clinic')
+      open({ kind: 'visit', id: null, patient_id: '', date: toDateInput(new Date()), time: '', duration: '60', visit_type: type, therapist_id: '', treatment: '', address: addressFor(type, ''), fromSlot: !!slot?.therapist_id, ...slot })
       return
     }
     const start = new Date(visit.scheduled_start)
@@ -103,6 +109,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
       p_appointment_id: form.id, p_patient_id: form.patient_id, p_therapist_id: form.therapist_id, p_start: start.toISOString(),
       p_end: new Date(start.getTime() + Number(form.duration) * 60000).toISOString(), p_visit_type: form.visit_type, p_address: form.address, p_treatment: form.treatment
     }, form.id ? 'Appointment updated.' : `Appointment added for ${fmtDay(start)}, ${fmtClock(start)}.`)
+    if (saved && form.waiting?.patient_id === form.patient_id) { await supabase.rpc('close_waiting', { p_role: 'receptionist', p_id: form.waiting.id, p_closed_as: 'booked' }); await load() }
     if (saved) showDay(start)
   }
   async function bookingSaved(result) {
@@ -177,7 +184,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     </div>}
 
     {active === 'appointments' && view === 'day' && <div className="beside"><DayBoard day={day} onDay={next => { setDay(next); setPicked(null) }} selected={beside ? shown?.id : picked} onPick={showVisit} visits={boardVisits}
-      therapists={search ? [] : data.therapists.filter(x => !therapist || x.id === therapist)} onBook={can('appointments.create') ? (id, start) => openVisit(null, { therapist_id: id, date: toDateInput(start), time: toTimeInput(start) }) : undefined}/>
+      team={team} therapists={search ? [] : data.therapists.filter(x => !therapist || x.id === therapist)} onBook={can('appointments.create') ? (id, start) => openVisit(null, { therapist_id: id, date: toDateInput(start), time: toTimeInput(start) }) : undefined}/>
       {beside && <SidePanel label="Visit details" empty={!shown && (busy ? 'Loading appointments…' : 'No appointments on this day.')} {...shown && {
         name: shown.patient_name, phone: shown.phone, address: shown.visit_type === 'home' ? shown.visit_address : '',
         chips: <><span className={`admin-status ${shown.status}`}>{statusLabels[shown.status]}</span><span className="role-tag">{visitTypeLabels[shown.visit_type]}</span></>,
@@ -200,6 +207,7 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
     </table></div><Pager count={visits.length} reset={`${view} ${range} ${therapist} ${+day} ${search}`}/></>}
 
     {active === 'bookings' && <BookingList open={bookings} search={search} busy={busy} canLead={canLead} canBook={canBook}
+      waiting={can('appointments.create') && { count: waiting.length, view: <WaitingList role="receptionist" list={waiting} patients={data.patients} therapistsFor={therapistsFor} hoursKnown={team.hours.length > 0} onBook={(x, slot) => visitFor(x.patient_id, slot || { waiting: x, visit_type: x.visit_type, duration: String(x.minutes) })} onChanged={text => { setNotice(text); load() }}/> }}
       onAppointment={x => x.patient_id ? visitFor(x.patient_id) : openBooking(x, 'appointment')} onCallLater={x => openBooking(x, 'later')} onDismiss={x => open({ kind: 'dismiss', booking: x })}/>}
 
     {active === 'patients' && <><div className="admin-table-wrap"><table className="admin-table">
@@ -228,6 +236,8 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
       <label>Length<select value={form.duration} onChange={e => set('duration', e.target.value)}>{[...new Set([...durationOptions, Number(form.duration)])].sort((a, b) => a - b).map(m => <option key={m} value={m}>{m} minutes</option>)}</select></label>
       <label>Visit at<select value={form.visit_type} onChange={e => chooseType(e.target.value)}>{Object.entries(visitTypeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label className="pf-wide">Therapist<select required value={form.therapist_id} onChange={e => set('therapist_id', e.target.value)}><option value="">Choose a therapist</option>{therapistsFor(form.visit_type).map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+      <FreeTimes role="receptionist" date={form.date} time={form.time} minutes={form.duration} type={form.visit_type} therapists={therapistsFor(form.visit_type)} therapistId={form.therapist_id} ignore={form.id} onTime={time => set('time', time)} onTherapist={id => set('therapist_id', id)}
+        onWait={!form.id && form.patient_id && !form.waiting ? () => open({ kind: 'wait', start: { patient_id: form.patient_id, therapist_id: form.therapist_id, visit_type: form.visit_type, minutes: form.duration } }) : undefined}/>
       <label className="pf-wide">Treatment<select required value={form.treatment} onChange={e => set('treatment', e.target.value)}><option value="">Choose the patient first</option>{form.patient_id && [...new Set([...treatmentsFor(''), patientById.get(form.patient_id)?.last_treatment, form.treatment].filter(Boolean))].map(x => <option key={x}>{x}</option>)}</select></label>
       {form.visit_type === 'home' && <label className="pf-wide">Visit address<input required minLength={3} value={form.address} onChange={e => set('address', e.target.value)}/></label>}
     </div></Sheet>}
@@ -247,8 +257,10 @@ export default function ReceptionDesk({ access, role, permissions, reloadAccess,
       <label className="pf-wide whatsapp-tick"><input type="checkbox" checked={form.whatsapp_consent} onChange={e => set('whatsapp_consent', e.target.checked)}/>Patient agrees to WhatsApp messages</label>
     </div></Sheet>}
 
+    {form?.kind === 'wait' && <WaitingForm role="receptionist" start={form.start} patients={data.patients} therapistsFor={therapistsFor} onClose={() => setForm(null)} onSaved={text => { setForm(null); load(); setNotice(text) }}/>}
+
     {form?.kind === 'close' && <Sheet title={form.status === 'cancelled' ? 'Cancel appointment' : 'Mark as no-show'} intro={`${form.visit.patient_name} · ${fmtDay(form.visit.scheduled_start)}, ${fmtClock(form.visit.scheduled_start)}`} onClose={() => setForm(null)} busy={saving} error={error}
-      onSubmit={() => run('reception_set_appointment_status', { p_appointment_id: form.visit.id, p_status: form.status, p_reason: form.reason }, form.status === 'cancelled' ? 'Appointment cancelled.' : 'Marked as no-show.')} submitLabel={form.status === 'cancelled' ? 'Cancel appointment' : 'Mark no-show'}>
+      onSubmit={() => run('reception_set_appointment_status', { p_appointment_id: form.visit.id, p_status: form.status, p_reason: form.reason }, form.status === 'cancelled' ? `Appointment cancelled.${waitingHint(waiting, form.visit)}` : 'Marked as no-show.')} submitLabel={form.status === 'cancelled' ? 'Cancel appointment' : 'Mark no-show'}>
       <div className="pf-grid"><label className="pf-wide">Reason<input required minLength={3} maxLength={300} autoFocus value={form.reason} onChange={e => set('reason', e.target.value)} placeholder="For example: patient is travelling"/></label></div></Sheet>}
 
     {stopping && <StopTreatment role="receptionist" change={stopping} canBringBack={can('appointments.create')} onClose={() => setStopping(null)} onDone={async text => { await load(); setNotice(text) }}/>}

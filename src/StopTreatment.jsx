@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AlertCircle, CheckCircle2, X } from 'lucide-react'
+import { ResultFields } from './Courses'
 import ReasonDialog from './ReasonDialog'
 import { supabase } from './lib/supabase'
 import { fmtDay } from './lib/dates'
@@ -53,14 +54,18 @@ function Confirm({ title, button, save, onClose, onDone, children }) {
 }
 
 function Finish({ role, patient, money, onClose, onDone }) {
+  const [result, setResult] = useState('')
+  const [note, setNote] = useState('')
+  // Reception marks the treatment as completed. The result is clinical, so the owner or the therapist writes it.
   async function save() {
-    const { data, error } = await supabase.rpc('complete_treatment', { p_role: role, p_patient_id: patient.id })
+    const { data, error } = await (role === 'owner' ? supabase.rpc('finish_course', { p_patient_id: patient.id, p_result: result, p_note: note }) : supabase.rpc('complete_treatment', { p_role: role, p_patient_id: patient.id }))
     if (error) throw error
     return `✓ The treatment of ${patient.full_name} is completed. ${cancelledText(data)}`
   }
   return <Confirm title="Treatment completed" button="Mark completed" save={save} onClose={onClose} onDone={onDone}>
     <p className="pf-sub">{patient.full_name}</p>
     <p className="pf-sub">Use this when the patient has finished the treatment. Coming visits are cancelled and the monthly schedule is switched off. Completed visits and payments stay. You can restart the treatment at any time.</p>
+    {role === 'owner' && <ResultFields result={result} note={note} onResult={setResult} onNote={setNote}/>}
     {money && <p className="pf-sub"><strong>{money}</strong></p>}
   </Confirm>
 }

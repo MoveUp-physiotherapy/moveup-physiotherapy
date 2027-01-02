@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { AlertCircle, AlertTriangle, CheckCircle2, FileText, LoaderCircle, Paperclip, Pencil, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, CheckCircle2, FileText, LoaderCircle, Paperclip, Pencil, Split, X } from 'lucide-react'
+import { CourseForm, CoursePart } from './Courses'
 import { supabase } from './lib/supabase'
 import { answerText, changedFields, columnOptions, fieldsOf, firstMissing, hasWarning, isEmpty, kindTitle, onlyShown, partsOf, signsFor, specialities, startAnswers, suggested, tableNote, warningSigns } from './lib/assessment'
 import { fmtClock, fmtDate, toDateInput } from './lib/dates'
@@ -236,8 +237,9 @@ export function AssessmentSheet({ role, patientId, patientName, start = '', reas
   const { data, error, reload } = useAssessments(role, patientId)
   const [open, setOpen] = useState(start === 'new' ? 'choose' : start ? { item: start.item, kind: start.item.kind, only: start.part } : null)
   const [done, setDone] = useState(false)
-  const draft = data?.items.find(x => !x.finished_at)
-  const view = !data ? 'wait' : open?.kind ? 'form' : done ? 'done' : open === 'choose' || !data.items.length ? draft ? 'form' : 'choose' : draft && open !== 'list' ? 'form' : 'list'
+  const [other, setOther] = useState(false) // starting a course for a new problem
+  const draft = data?.items.find(x => !x.finished_at), assessed = data?.items.some(x => x.finished_at)
+  const view = !data ? 'wait' : open?.kind ? 'form' : done ? 'done' : open === 'choose' || (mustAssess(data.state) && open !== 'list') || !data.items.length ? draft ? 'form' : 'choose' : draft && open !== 'list' ? 'form' : 'list'
   const form = open?.kind ? open : draft && { item: draft, kind: draft.kind }
 
   async function finished(isNew) {
@@ -252,11 +254,13 @@ export function AssessmentSheet({ role, patientId, patientName, start = '', reas
     {view === 'form' && <AssessmentForm key={form.item?.id || form.kind} role={role} patientId={patientId} patientName={patientName} data={data} {...form} onLeave={close} onFinished={finished}/>}
     {view === 'choose' && <><h2>Assess {patientName}</h2><p className="pf-sub">{reason || (mustAssess(data.state) ? 'Treatment opens after the assessment is finished.' : 'The earlier records stay as they are.')}</p>
       <div className="as-choose">{Object.entries(specialities).map(([key, x]) => <button key={key} type="button" className={suggested(data) === key ? 'is-likely' : ''} onClick={() => setOpen({ kind: 'soap', speciality: key })}><strong>{x.label}</strong><span>{x.about}</span></button>)}</div>
-      <button type="button" className="as-elsewhere" onClick={() => setOpen({ kind: 'outside' })}><Paperclip size={22}/><span><strong>Already assessed elsewhere</strong>Add the report and do a short check of your own</span></button></>}
+      <button type="button" className="as-elsewhere" onClick={() => setOpen({ kind: 'outside' })}><Paperclip size={22}/><span><strong>Already assessed elsewhere</strong>Add the report and do a short check of your own</span></button>
+      {assessed && !mustAssess(data.state) && <button type="button" className="as-elsewhere" onClick={() => setOther(true)}><Split size={22}/><span><strong>It is a new problem</strong>Start a new course, so that the two problems are not mixed</span></button>}</>}
     {view === 'done' && <div className="as-done"><CheckCircle2 size={44}/><h2>Assessment finished</h2><p className="pf-sub">{patientName}: {data.items.find(x => x.finished_at)?.answers.diagnosis}. {onTreat ? 'Now choose the treatment.' : 'The visit can now be completed.'}</p>
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={() => setDone(false)}>Read it again</button>{onTreat ? <button type="button" className="admin-primary" onClick={onTreat}>Choose treatment</button> : <button type="button" className="admin-primary" onClick={onClose}>Close</button>}</div></div>}
-    {view === 'list' && <><h2>{patientName}</h2><AssessmentList data={data} onEdit={(item, part) => setOpen({ item, kind: item.kind, only: part })}/>
+    {view === 'list' && <><h2>{patientName}</h2>{role !== 'owner' && <CoursePart role={role} patient={{ id: patientId, full_name: patientName }} onChanged={async () => { await reload(); setOpen(null); onChanged?.() }}/>}<AssessmentList data={data} onEdit={(item, part) => setOpen({ item, kind: item.kind, only: part })}/>
       <div className="pf-actions"><button type="button" className="pf-cancel" onClick={onClose}>Close</button><button type="button" className="admin-primary" onClick={() => setOpen(draft ? { item: draft, kind: draft.kind } : 'choose')}>{draft ? 'Continue the new assessment' : 'New assessment'}</button></div></>}
+    {other && <CourseForm role={role} patient={{ id: patientId, full_name: patientName }} only="new" onClose={() => setOther(false)} onSaved={async () => { await reload(); setOther(false); setOpen(null); onChanged?.() }}/>}
   </div></div>
 }
 
@@ -267,14 +271,15 @@ export function AssessmentCard({ role, patientId, patientName, reloadKey, onChan
   const seen = useRef(reloadKey)
   const [wide] = useState(() => window.matchMedia('(min-width:761px)').matches) // on a phone the long record starts closed
   useEffect(() => { if (seen.current !== reloadKey) { seen.current = reloadKey; reload() } }, [reloadKey, reload])
-  const draft = data?.items.some(x => !x.finished_at), any = data?.items.some(x => x.finished_at)
+  const draft = data?.items.some(x => !x.finished_at), any = data?.items.some(x => x.finished_at), fresh = any && mustAssess(data.state)
   return <section className={mustAssess(data?.state) ? 'as-card is-first no-print' : 'as-card no-print'} aria-label="Assessment">
     <header><div><h3>Assessment</h3>
       {data && !any && <p>{data.state === 'earlier' ? 'No assessment is saved. This patient was already under treatment, so nothing is blocked.' : draft ? 'Started, not finished. Treatment opens after it is finished.' : 'Not done yet. Treatment opens after the assessment.'}</p>}
+      {fresh && !draft && <p>The new problem is not assessed yet. Treatment opens after the assessment.</p>}
       {any && draft && <p>A new assessment is started, not finished.</p>}</div>
-      {data && <button type="button" className={any && !draft ? 'admin-mini' : 'admin-mini primary'} onClick={() => setOpen({ start: any ? 'new' : '' })}>{draft ? 'Continue assessment' : any ? 'New assessment' : 'Start assessment'}</button>}</header>
+      {data && <button type="button" className={any && !draft && !fresh ? 'admin-mini' : 'admin-mini primary'} onClick={() => setOpen({ start: any && !fresh ? 'new' : '' })}>{draft ? 'Continue assessment' : any && !fresh ? 'New assessment' : 'Start assessment'}</button>}</header>
     {error && <div className="admin-error" role="alert"><AlertCircle size={16}/>{error}</div>}
-    {any && <details className="as-read" open={wide}><summary>Read the assessment</summary><AssessmentList data={data} onEdit={(item, part) => setOpen({ start: { item, part } })}/></details>}
+    {any && <details className="as-read" open={wide && !fresh}><summary>{fresh ? 'Read the earlier assessment' : 'Read the assessment'}</summary><AssessmentList data={data} onEdit={(item, part) => setOpen({ start: { item, part } })}/></details>}
     {open && <AssessmentSheet role={role} patientId={patientId} patientName={patientName} start={open.start} onClose={() => { setOpen(null); reload() }} onChanged={onChanged} onTreat={() => { setOpen(null); reload(); onTreat() }}/>}
   </section>
 }

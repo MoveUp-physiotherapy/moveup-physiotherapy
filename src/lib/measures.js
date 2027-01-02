@@ -61,9 +61,10 @@ function fromAssessment({ at, by, answers: a }) {
 }
 
 // One line for each measure and side, with all its values from the oldest to the newest.
-export function measureLines(data) {
+// since: leaves out what was measured before that moment.
+export function measureLines(data, since) {
   const all = [...data.assessments.flatMap(fromAssessment), ...data.notes.map(x => ({ key: 'pain', side: null, value: Number(x.pain), at: x.at, by: x.by, from: 'Visit note' })),
-    ...data.measured.filter(x => allMeasures.has(x.key)).map(x => ({ ...x, value: Number(x.value), from: 'Measured' }))]
+    ...data.measured.filter(x => allMeasures.has(x.key)).map(x => ({ ...x, value: Number(x.value), from: 'Measured' }))].filter(x => !since || new Date(x.at) >= new Date(since))
   const lines = new Map()
   for (const x of all) { const id = `${x.key}|${x.side || ''}`; lines.set(id, [...(lines.get(id) || []), x]) }
   return [...lines].map(([id, values]) => ({ id, key: values[0].key, side: values[0].side, def: allMeasures.get(values[0].key), values: values.sort((a, b) => new Date(a.at) - new Date(b.at)) }))

@@ -8,6 +8,7 @@ import ProofSheet from './ProofSheet'
 import { AssessmentSheet, mustAssess } from './Assessment'
 import { EndNote, endLabels, endStage } from './StopTreatment'
 import { NoteIcon, NoteSheet, NotesToFinish, PatientNotesSheet, noteLabel, useNoteStates } from './VisitNote'
+import { ReviewDue } from './Courses'
 import { MeasureIcon, MeasureSheet } from './Measures'
 import TimeClock from './TimeClock'
 import TreatmentSheet from './TreatmentSheet'
@@ -58,6 +59,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const [message, setMessage] = useState(null)
   const [treating, setTreating] = useState(null)
   const [assessing, setAssessing] = useState(null)
+  const [reviews, setReviews] = useState({}) // the patients who should be assessed again, with the planned date
   const [states, setStates] = useState({}) // the assessment of each patient
   const [stops, setStops] = useState({}) // my patients who stopped treatment
   const [arriving, setArriving] = useState(null)
@@ -81,22 +83,24 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   }, [role])
 
   const lastLoad = useRef(0)
+  const canAssess = permissions.has('assessments.write')
   const load = useCallback(async () => {
     const mine = ++lastLoad.current
     if (tab === 'attendance') { setBusy(false); return }
     setBusy(true); reloadNotes()
     if (seesPatients && tab !== 'patients') loadMine() // every reload, so that the search shows the right next visit
-    const [{ data, error: failed }, assessed, stopped] = await Promise.all([tab === 'patients'
+    const [{ data, error: failed }, assessed, stopped, due] = await Promise.all([tab === 'patients'
       ? supabase.rpc('therapist_patients', { p_role: role })
       : loadVisits(role, (([from, to]) => ({ p_from: from.toISOString(), p_to: to.toISOString() }))(datesOf(tab, period))),
-      supabase.rpc('assessment_states', { p_role: role }), tab === 'patients' && supabase.rpc('stopped_patients', { p_role: role })])
+      supabase.rpc('assessment_states', { p_role: role }), tab === 'patients' && supabase.rpc('stopped_patients', { p_role: role }), canAssess && supabase.rpc('due_reviews', { p_role: role })])
     if (mine !== lastLoad.current) return // another page or period was opened in the meantime
     setBusy(false)
     if (assessed.data) setStates(assessed.data)
+    if (due?.data) setReviews(due.data)
     if (stopped?.data) { setStops(stopped.data); data?.sort((a, b) => !!stopped.data[a.id] - !!stopped.data[b.id]) }
     if (tab === 'patients' && data) setMine(data)
     if (failed) { setRows([]); setNotice(`Could not load: ${failed.message}`) } else setRows(tab === 'history' ? data.reverse() : data)
-  }, [tab, role, period, seesPatients, loadMine, reloadNotes])
+  }, [tab, role, period, seesPatients, loadMine, reloadNotes, canAssess])
   useEffect(() => { load() }, [load])
 
   async function complete() {
@@ -140,7 +144,6 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
   const treatmentButton = (id, name) => permissions.has('treatments.edit') && !mustAssess(states[id]) &&
     <button type="button" className="admin-mini" onClick={() => { setNotice(''); setTreating({ id, name }) }}><Pencil size={16}/> Edit treatment</button>
 
-  const canAssess = permissions.has('assessments.write')
   const assessButton = (id, name, primary) => canAssess && states[id] && <button type="button" className={primary && mustAssess(states[id]) ? 'admin-mini primary' : 'admin-mini'} onClick={() => { setNotice(''); setAssessing({ id, name }) }}>
     <ClipboardCheck size={16}/> {{ needed: 'Start assessment', draft: 'Continue assessment' }[states[id]] || 'Assessment'}</button>
   const assessNote = id => mustAssess(states[id]) && <p className="assess-first"><ClipboardCheck size={16}/> {canAssess ? 'Assessment comes first' : 'The clinic owner has to assess this patient first'}</p>
@@ -178,7 +181,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
       <div className="visit-card-main"><h2>{x.full_name}</h2>
         <p>{[x.age != null && `${x.age} years`, x.diagnosis].filter(Boolean).join(' · ')}</p>
         <Complaint of={x}/>
-        {stops[x.id] ? <EndNote stop={stops[x.id]}/> : assessNote(x.id)}
+        {stops[x.id] ? <EndNote stop={stops[x.id]}/> : assessNote(x.id) || <ReviewDue on={reviews[x.id]}/>}
         {x.course_planned && <p><strong>{x.course_done} of {x.course_planned}</strong> planned sessions done</p>}
         <p>{x.sessions_done} {x.sessions_done === 1 ? 'session' : 'sessions'} with you{x.next_visit ? ` · Next: ${fmtDay(x.next_visit)}, ${fmtClock(x.next_visit)}` : ''}</p></div>
       {(x.phone || canAssess || canNote || permissions.has('treatments.edit')) && <div className="visit-card-actions">
@@ -192,7 +195,7 @@ export default function TherapistDesk({ access, role, permissions, reloadAccess,
         <p>{x.treatment}</p>
         <Complaint of={x}/>
         {x.diagnosis && <p>Diagnosis: {x.diagnosis}</p>}
-        {isOpen(x) && assessNote(x.patient_id)}
+        {isOpen(x) && (assessNote(x.patient_id) || <ReviewDue on={reviews[x.patient_id]}/>)}
         {x.session_number ? <p>Session {x.session_number}{x.sessions_planned && ` of ${x.sessions_planned}`}</p> : isOpen(x) && x.sessions_planned && <p>{x.sessions_done} of {x.sessions_planned} planned sessions done</p>}
         {x.checked_in_at && <p className={x.gps_captured ? 'visit-arrived' : 'visit-arrived no-gps'}><CheckCircle2 size={16}/> Checked in at {fmtClock(x.checked_in_at)}{!x.gps_captured && ', no location'}</p>}
         {x.checked_in_at && x.checked_out_at && <p className="visit-arrived"><LogOut size={16}/> Left at {fmtClock(x.checked_out_at)}, after {minutesBetween(x.checked_in_at, x.checked_out_at)} min</p>}

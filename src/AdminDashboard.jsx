@@ -10,6 +10,9 @@ import SessionDial from './SessionDial'
 import TreatmentPicker from './TreatmentPicker'
 import BookingForm from './BookingForm'
 import BookingList from './BookingList'
+import FreeTimes from './FreeTimes'
+import WaitingList, { WaitingForm, useWaiting } from './WaitingList'
+import { useTeamHours, waitingHint } from './lib/hours'
 import Pager from './Pager'
 import WeekdayPicker, { WeekdaySummary } from './WeekdayPicker'
 import { callText, isDue, leadIds, openBookings, problemText, whatsappAgreed } from './lib/bookings'
@@ -37,7 +40,8 @@ import { agreementText, langLabels, savedWaLang, saveWaLang, waLink, waTemplates
 import { canTreat, visitTypeLabels, CLINIC_ADDRESS } from './lib/roles'
 import { joinTreatments, splitTreatments, suitsDiagnosis } from './lib/treatments'
 import SessionReport from './SessionReport'
-import { BillingSettings, ChargeForm, PlanForm, firstPlanDay } from './BillingForms'
+import { BillingSettings, ChargeForm } from './BillingForms'
+import { CourseForm, CoursePart } from './Courses'
 import { durationOptions, fmtDate } from './lib/dates'
 import { fetchAll } from './lib/fetchAll'
 import { accountStatus, billingLabels, chargeText, clinicFee, feeFor, isCharged, methodLabels, money, numberSessions, numberText, patientNo, payClass, progressOn, referralChoices, referralName, referralText, settleSessions } from './lib/billing'
@@ -140,7 +144,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const [noting, setNoting] = useState(null) // the id of the visit whose note is open
   const [finishing, setFinishing] = useState(false)
   const [sessionPlans, setSessionPlans] = useState([])
-  const [billingForm, setBillingForm] = useState(null) // { kind: 'settings' | 'plan' | 'charge', patient, plan, session }
+  const [billingForm, setBillingForm] = useState(null) // { kind: 'settings' | 'course' | 'charge', patient, course, session }
   const [report, setReport] = useState(null) // { patientId, from, to }, or null for the visit list
 
   useEffect(() => {
@@ -157,6 +161,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
 
   const [assessed, setAssessed] = useState({}) // the state of each patient's assessment
   const [assessing, setAssessing] = useState(null) // { id, name } when a visit cannot be completed before the assessment
+  const [reviews, setReviews] = useState({}) // the patients who should be assessed again, with the planned date
   const [stops, setStops] = useState({}) // the patients who stopped treatment, by id
   const [stopping, setStopping] = useState(null) // { patient, stop } while the stop or restart window is open
   const loadedAt = useRef(0)
@@ -166,7 +171,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     setDataBusy(true); if (!quiet) setNotice('')
     reloadNotes()
     try {
-      const [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx] = await Promise.all([
+      const [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx, rv] = await Promise.all([
         fetchAll(() => supabase.from('booking_requests').select('*').order('created_at', { ascending: false }).order('id')),
         fetchAll(() => supabase.from('patients').select('*').order('created_at', { ascending: false }).order('id')),
         fetchAll(() => supabase.from('appointments').select('*').order('scheduled_start', { ascending: true }).order('id')),
@@ -177,11 +182,12 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         supabase.from('patient_visit_schedules').select('*').eq('is_active', true).order('created_at', { ascending: true }).limit(1000),
         supabase.from('treatment_plans').select('id, patient_id, diagnosis, interventions, created_at').eq('status', 'active').order('created_at', { ascending: false }).limit(2000),
         supabase.from('clinic_settings').select('clinic_name, address, phone, registration_number, default_session_fee').maybeSingle(),
-        fetchAll(() => supabase.from('session_plans').select('id, patient_id, total_sessions, starts_on').order('id')),
+        fetchAll(() => supabase.from('session_plans').select('id, patient_id, total_sessions, starts_on, problem, new_problem, review_on').order('id')),
         supabase.rpc('assessment_states', { p_role: 'owner' }),
-        supabase.rpc('stopped_patients', { p_role: 'owner' })
+        supabase.rpc('stopped_patients', { p_role: 'owner' }),
+        supabase.rpc('due_reviews', { p_role: 'owner' })
       ])
-      if (quiet && [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx].some(x => x.error)) return
+      if (quiet && [bk, pt, ap, se, st, pm, ld, vs, tp, cs, sp, as, sx, rv].some(x => x.error)) return
       if (bk.error) throw bk.error
       setRequests(bk.data || [])
       const problems = []
@@ -197,6 +203,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       if (sp.error) { setSessionPlans([]); problems.push(`planned sessions (${sp.error.message})`) } else setSessionPlans(sp.data || [])
       if (as.error) problems.push(`assessments (${as.error.message})`); else setAssessed(as.data || {})
       if (sx.error) problems.push(`stopped treatments (${sx.error.message})`); else setStops(sx.data || {})
+      if (rv.error) problems.push(`dates to assess again (${rv.error.message})`); else setReviews(rv.data || {})
       if (problems.length) setNotice(`Some data could not load: ${problems.join('; ')}`)
     } catch (error) {
       if (!quiet) setNotice(error.message || 'Could not load dashboard data.')
@@ -447,6 +454,9 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   }
   const therapistFor = (visitType, id) => therapistOptions(visitType).some(x => x.id === id) ? id : session.user.id
   const addressFor = (visitType, patientId) => visitType === 'clinic' ? CLINIC_ADDRESS : (patientById.get(patientId)?.address || '')
+  const [teamHours] = useTeamHours('owner', weekStart(apptDay), new Date(+weekStart(apptDay) + 7 * 86400000), `${activeTab} ${appts.length}`)
+  const [waiting, loadWaiting] = useWaiting('owner', true, appts)
+  const [waitForm, setWaitForm] = useState(null)
   const assignable = staff.filter(x => canTreat(x, 'home') || canTreat(x, 'clinic'))
   const filteredAppts = useMemo(() => {
     const q = search.toLowerCase()
@@ -696,8 +706,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       const d = new Date(appt.scheduled_start), e = new Date(appt.scheduled_end)
       setAForm({ keep: ['patients', 'requests'].includes(activeTab), id: appt.id, patient_id: appt.patient_id, date: toDateInput(d), time: toTimeInput(d), duration: String(Math.round((e - d) / 60000)), therapist_id: appt.therapist_id || session.user.id, diagnosis: planFor(appt.patient_id)?.diagnosis || '', fixDiagnosis: false, service_type: appt.service_type, visit_type: appt.visit_type, visit_address: appt.visit_address })
     } else if (slot) {
-      const visitType = therapistOptions('home').some(x => x.id === slot.therapist_id) ? 'home' : 'clinic'
-      setAForm({ keep: false, id: null, fromSlot: true, patient_id: patientId || '', ...slot, duration: '60', ...treatmentStart(patientId), visit_type: visitType, visit_address: addressFor(visitType, patientId) })
+      const visitType = slot.visit_type || therapistOptions('home').some(x => x.id === slot.therapist_id) ? 'home' : 'clinic'
+      setAForm({ keep: false, id: null, fromSlot: true, patient_id: patientId || '', duration: '60', ...slot, ...treatmentStart(patientId), visit_type: visitType, visit_address: addressFor(visitType, patientId) })
     } else {
       const pt = patientById.get(patientId)
       setAForm({ keep: ['patients', 'requests'].includes(activeTab), id: null, patient_id: patientId || '', date: '', time: '', duration: '60', therapist_id: therapistFor('home', pt?.assigned_therapist), ...treatmentStart(patientId), visit_type: 'home', visit_address: pt?.address || '' })
@@ -748,6 +758,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         : await supabase.from('appointments').insert({ ...row, status: 'confirmed' })
       if (error?.code === '23P01') { showOverlap(); return }
       if (error) throw error
+      if (f.waiting?.patient_id === f.patient_id) await supabase.rpc('close_waiting', { p_role: 'owner', p_id: f.waiting.id, p_closed_as: 'booked' })
       const diagnosisProblem = await saveDiagnosis(f.patient_id, f.diagnosis, f.fixDiagnosis)
       setAForm(null); if (!f.keep) { setActiveTab('appointments'); setSearch(''); setApptFilter('open'); setApptDay(startOfDay(start)) }
       await loadData()
@@ -772,7 +783,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       setNotice(`Could not update the visit: ${ruleMessage(error)}`); return
     }
     setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...data } : x))
-    if (status === 'cancelled') setNotice('✓ Visit cancelled.')
+    if (status === 'cancelled') setNotice(`✓ Visit cancelled.${waitingHint(waiting, a)}`)
     if (status === 'no_show') setNotice('✓ Visit marked as no-show.')
     if (status === 'confirmed') {
       setNotice('✓ Visit confirmed.')
@@ -850,9 +861,9 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const recordCount = activeTab === 'appointments' ? shownAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'monthly' ? monthRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
   // Search in the page head. It opens the person where the work on them is done.
   const findBooking = x => { goTab('requests'); setSearch(`${x.patient_name} ${x.phone}`); window.scrollTo(0, 0) }
-  const waiting = new Set(openRequests.map(x => x.patient_id))
+  const inBookings = new Set(openRequests.map(x => x.patient_id))
   const people = [
-    ...pipeline.filter(x => !waiting.has(x.id)).map(x => ({ key: x.id, name: x.full_name, phone: x.phone, find: [patientNo(x), x.address, x.referring_doctor], detail: patientNo(x), where: stageLabels[x.stage], tone: `s-${x.stage}`, onOpen: () => openProfile(x.id) })),
+    ...pipeline.filter(x => !inBookings.has(x.id)).map(x => ({ key: x.id, name: x.full_name, phone: x.phone, find: [patientNo(x), x.address, x.referring_doctor], detail: patientNo(x), where: stageLabels[x.stage], tone: `s-${x.stage}`, onOpen: () => openProfile(x.id) })),
     ...[...openRequests, ...dismissedRequests.filter(x => !x.patient_id)].map(x => ({ key: x.id, name: x.patient_name, phone: x.phone, find: [x.area, x.service, x.notes], detail: problemText(x.service, x.body_side),
       ...x.status === 'cancelled' ? { where: 'Dismissed', tone: 'cancelled' } : { where: `Call: ${callText(x)}`, tone: isDue(x) ? 'requested' : 's-scheduled' }, onOpen: () => findBooking(x) }))
   ]
@@ -936,7 +947,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
 
 
       {activeTab==='appointments'&&apptView==='day'&&<div className="beside"><DayBoard day={apptDay} onDay={day=>{setApptDay(day);setPickedVisit(null)}} selected={beside?shown?.id:pickedVisit} onPick={showVisit} visits={boardVisits}
-        therapists={search?[]:assignable} onBook={(therapist_id,start)=>openAppt('',null,{therapist_id,date:toDateInput(start),time:toTimeInput(start)})}/>
+        team={teamHours} therapists={search?[]:assignable} onBook={(therapist_id,start)=>openAppt('',null,{therapist_id,date:toDateInput(start),time:toTimeInput(start)})}/>
         {beside&&<SidePanel label="Visit details" empty={!shown&&(dataBusy?'Loading visits…':'No visits on this day.')} {...shown&&{
           name:shownPatient?.full_name||'Patient',onName:shownPatient&&(()=>openProfile(shownPatient.id)),phone:shownPatient?.phone,address:shown.visit_type==='clinic'?'':shown.visit_address,
           chips:<><span className={`admin-status ${shown.status}`}>{statusLabels[shown.status]||shown.status}</span><span className="role-tag">{visitTypeLabels[shown.visit_type]}</span></>,
@@ -961,6 +972,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       </table></div><Pager count={shownAppts.length} reset={`${apptView} ${apptFilter} ${+apptDay} ${search}`}/></>}
 
       {activeTab==='requests'&&<BookingList open={openRequests} dismissed={dismissedRequests} search={search} busy={dataBusy} canBook canLead
+        waiting={{count:waiting.length,view:<WaitingList role="owner" list={waiting} patients={patients} therapistsFor={therapistOptions} hoursKnown={teamHours.hours.length>0} onBook={(x,slot)=>openAppt(x.patient_id,null,slot||{waiting:x,visit_type:x.visit_type,duration:String(x.minutes),date:'',time:'',therapist_id:therapistFor(x.visit_type,x.therapist_id||patientById.get(x.patient_id)?.assigned_therapist)})} onChanged={text=>{setNotice(text);loadWaiting()}}/>}}
         onAppointment={x=>x.patient_id?openAppt(x.patient_id):openBooking(x,'appointment')} onCallLater={x=>openBooking(x,'later')} onDismiss={setDismissing}/>}
 
       {prof&&<div className="profile" data-part={look==='blue'?profilePart:undefined}>
@@ -985,6 +997,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           {visitScheduleByPatient.get(prof.pt.id)&&<p className="profile-meta monthly-profile-meta">Monthly visits: {WeekdaySummary({weekdays:visitScheduleByPatient.get(prof.pt.id).weekdays})} · {String(visitScheduleByPatient.get(prof.pt.id).visit_time).slice(0,5)} · {visitScheduleByPatient.get(prof.pt.id).duration_minutes} min</p>}
           <div className="appt-actions no-print"><button type="button" className="admin-mini primary" onClick={()=>openMonthlySchedule(prof.pt.id)}>Monthly schedule</button><button type="button" className="admin-mini primary" onClick={()=>openPay(prof.pt.id)}>Record payment</button><button type="button" className="admin-mini" onClick={()=>openMsg(prof.pt,prof.stage==='scheduled'&&prof.next?'firstVisit':prof.stage==='inactive'?'followup':'thanks',prof.next)}>WhatsApp</button><button type="button" className="admin-mini" onClick={()=>openEdit(prof.pt)}>Edit</button><RowMenu label={prof.pt.full_name} items={[{label:'Session report',onClick:()=>openReport(prof.pt.id)},{label:'Print statement',onClick:()=>setTimeout(()=>window.print())},...(!stops[prof.pt.id]&&!leads.has(prof.pt.id)?endActions(prof.pt,null,setStopping):[])]}/></div>
         </div>
+        <CoursePart key={`course ${prof.pt.id}`} role="owner" patient={prof.pt} reloadKey={assessed} due={reviews[prof.pt.id]} onChanged={async text=>{await loadData();setNotice(text)}}/>
         <AssessmentCard key={prof.pt.id} role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} reloadKey={assessed} onChanged={loadData} onTreat={()=>setTreating(true)}/>
         {assessed[prof.pt.id]&&!mustAssess(assessed[prof.pt.id])&&<MeasuresCard key={`measures ${prof.pt.id}`} role="owner" patientId={prof.pt.id} patientName={prof.pt.full_name} reloadKey={notes.todo}/>}
         <NotesCard key={`notes ${prof.pt.id}`} role="owner" patientId={prof.pt.id} reloadKey={notes.todo} onOpen={setNoting}/>
@@ -993,9 +1006,9 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
           {prof.progress.planned?<div><h3>{prof.progress.done} of {prof.progress.planned} sessions completed</h3>
             <progress className="print-only" max={prof.progress.planned} value={Math.min(prof.progress.done,prof.progress.planned)} aria-label="Sessions completed"/>
             <p>{prof.progress.done>prof.progress.planned?`${prof.progress.done-prof.progress.planned} more than planned`:prof.progress.left?`${prof.progress.left} remaining`:'All planned sessions are done'} · course from {fmtDay(`${prof.progress.from}T00:00`)}</p></div>
-          :<div><h3>{prof.done} {prof.done===1?'session':'sessions'} completed</h3><p>Enter how many sessions are planned to see how many remain.</p></div>}
-          <div className="appt-actions no-print">{prof.progress.planned&&<button type="button" className="admin-mini" onClick={()=>setBillingForm({kind:'plan',patient:prof.pt,plan:prof.progress.plan})}>Change</button>}
-            <button type="button" className={prof.progress.planned?'admin-mini':'admin-mini primary'} onClick={()=>setBillingForm({kind:'plan',patient:prof.pt,plan:null,firstDay:firstPlanDay(prof.mySessions,prof.myPlans)})}>{prof.progress.planned?'Start new course':'Plan sessions'}</button></div>
+          :<div><h3>{prof.progress.done} {prof.progress.done===1?'session':'sessions'} completed</h3><p>Enter how many sessions are planned to see how many remain.</p></div>}
+          <div className="appt-actions no-print"><button type="button" className={prof.progress.planned?'admin-mini':'admin-mini primary'} onClick={()=>setBillingForm({kind:'course',patient:prof.pt,course:prof.progress.plan?{...prof.progress.plan,planned:prof.progress.planned}:{starts_on:toDateInput(prof.mySessions.length?new Date(Math.min(...prof.mySessions.map(x=>new Date(x.session_date)))):new Date())}})}>{prof.progress.planned?'Change':'Plan sessions'}</button>
+            {(prof.progress.plan||prof.mySessions.length>0)&&<button type="button" className="admin-mini" onClick={()=>setBillingForm({kind:'course',patient:prof.pt})}>New course</button>}</div>
         </section>
         {prof.coming.length>0&&<section className="coming-card no-print" aria-label="Next visits"><h3>Next visits</h3>
           <ul>{prof.coming.slice(0,3).map(a=><li key={a.id}><time><b>{new Date(a.scheduled_start).getDate()}</b>{new Date(a.scheduled_start).toLocaleDateString('en-IN',{month:'short'})}</time>
@@ -1214,6 +1227,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
 
     {booking&&<BookingForm key={`${booking.row?.id} ${booking.start}`} role="owner" booking={booking.row} start={booking.start} slot={booking.slot} clinicFee={clinicFee(clinic)} patients={patients} openLeads={openRequests} therapistsFor={therapistOptions} canLead canBook
       onClose={()=>setBooking(null)} onSaved={bookingSaved} onUsePatient={id=>{const {slot}=booking;setBooking(null);openAppt(id,null,slot)}} onOpenLead={row=>openBooking(row,booking.start,booking.slot)}/>}
+    {waitForm&&<WaitingForm role="owner" start={waitForm} patients={patients} therapistsFor={therapistOptions} onClose={()=>setWaitForm(null)} onSaved={text=>{setWaitForm(null);setNotice(text);loadWaiting()}}/>}
     {dismissing&&<Sheet title="Dismiss this booking?" intro={`${dismissing.patient_name} · ${dismissing.phone}. The person moves to Dismissed and leaves the call list.`} onClose={()=>setDismissing(null)} onSubmit={dismissBooking} submitLabel="Dismiss"/>}
 
     {monthlyForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!monthlyBusy)setMonthlyForm(null)}}><form className="pf-modal" onSubmit={e=>{e.preventDefault();submitMonthlySchedule()}}>
@@ -1266,6 +1280,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <label>Length<select value={aForm.duration} onChange={e=>setA('duration',e.target.value)}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
         <label>Visit at<select value={aForm.visit_type} onChange={e=>setA('visit_type',e.target.value)}>{Object.entries(visitTypeLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label className="pf-wide">Therapist<select value={aForm.therapist_id} onChange={e=>setA('therapist_id',e.target.value)}>{therapistOptions(aForm.visit_type,appts.find(a=>a.id===aForm.id)?.therapist_id).map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+        <FreeTimes role="owner" date={aForm.date} time={aForm.time} minutes={aForm.duration} type={aForm.visit_type} therapists={therapistOptions(aForm.visit_type)} therapistId={aForm.therapist_id} ignore={aForm.id} onTime={time=>setA('time',time)} onTherapist={id=>setA('therapist_id',id)}
+          onWait={!aForm.id&&aForm.patient_id&&!aForm.waiting?()=>{setWaitForm({patient_id:aForm.patient_id,therapist_id:aForm.therapist_id,visit_type:aForm.visit_type,minutes:aForm.duration});setAForm(null)}:undefined}/>
         <TreatmentPicker key={aForm.patient_id} current={planFor(aForm.patient_id)?.diagnosis} value={{...aForm,treatment:aForm.service_type}} onChange={({treatment,...v})=>setAForm(p=>({...p,...v,service_type:treatment??p.service_type}))}/>
         <label className="pf-wide">Visit address<input required value={aForm.visit_address} onChange={e=>setA('visit_address',e.target.value)} placeholder="Where the visit will take place"/></label>
       </div>
@@ -1275,7 +1291,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
     </form></div>}
 
     {billingForm?.kind==='settings'&&<BillingSettings settings={clinic} onClose={closeBilling} onSaved={savedBilling}/>}
-    {billingForm?.kind==='plan'&&<PlanForm {...billingForm} onClose={closeBilling} onSaved={savedBilling}/>}
+    {billingForm?.kind==='course'&&<CourseForm role="owner" {...billingForm} onClose={closeBilling} onSaved={savedBilling}/>}
     {billingForm?.kind==='charge'&&<ChargeForm {...billingForm} suggested={feeFor(billingForm.patient,clinic)} onClose={closeBilling} onSaved={savedBilling}/>}
     {stopping&&<StopTreatment role="owner" change={stopping} money={(l=>!l||l.charged===l.paid?'':l.charged>l.paid?`${money(l.charged-l.paid)} is still to be collected.`:`${money(l.paid-l.charged)} is paid in advance.`)(ledger.get(stopping.patient.id))} onClose={()=>setStopping(null)} onDone={async text=>{await loadData();setNotice(text)}}/>}
     {finishing&&<NotesToFinish todo={notes.todo} showTherapist onOpen={setNoting} onClose={()=>setFinishing(false)}/>}
