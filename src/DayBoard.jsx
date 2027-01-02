@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { fmtClock } from './lib/dates'
+import { dayOf, nowhere } from './lib/hours'
 import { useLook } from './lib/look'
 import { useRoom } from './lib/useRoom'
+import './hours.css'
 
 export const startOfDay = value => { const d = new Date(value); return new Date(d.getFullYear(), d.getMonth(), d.getDate()) }
 export const addDays = (day, n) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + n)
@@ -85,8 +87,9 @@ export function WeekBoard({ visits, day, onDay, onOpenDay, onPick }) {
 // A week to choose from, and the chosen day with one line for each therapist.
 // visits: { id, start, end, patient, therapistId, therapist, status }
 // therapists: { id, full_name }, so a therapist without a visit also has a line.
+// team: the working hours and days off. Time outside the hours is striped, and it can still be pressed.
 // onBook(therapistId, start): called when an empty time is pressed. Leave it out if the person may not book.
-export default function DayBoard({ visits, day, onDay, selected, onPick, therapists = [], onBook }) {
+export default function DayBoard({ visits, day, onDay, selected, onPick, therapists = [], team = nowhere, onBook }) {
   const now = useNow()
   const columns = useLook() === 'blue'
   const [free, setFree] = useState(null) // the empty time under the pointer
@@ -100,8 +103,9 @@ export default function DayBoard({ visits, day, onDay, selected, onPick, therapi
   const hourOf = value => (new Date(value) - day) / 3600000
   // Hours that are over and had no visit are left out: nobody can book them, and they only make the board longer.
   const over = list.length > 0 && +day < +today
-  const from = Math.max(0, Math.min(over ? 20 : +day === +today ? Math.min(17, Math.max(9, now.getHours())) : 9, ...list.map(x => Math.floor(hourOf(x.start)))))
-  const to = Math.min(24, Math.max(over ? from + 4 : 18, ...list.map(x => Math.ceil(hourOf(x.end)))))
+  const works = +day < +today ? [] : lanes.flatMap(lane => dayOf(team, lane.id, day)?.works || [])
+  const from = Math.max(0, Math.min(over ? 20 : +day === +today ? Math.min(17, Math.max(9, now.getHours())) : Math.min(9, ...works.map(x => Math.floor(x[0]))), ...list.map(x => Math.floor(hourOf(x.start)))))
+  const to = Math.min(24, Math.max(over ? from + 4 : 18, ...works.map(x => Math.ceil(x[1])), ...list.map(x => Math.ceil(hourOf(x.end)))))
   // The columns are as high as the window allows, so the whole day is seen at once.
   const [body, room] = useRoom()
   const HOUR = Math.min(HOURS_HIGH[1], Math.max(HOURS_HIGH[0], Math.floor((room - (onBook && window.innerHeight > 820 ? 62 : 27)) / (to - from))))
@@ -121,6 +125,9 @@ export default function DayBoard({ visits, day, onDay, selected, onPick, therapi
     onPointerLeave: () => setFree(null),
     onClick: event => { const next = freeAt(lane, event); setFree(null); if (next) onBook(next.lane, next.start) }
   })
+  const daysOf = new Map(lanes.map(lane => [lane.id, dayOf(team, lane.id, day, from, to)]))
+  const closedOf = (lane, style) => daysOf.get(lane.id)?.closed.map(([a, b]) => <span key={a} className="board-closed" aria-hidden="true" style={style((a - from) / (to - from) * 100, (b - a) / (to - from) * 100)}/>)
+  const noteOf = lane => lane.booked ? `${lane.booked} ${lane.booked === 1 ? 'visit' : 'visits'}${daysOf.get(lane.id)?.state === 'off' ? ', but off' : ''}` : { off: 'Off', closed: 'Not working' }[daysOf.get(lane.id)?.state] || 'Nothing booked'
   const titleOf = x => `${x.patient}, ${fmtClock(x.start)} – ${fmtClock(x.end)}, ${statusLabels[x.status] || x.status}`
   const showNow = +day === +today && hourOf(now) > from && hourOf(now) < to
 
@@ -137,10 +144,11 @@ export default function DayBoard({ visits, day, onDay, selected, onPick, therapi
       {+day !== +today && <button type="button" className="admin-mini" onClick={() => onDay(today)}>Today</button>}
     </div>
     {columns && lanes.length > 0 && <div className="board-scroll"><div className="cols" style={{ '--cols': lanes.length }}>
-      <div className="cols-head">{lanes.map(lane => <strong key={lane.id}><i aria-hidden="true">{initials(lane.name)}</i><span>{lane.name}<small>{lane.booked ? `${lane.booked} ${lane.booked === 1 ? 'visit' : 'visits'}` : 'Nothing booked'}</small></span></strong>)}</div>
+      <div className="cols-head">{lanes.map(lane => <strong key={lane.id}><i aria-hidden="true">{initials(lane.name)}</i><span>{lane.name}<small>{noteOf(lane)}</small></span></strong>)}</div>
       <div ref={body} className="cols-body" style={{ height: (to - from) * HOUR, '--hour': `${HOUR}px` }}>
         <div className="cols-hours" aria-hidden="true">{hours.map(hour => <span key={hour} style={{ top: (hour - from) * HOUR }}>{hourLabel(hour)}</span>)}</div>
         {lanes.map(lane => <div key={lane.id} className={free?.lane === lane.id ? 'cols-track is-free' : 'cols-track'} {...pressable(lane)}>
+          {closedOf(lane, (at, size) => ({ insetInline: 0, top: `${at}%`, height: `${size}%` }))}
           {free?.lane === lane.id && <span className="board-free" style={{ top: `${at(free.start)}%` }}>+ Book {fmtClock(free.start)}</span>}
           {sideBySide(lane.rows).map(x => { const height = Math.max(15, (at(x.end) - at(x.start)) / 100 * (to - from) * HOUR - 3); return <button key={x.id} type="button" className={`board-visit ${x.status}${height < 46 ? ' is-short' : ''}${x.across > 1 ? ' is-shared' : ''}`} aria-pressed={selected === x.id} title={titleOf(x)}
             style={{ top: `${at(x.start)}%`, height, left: `calc(${x.line / x.across * 100}% + 4px)`, width: `calc(${100 / x.across}% - 8px)` }} onClick={() => onPick(x.id)}><small>{height < 46 || x.across > 1 ? fmtClock(x.start) : `${fmtClock(x.start)} to ${fmtClock(x.end)}`}</small><b>{x.patient}</b></button> })}
@@ -150,8 +158,9 @@ export default function DayBoard({ visits, day, onDay, selected, onPick, therapi
     {!columns && lanes.length > 0 && <div className="board-scroll"><div className="board-grid" style={{ '--hours': to - from }}>
       <div className="board-hours" aria-hidden="true">{hours.map(hour => <span key={hour}>{hourLabel(hour)}</span>)}</div>
       {lanes.map(lane => <div key={lane.id} className="board-lane">
-        <strong>{lane.name}<small>{lane.booked ? `${lane.booked} ${lane.booked === 1 ? 'visit' : 'visits'}` : 'Nothing booked'}</small></strong>
+        <strong>{lane.name}<small>{noteOf(lane)}</small></strong>
         <div className={free?.lane === lane.id ? 'board-track is-free' : 'board-track'} style={{ height: (Math.max(0, ...lane.rows.map(x => x.line)) + 1) * 70 + 10 }} {...pressable(lane)}>
+          {closedOf(lane, (at, size) => ({ insetBlock: 0, left: `${at}%`, width: `${size}%` }))}
           {free?.lane === lane.id && <span className="board-free" style={{ left: `${at(free.start)}%` }}>+ {fmtClock(free.start)}</span>}
           {lane.rows.map(x => <button key={x.id} type="button" className={`board-visit ${x.status}`} aria-pressed={selected === x.id} title={titleOf(x)}
             style={{ left: `${at(x.start)}%`, width: `calc(${at(x.end) - at(x.start)}% - 3px)`, top: x.line * 70 + 8 }} onClick={() => onPick(x.id)}><b>{x.patient}</b><small>{fmtClock(x.start)}</small></button>)}

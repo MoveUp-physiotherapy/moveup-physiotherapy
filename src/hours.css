@@ -1,0 +1,39 @@
+/* Working hours, free times and the waiting list. Colours come from the design that is switched on. */
+.free-times{display:grid;gap:8px;min-width:0}
+.free-times p{margin:0;font-size:14.5px}
+.free-times [role=group]{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.free-times [role=group]>span{margin-right:4px;font-size:14.5px;font-weight:600}
+.admin-app .free-times [role=group] button{min-height:34px;padding:4px 10px;border:1px solid var(--line,#b9c5bd);border-radius:9px;background:#fff;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.admin-app .free-times [role=group] button:hover{border-color:var(--act)}
+.admin-app .free-times [role=group] button[aria-pressed=true]{border-color:var(--act);background:var(--act);color:#fff}
+.free-times .linklike{justify-self:start}
+.free-warning{padding:8px 12px;border-radius:10px;background:var(--wait-bg);color:var(--wait)}
+.board-closed{position:absolute;pointer-events:none;background:repeating-linear-gradient(135deg,rgba(60,72,96,.13) 0 2px,transparent 2px 7px),rgba(60,72,96,.05)}
+.hours-list li{align-items:start}
+.hours-week p{margin:0 0 4px;font-size:15px}
+.hours-week b{font-weight:600}
+.hours-off{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+.hours-off em{margin-left:8px;color:var(--stop);font-style:normal;font-weight:600}
+.week-form{display:grid;gap:6px;margin:12px 0}
+.week-form>div{display:grid;grid-template-columns:118px 1fr 1fr;gap:10px;align-items:center;min-height:40px}
+.week-form label{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+.week-form label input{width:18px;height:18px;flex:none}
+.week-form span{display:flex;align-items:center;gap:6px;color:var(--soft)}
+.admin-app .week-form input[type=time]{flex:1;min-width:0;width:100%;min-height:38px;padding:4px 8px;border:1px solid var(--line,#b9c5bd);border-radius:9px;background:#fff;color:var(--ink);font:inherit;font-size:15px}
+.hours-booked{margin:12px 0;padding:0;list-style:none}
+.hours-booked li{padding:6px 0}
+.waiting-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.waiting-head p{margin:0;color:var(--soft);font-size:14.5px}
+.waiting-times{display:flex;flex-wrap:wrap;gap:6px}
+.waiting-times .admin-mini{height:auto}
+.waiting-times small{display:block;font-weight:400}
+@media(max-width:760px){
+  .week-form>div{grid-template-columns:minmax(0,1fr);gap:6px;padding-bottom:8px;border-bottom:1px solid var(--rest-bg)}
+  .week-form label{min-height:40px}
+  .admin-app .waiting-list .waiting-times .admin-mini{flex:1 1 100%;min-width:0;padding:6px 8px;white-space:normal;flex-direction:column;gap:0}
+  .waiting-list td:has(.waiting-times){grid-column:1/-1}
+  .admin-app .week-form input[type=time]{padding-inline:4px;min-height:44px;font-size:16px}
+  .admin-app .free-times [role=group] button{min-height:42px}
+}
+.admin-app .pf-modal .pf-grid>.pf-wide.free-times{grid-column:1/-1!important}
+@media(min-width:761px){.admin-app .pf-modal:has(.week-form){width:min(740px,calc(100vw - 32px));max-width:none}}

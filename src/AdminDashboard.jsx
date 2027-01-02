@@ -10,6 +10,9 @@ import SessionDial from './SessionDial'
 import TreatmentPicker from './TreatmentPicker'
 import BookingForm from './BookingForm'
 import BookingList from './BookingList'
+import FreeTimes from './FreeTimes'
+import WaitingList, { WaitingForm, useWaiting } from './WaitingList'
+import { useTeamHours, waitingHint } from './lib/hours'
 import Pager from './Pager'
 import WeekdayPicker, { WeekdaySummary } from './WeekdayPicker'
 import { callText, isDue, leadIds, openBookings, problemText, whatsappAgreed } from './lib/bookings'
@@ -451,6 +454,9 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   }
   const therapistFor = (visitType, id) => therapistOptions(visitType).some(x => x.id === id) ? id : session.user.id
   const addressFor = (visitType, patientId) => visitType === 'clinic' ? CLINIC_ADDRESS : (patientById.get(patientId)?.address || '')
+  const [teamHours] = useTeamHours('owner', weekStart(apptDay), new Date(+weekStart(apptDay) + 7 * 86400000), `${activeTab} ${appts.length}`)
+  const [waiting, loadWaiting] = useWaiting('owner', true, appts)
+  const [waitForm, setWaitForm] = useState(null)
   const assignable = staff.filter(x => canTreat(x, 'home') || canTreat(x, 'clinic'))
   const filteredAppts = useMemo(() => {
     const q = search.toLowerCase()
@@ -700,8 +706,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       const d = new Date(appt.scheduled_start), e = new Date(appt.scheduled_end)
       setAForm({ keep: ['patients', 'requests'].includes(activeTab), id: appt.id, patient_id: appt.patient_id, date: toDateInput(d), time: toTimeInput(d), duration: String(Math.round((e - d) / 60000)), therapist_id: appt.therapist_id || session.user.id, diagnosis: planFor(appt.patient_id)?.diagnosis || '', fixDiagnosis: false, service_type: appt.service_type, visit_type: appt.visit_type, visit_address: appt.visit_address })
     } else if (slot) {
-      const visitType = therapistOptions('home').some(x => x.id === slot.therapist_id) ? 'home' : 'clinic'
-      setAForm({ keep: false, id: null, fromSlot: true, patient_id: patientId || '', ...slot, duration: '60', ...treatmentStart(patientId), visit_type: visitType, visit_address: addressFor(visitType, patientId) })
+      const visitType = slot.visit_type || therapistOptions('home').some(x => x.id === slot.therapist_id) ? 'home' : 'clinic'
+      setAForm({ keep: false, id: null, fromSlot: true, patient_id: patientId || '', duration: '60', ...slot, ...treatmentStart(patientId), visit_type: visitType, visit_address: addressFor(visitType, patientId) })
     } else {
       const pt = patientById.get(patientId)
       setAForm({ keep: ['patients', 'requests'].includes(activeTab), id: null, patient_id: patientId || '', date: '', time: '', duration: '60', therapist_id: therapistFor('home', pt?.assigned_therapist), ...treatmentStart(patientId), visit_type: 'home', visit_address: pt?.address || '' })
@@ -752,6 +758,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         : await supabase.from('appointments').insert({ ...row, status: 'confirmed' })
       if (error?.code === '23P01') { showOverlap(); return }
       if (error) throw error
+      if (f.waiting?.patient_id === f.patient_id) await supabase.rpc('close_waiting', { p_role: 'owner', p_id: f.waiting.id, p_closed_as: 'booked' })
       const diagnosisProblem = await saveDiagnosis(f.patient_id, f.diagnosis, f.fixDiagnosis)
       setAForm(null); if (!f.keep) { setActiveTab('appointments'); setSearch(''); setApptFilter('open'); setApptDay(startOfDay(start)) }
       await loadData()
@@ -776,7 +783,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       setNotice(`Could not update the visit: ${ruleMessage(error)}`); return
     }
     setAppts(cur => cur.map(x => x.id === a.id ? { ...x, ...data } : x))
-    if (status === 'cancelled') setNotice('✓ Visit cancelled.')
+    if (status === 'cancelled') setNotice(`✓ Visit cancelled.${waitingHint(waiting, a)}`)
     if (status === 'no_show') setNotice('✓ Visit marked as no-show.')
     if (status === 'confirmed') {
       setNotice('✓ Visit confirmed.')
@@ -854,9 +861,9 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
   const recordCount = activeTab === 'appointments' ? shownAppts.length : activeTab === 'payments' ? (payView === 'balances' ? balanceRows.length : payView === 'monthly' ? monthRows.length : payView === 'payments' ? paymentRows.length : dailyPaymentRows.length) : stageRows.length
   // Search in the page head. It opens the person where the work on them is done.
   const findBooking = x => { goTab('requests'); setSearch(`${x.patient_name} ${x.phone}`); window.scrollTo(0, 0) }
-  const waiting = new Set(openRequests.map(x => x.patient_id))
+  const inBookings = new Set(openRequests.map(x => x.patient_id))
   const people = [
-    ...pipeline.filter(x => !waiting.has(x.id)).map(x => ({ key: x.id, name: x.full_name, phone: x.phone, find: [patientNo(x), x.address, x.referring_doctor], detail: patientNo(x), where: stageLabels[x.stage], tone: `s-${x.stage}`, onOpen: () => openProfile(x.id) })),
+    ...pipeline.filter(x => !inBookings.has(x.id)).map(x => ({ key: x.id, name: x.full_name, phone: x.phone, find: [patientNo(x), x.address, x.referring_doctor], detail: patientNo(x), where: stageLabels[x.stage], tone: `s-${x.stage}`, onOpen: () => openProfile(x.id) })),
     ...[...openRequests, ...dismissedRequests.filter(x => !x.patient_id)].map(x => ({ key: x.id, name: x.patient_name, phone: x.phone, find: [x.area, x.service, x.notes], detail: problemText(x.service, x.body_side),
       ...x.status === 'cancelled' ? { where: 'Dismissed', tone: 'cancelled' } : { where: `Call: ${callText(x)}`, tone: isDue(x) ? 'requested' : 's-scheduled' }, onOpen: () => findBooking(x) }))
   ]
@@ -940,7 +947,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
 
 
       {activeTab==='appointments'&&apptView==='day'&&<div className="beside"><DayBoard day={apptDay} onDay={day=>{setApptDay(day);setPickedVisit(null)}} selected={beside?shown?.id:pickedVisit} onPick={showVisit} visits={boardVisits}
-        therapists={search?[]:assignable} onBook={(therapist_id,start)=>openAppt('',null,{therapist_id,date:toDateInput(start),time:toTimeInput(start)})}/>
+        team={teamHours} therapists={search?[]:assignable} onBook={(therapist_id,start)=>openAppt('',null,{therapist_id,date:toDateInput(start),time:toTimeInput(start)})}/>
         {beside&&<SidePanel label="Visit details" empty={!shown&&(dataBusy?'Loading visits…':'No visits on this day.')} {...shown&&{
           name:shownPatient?.full_name||'Patient',onName:shownPatient&&(()=>openProfile(shownPatient.id)),phone:shownPatient?.phone,address:shown.visit_type==='clinic'?'':shown.visit_address,
           chips:<><span className={`admin-status ${shown.status}`}>{statusLabels[shown.status]||shown.status}</span><span className="role-tag">{visitTypeLabels[shown.visit_type]}</span></>,
@@ -965,6 +972,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
       </table></div><Pager count={shownAppts.length} reset={`${apptView} ${apptFilter} ${+apptDay} ${search}`}/></>}
 
       {activeTab==='requests'&&<BookingList open={openRequests} dismissed={dismissedRequests} search={search} busy={dataBusy} canBook canLead
+        waiting={{count:waiting.length,view:<WaitingList role="owner" list={waiting} patients={patients} therapistsFor={therapistOptions} hoursKnown={teamHours.hours.length>0} onBook={(x,slot)=>openAppt(x.patient_id,null,slot||{waiting:x,visit_type:x.visit_type,duration:String(x.minutes),date:'',time:'',therapist_id:therapistFor(x.visit_type,x.therapist_id||patientById.get(x.patient_id)?.assigned_therapist)})} onChanged={text=>{setNotice(text);loadWaiting()}}/>}}
         onAppointment={x=>x.patient_id?openAppt(x.patient_id):openBooking(x,'appointment')} onCallLater={x=>openBooking(x,'later')} onDismiss={setDismissing}/>}
 
       {prof&&<div className="profile" data-part={look==='blue'?profilePart:undefined}>
@@ -1219,6 +1227,7 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
 
     {booking&&<BookingForm key={`${booking.row?.id} ${booking.start}`} role="owner" booking={booking.row} start={booking.start} slot={booking.slot} clinicFee={clinicFee(clinic)} patients={patients} openLeads={openRequests} therapistsFor={therapistOptions} canLead canBook
       onClose={()=>setBooking(null)} onSaved={bookingSaved} onUsePatient={id=>{const {slot}=booking;setBooking(null);openAppt(id,null,slot)}} onOpenLead={row=>openBooking(row,booking.start,booking.slot)}/>}
+    {waitForm&&<WaitingForm role="owner" start={waitForm} patients={patients} therapistsFor={therapistOptions} onClose={()=>setWaitForm(null)} onSaved={text=>{setWaitForm(null);setNotice(text);loadWaiting()}}/>}
     {dismissing&&<Sheet title="Dismiss this booking?" intro={`${dismissing.patient_name} · ${dismissing.phone}. The person moves to Dismissed and leaves the call list.`} onClose={()=>setDismissing(null)} onSubmit={dismissBooking} submitLabel="Dismiss"/>}
 
     {monthlyForm&&<div className="pf-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!monthlyBusy)setMonthlyForm(null)}}><form className="pf-modal" onSubmit={e=>{e.preventDefault();submitMonthlySchedule()}}>
@@ -1271,6 +1280,8 @@ export default function AdminDashboard({ session, access, onSignOut, onSwitchRol
         <label>Length<select value={aForm.duration} onChange={e=>setA('duration',e.target.value)}>{durationOptions.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label>
         <label>Visit at<select value={aForm.visit_type} onChange={e=>setA('visit_type',e.target.value)}>{Object.entries(visitTypeLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label className="pf-wide">Therapist<select value={aForm.therapist_id} onChange={e=>setA('therapist_id',e.target.value)}>{therapistOptions(aForm.visit_type,appts.find(a=>a.id===aForm.id)?.therapist_id).map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+        <FreeTimes role="owner" date={aForm.date} time={aForm.time} minutes={aForm.duration} type={aForm.visit_type} therapists={therapistOptions(aForm.visit_type)} therapistId={aForm.therapist_id} ignore={aForm.id} onTime={time=>setA('time',time)} onTherapist={id=>setA('therapist_id',id)}
+          onWait={!aForm.id&&aForm.patient_id&&!aForm.waiting?()=>{setWaitForm({patient_id:aForm.patient_id,therapist_id:aForm.therapist_id,visit_type:aForm.visit_type,minutes:aForm.duration});setAForm(null)}:undefined}/>
         <TreatmentPicker key={aForm.patient_id} current={planFor(aForm.patient_id)?.diagnosis} value={{...aForm,treatment:aForm.service_type}} onChange={({treatment,...v})=>setAForm(p=>({...p,...v,service_type:treatment??p.service_type}))}/>
         <label className="pf-wide">Visit address<input required value={aForm.visit_address} onChange={e=>setA('visit_address',e.target.value)} placeholder="Where the visit will take place"/></label>
       </div>

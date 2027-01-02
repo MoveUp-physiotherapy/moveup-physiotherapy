@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CalendarDays, PhoneCall } from 'lucide-react'
 import { Sheet } from './DeskShell'
+import FreeTimes from './FreeTimes'
 import TreatmentPicker from './TreatmentPicker'
 import WeekdayPicker from './WeekdayPicker'
 import { money, patientNo, referralChoices } from './lib/billing'
@@ -109,6 +110,7 @@ export default function BookingForm({ role, booking, start = '', slot, clinicFee
       <label>Length<select value={f.duration} onChange={set('duration')}>{durationOptions.map(m => <option key={m} value={m}>{m} minutes</option>)}</select></label>
       <label>Visit at<select value={f.visit_type} onChange={event => change({ visit_type: event.target.value, therapist_id: therapistsFor(event.target.value).some(x => x.id === f.therapist_id) ? f.therapist_id : '' })}>{Object.entries(visitTypeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label className="pf-wide pf-one">Therapist<select required value={f.therapist_id} onChange={set('therapist_id')}><option value="">Choose a therapist</option>{therapists.map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label>
+      <FreeTimes role={role} date={f.date} time={f.time} minutes={f.duration} type={f.visit_type} therapists={therapists} therapistId={f.therapist_id} onTime={time => change({ time })} onTherapist={therapist_id => change({ therapist_id })}/>
       {clash && <label className="pf-wide">Reason for booking at the same time<input required minLength={5} value={f.overlap_reason} onChange={event => { setError(''); setF(old => ({ ...old, overlap_reason: event.target.value })) }} placeholder="e.g. both patients are in the same home"/></label>}
       <label className="pf-wide">Home address<input required minLength={3} maxLength={500} value={f.address} onChange={set('address')} placeholder="Full address"/></label>
       <label>How did they find the clinic?<select required value={f.referral_source} onChange={set('referral_source')}><option value="">Choose one</option>{referralChoices(f.referral_source).map(x => <option key={x}>{x}</option>)}</select></label>

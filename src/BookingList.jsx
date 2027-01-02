@@ -7,15 +7,16 @@ import { callText, isDue, problemText } from './lib/bookings'
 import { fmtDay } from './lib/dates'
 import { matchesSearch } from './lib/search'
 
+// waiting: { count, view }, the waiting list as another part of this page.
 // The call list. open: people who still need a call or an appointment. dismissed: only the owner gets these.
-export default function BookingList({ open, dismissed, search, busy, onAppointment, onCallLater, onDismiss, canBook, canLead }) {
+export default function BookingList({ open, dismissed, search, busy, onAppointment, onCallLater, onDismiss, canBook, canLead, waiting }) {
   const [view, setView] = useState('due')
   const [picked, setPicked] = useState(null)
   const blue = useLook() === 'blue'
   const groups = { due: open.filter(isDue), later: open.filter(x => !isDue(x)), ...(dismissed && { dismissed }) }
   const labels = { due: 'To call today', later: 'Call later', dismissed: 'Dismissed' }
   // A search looks through every open person, whatever the day.
-  const rows = (search ? [...open, ...(dismissed || [])] : groups[view])
+  const rows = (search ? [...open, ...(dismissed || [])] : groups[view] || [])
     .filter(x => matchesSearch(search, x.patient_name, x.phone, x.area, x.service, x.notes))
     .sort((a, b) => view === 'later' && !search ? (a.call_back_on < b.call_back_on ? -1 : 1) : 0)
   const isOpen = row => open.includes(row)
@@ -30,8 +31,8 @@ export default function BookingList({ open, dismissed, search, busy, onAppointme
 
   return <>
     {!search && <div className="stage-bar" role="group" aria-label="Which bookings">{Object.keys(groups).map(key =>
-      <button key={key} type="button" aria-pressed={view === key} className={view === key ? 'stage-chip on' : 'stage-chip'} onClick={() => setView(key)}>{labels[key]} <b>{groups[key].length}</b></button>)}</div>}
-    <div className="beside"><div><div className="admin-table-wrap"><table className="admin-table booking-list">
+      <button key={key} type="button" aria-pressed={view === key} className={view === key ? 'stage-chip on' : 'stage-chip'} onClick={() => setView(key)}>{labels[key]} <b>{groups[key].length}</b></button>)}{waiting && <button type="button" aria-pressed={view === 'waiting'} className={view === 'waiting' ? 'stage-chip on' : 'stage-chip'} onClick={() => setView('waiting')}>Waiting list <b>{waiting.count}</b></button>}</div>}
+    {view === 'waiting' && !search ? waiting.view : <div className="beside"><div><div className="admin-table-wrap"><table className="admin-table booking-list">
       <thead><tr><th>Name</th><th>Problem</th><th>Area</th><th>Call</th><th>Came from</th><th>Action</th></tr></thead>
       <tbody>{rows.map(x => <tr key={x.id} className={shown === x ? 'is-shown' : ''} onClick={blue ? () => setPicked(x.id) : undefined}>
         <td>{blue ? <button type="button" className="linklike" aria-pressed={shown === x}>{x.patient_name}</button> : <strong>{x.patient_name}</strong>}<small><a href={`tel:${x.phone}`}>{x.phone}</a></small></td>
@@ -45,6 +46,6 @@ export default function BookingList({ open, dismissed, search, busy, onAppointme
     </table></div><Pager count={rows.length} reset={`${view} ${search}`}/></div>
     {shown && <SidePanel label="Booking details" name={shown.patient_name} phone={shown.phone} chips={statusOf(shown)}
       facts={[['Problem', problemText(shown.service, shown.body_side)], ['In the patient’s words', shown.notes], ['Area', shown.area], ['Asked for', shown.preferred_date && fmtDay(`${shown.preferred_date}T00:00`)],
-        ['Came from', shown.source === 'clinic' ? 'Added by the clinic' : 'Website', fmtDay(shown.created_at)], ['First visit', isOpen(shown) && shown.patient_id && 'Did not happen']]}>{actionsOf(shown)}</SidePanel>}</div>
+        ['Came from', shown.source === 'clinic' ? 'Added by the clinic' : 'Website', fmtDay(shown.created_at)], ['First visit', isOpen(shown) && shown.patient_id && 'Did not happen']]}>{actionsOf(shown)}</SidePanel>}</div>}
   </>
 }
